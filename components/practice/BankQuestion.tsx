@@ -6,6 +6,7 @@ import {
   renderQuestion, type Parameters, type RenderedQuestion, type TrapTemplate,
 } from '../../lib/questions/paramEngine'
 import { checkAnswer, checkerAdvice } from '../../lib/questions/answerChecker'
+import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
 import { isScalarAnswerType, type FractionForm, type ScalarAnswerType } from '../../lib/questions/answerTypes'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../lib/styles'
 import { REDRAWS, repeatsNumbers } from '../../lib/skills/checkValues'
@@ -42,6 +43,8 @@ type Row = {
   explanation: string | null
   answer_subjects: string[] | null
   parts: unknown
+  question_type: string | null
+  mc_options: string[] | null
 }
 
 export type BankQuestionOutcome = {
@@ -91,6 +94,14 @@ export default function BankQuestion({
   const [failed, setFailed] = useState(false)
   const [rendered, setRendered] = useState<RenderedQuestion | null>(null)
   const [typed, setTyped] = useState('')
+  /**
+   * The options, for a multiple-choice question (null otherwise). Checks used
+   * to show these as a bare text box, so a question like "which pack is better
+   * value?" could not be one (proportion section 3, review 2026-11-29).
+   */
+  const [options, setOptions] = useState<string[] | null>(null)
+  /** The option chosen, to mark it once checked. */
+  const [picked, setPicked] = useState<string | null>(null)
   const [verdict, setVerdict] = useState<
     {
       correct: boolean
@@ -123,6 +134,13 @@ export default function BankQuestion({
     const avoid = avoidRef.current
     for (let k = 0; avoid && k < REDRAWS && repeatsNumbers(next.question, avoid); k++) next = draw()
     setRendered(next)
+    // A multiple-choice question's options, built from THIS roll the way the
+    // practice page builds them: its answer and traps, or the author's own
+    // list, shuffled. Null for a question answered by typing.
+    setOptions(q.question_type === 'multiple_choice'
+      ? buildOptions(next.answer, next.traps, renderMcOptions(q.mc_options, next.generatedValues))
+      : null)
+    setPicked(null)
     setTyped('')
     setVerdict(null)
   }, [])
@@ -134,7 +152,7 @@ export default function BankQuestion({
         .from('questions')
         .select('id, question_template, answer_template, answer_type, tolerance, '
           + 'requires_simplest, requires_fraction_form, parameters, traps, parts, explanation, '
-          + 'answer_subjects')
+          + 'answer_subjects, question_type, mc_options')
         .eq('id', questionId)
         .eq('is_published', true)
         .maybeSingle()
@@ -158,10 +176,11 @@ export default function BankQuestion({
     return <p style={styles.loading}>Loading a question…</p>
   }
 
-  function submit() {
-    if (!row || !rendered || verdict || !typed.trim()) return
+  /** Mark an answer: what was typed, or the option chosen. */
+  function submit(answer: string = typed) {
+    if (!row || !rendered || verdict || !answer.trim()) return
     const result = checkAnswer(
-      typed.trim(),
+      answer.trim(),
       rendered.answer,
       row.answer_type as ScalarAnswerType,
       row.tolerance,
@@ -199,19 +218,46 @@ export default function BankQuestion({
     <div style={styles.wrap}>
       <div style={styles.prompt} dangerouslySetInnerHTML={{ __html: rendered.question }} />
 
+      {options && (
+        // Chosen, not typed: the click is the answer, marked as the practice
+        // page marks it. The one chosen stays highlighted, and the right one
+        // turns green, once checked.
+        <div style={styles.options}>
+          {options.map(opt => {
+            const right = !!verdict && opt === verdict.answer
+            const chosen = picked === opt
+            return (
+              <button
+                key={opt}
+                disabled={!!verdict}
+                onClick={() => { setPicked(opt); submit(opt) }}
+                style={{
+                  ...secondaryButton,
+                  textAlign: 'left',
+                  borderColor: right ? colors.successBorder : chosen ? colors.primary : undefined,
+                  background: right ? colors.successLight : chosen ? colors.cardAlt : undefined,
+                }}
+                dangerouslySetInnerHTML={{ __html: opt }}
+              />
+            )
+          })}
+        </div>
+      )}
       <div style={styles.row}>
-        <input
-          type="text"
-          value={typed}
-          disabled={!!verdict}
-          onChange={e => setTyped(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit() } }}
-          placeholder="Your answer"
-          aria-label="Your answer"
-          style={styles.input}
-        />
-        {!verdict && (
-          <button style={{ ...primaryButton, width: 'auto' }} onClick={submit}>
+        {!options && (
+          <input
+            type="text"
+            value={typed}
+            disabled={!!verdict}
+            onChange={e => setTyped(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit() } }}
+            placeholder="Your answer"
+            aria-label="Your answer"
+            style={styles.input}
+          />
+        )}
+        {!verdict && !options && (
+          <button style={{ ...primaryButton, width: 'auto' }} onClick={() => submit()}>
             Check
           </button>
         )}
@@ -286,6 +332,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   prompt: { fontSize: font.base, color: colors.textPrimary, lineHeight: 1.5 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
+  options: { display: 'flex', flexDirection: 'column', gap: '8px' },
   input: {
     minWidth: '9rem', padding: '8px 10px', fontSize: font.base, fontFamily: 'inherit',
     border: `1px solid ${colors.primary}`, borderRadius: radius.sm,

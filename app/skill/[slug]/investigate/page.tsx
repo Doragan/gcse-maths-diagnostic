@@ -390,7 +390,17 @@ export default function InvestigatePage() {
     const st = states[i]
     const next = addValue(st.drawn, v)
     const isNew = next.drawn.length > st.drawn.length
-    update(i, { ...next, ...showTry(st.drawn, st.current, st.before, next.current), entryError: '', typed: '' })
+    update(i, {
+      ...next,
+      ...showTry(st.drawn, st.current, st.before, next.current),
+      entryError: '',
+      typed: '',
+      // A stepped figure goes to its last step, where the value tried is
+      // drawn: with the box below the steps, trying 7 pens while the picture
+      // sat on step 1 — the whole price as one bar — changed nothing on
+      // screen (seen in review, 2026-11-29). Back still steps over the rest.
+      ...(stage.control?.steps ? { step: stage.control.steps.length - 1 } : {}),
+    })
     if (isNew) {
       track('investigation_draw', {
         skill: resolved!.skillId, stage: i + 1, control: stage.control?.name, value: v,
@@ -725,233 +735,250 @@ export default function InvestigatePage() {
                       </p>
                       <p style={styles.prompt}>{prose(stage.control.prompt)}</p>
 
-                      {stage.control.pick && (
-                        <>
-                          <p style={styles.hint}>{prose(stage.control.hint)}</p>
-                          {st.entryError && <p role="alert" style={styles.error}>{st.entryError}</p>}
-                          <figure style={styles.figure}>
-                            <GridCanvas
-                              grid={stage.control.render!(st.drawn, st.current)}
-                              value={st.pickedPoints}
-                              maxPoints={stage.control.pick.maxPoints}
-                              onChange={pts => pickPoints(i, stage, pts)}
-                            />
-                          </figure>
-                        </>
-                      )}
-
-                      {/* Several boxes, held in `typed` as "a:b:c" until tried:
-                          a ratio, with colons between, or — given an
-                          `inputUnit` — separate amounts, each named and with
-                          its unit, since two stocks are not a ratio. */}
-                      {!stage.control.pick && stage.control.inputs && (() => {
-                        const names = stage.control.inputs
-                        const unit = stage.control.inputUnit
-                        // Wide enough for the domain's biggest number: 64px
-                        // held one or two digits and clipped "1500".
-                        const width = `${Math.max(64, 16 + 14 * String(stage.control.domain.max).length)}px`
-                        const typed = names.map((_, k) => st.typed.split(':')[k] ?? '')
-                        const setBox = (k: number, v: string) => typed.map((t, j) => (j === k ? v : t)).join(':')
-                        const box = (k: number) => (
-                          <input
-                            key={k}
-                            id={`v-${i}-${k}`}
-                            aria-label={names[k]}
-                            type="number"
-                            inputMode="numeric"
-                            value={typed[k]}
-                            min={stage.control!.domain.min}
-                            max={stage.control!.domain.max}
-                            step={stage.control!.domain.step}
-                            onChange={e => update(i, { typed: setBox(k, e.target.value) })}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') { e.preventDefault(); draw(i, stage, st.typed) }
-                            }}
-                            style={{ ...styles.numberInput, width }}
-                          />
-                        )
-                        const tryButton = (
-                          <button
-                            style={{ ...primaryButton, width: 'auto' }}
-                            onClick={() => draw(i, stage, st.typed)}
-                          >
-                            {drawsIt(stage) ? 'Draw it' : 'Try it'}
-                          </button>
-                        )
-                        if (unit) {
-                          return (
-                            <div style={styles.row}>
-                              {names.map((name, k) => (
-                                <span key={k} style={styles.row}>
-                                  <label htmlFor={`v-${i}-${k}`} style={styles.varLabel}>{name} =</label>
-                                  {box(k)}
-                                  <span style={styles.unit}>{unit}</span>
-                                </span>
-                              ))}
-                              {tryButton}
-                            </div>
-                          )
-                        }
-                        return (
-                          <div style={styles.row}>
-                            <label htmlFor={`v-${i}-0`} style={styles.varLabel}>
-                              {names.join(' : ')} =
-                            </label>
-                            {names.flatMap((_, k) => (k === 0
-                              ? [box(k)]
-                              : [<span key={`c${k}`} aria-hidden="true" style={styles.varLabel}>:</span>, box(k)]))}
-                            {tryButton}
-                          </div>
-                        )
-                      })()}
-                      {!stage.control.pick && !stage.control.inputs && (
-                      <div style={styles.row}>
-                        <label htmlFor={`v-${i}`} style={styles.varLabel}>
-                          {stage.control.name} =
-                        </label>
-                        <input
-                          id={`v-${i}`}
-                          type="number"
-                          inputMode="decimal"
-                          value={st.typed}
-                          min={stage.control.domain.min}
-                          max={stage.control.domain.max}
-                          step={stage.control.domain.step}
-                          onChange={e => update(i, { typed: e.target.value })}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') { e.preventDefault(); draw(i, stage, st.typed) }
-                          }}
-                          style={styles.numberInput}
-                        />
-                        <button
-                          style={{ ...primaryButton, width: 'auto' }}
-                          onClick={() => draw(i, stage, st.typed)}
-                        >
-                          {drawsIt(stage) ? 'Draw it' : 'Try it'}
-                        </button>
-                      </div>
-                      )}
-                      {!stage.control.pick && (
-                        <>
-                          <p style={styles.hint}>{prose(stage.control.hint)}</p>
-                          {st.entryError && <p style={styles.error}>{st.entryError}</p>}
-                        </>
-                      )}
-
-                      {!stage.control.pick && st.drawn.length === 0 && stage.control.suggest && (
-                        <div style={styles.chips}>
-                          <span style={styles.chipLabel}>stuck? try</span>
-                          {stage.control.suggest.map(v => (
-                            <button
-                              key={v}
-                              style={styles.chip}
-                              onClick={() => draw(i, stage, stage.control!.inputs
-                                ? splitInputs(v, stage.control!.inputs.length, inputBase(stage.control!)).join(':')
-                                : String(v))}
-                            >
-                              {stage.control!.inputs
-                                ? stage.control!.label(v)
-                                : <>{stage.control!.name} = {String(v).replace('-', '−')}</>}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {st.drawn.length > 0 && (
-                        <div style={styles.chips}>
-                          <span style={styles.chipLabel}>
-                            {drawsIt(stage) ? 'you have drawn' : 'you have tried'}
-                          </span>
-                          {st.drawn.map((v, k) => (
-                            <button
-                              key={v}
-                              style={{
-                                ...styles.chip,
-                                borderColor: k === st.current ? colors.primary : colors.border,
-                                color: k === st.current ? colors.primary : colors.textSecondary,
-                              }}
-                              onClick={() => update(i, showTry(st.drawn, st.current, st.before, k))}
-                            >
-                              {stage.control!.label(v)}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Above the figure, not under the table: it is an
-                          instruction about what to draw NEXT, and under the
-                          table it was read after the drawing was done. */}
-                      {/* Not before the first value: every rule's first message
-                          asks for "a second" something, which reads as nonsense
-                          to a student who has not tried one yet. The rule stays
-                          shut either way — that is concludeGate's other job. */}
-                      {st.drawn.length > 0 && concludeGate(stage, st.drawn) && (
-                        <p style={styles.nudge}>{concludeGate(stage, st.drawn)}</p>
-                      )}
-
-                      {/* A table-native investigation draws nothing: the
-                          numbers in the table ARE the observation. */}
-                      {/* The scene and its graph, keyed alike so they are
-                          mounted in the same render: every animation starts
-                          at 0, so mounting together is what keeps the car on
-                          the road and the dot on the line in step. */}
-                      {!stage.control.pick && stage.control.render && stage.control.scene && (
-                        <figure style={styles.figure}>
-                          <GridCanvas
-                            key={`scene:${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}`}
-                            grid={reduceMotion
-                              ? still(stage.control.scene(st.drawn, st.current, st.before))
-                              : stage.control.scene(st.drawn, st.current, st.before)}
-                            value={[]}
-                            readOnly
-                          />
-                        </figure>
-                      )}
-                      {!stage.control.pick && stage.control.render && (() => {
-                        const steps = stage.control.steps
-                        // Clamped: a step past the end would draw nothing.
-                        const step = steps ? Math.min(st.step, steps.length - 1) : undefined
-                        return (
+                      {(() => {
+                        // The box to try a value, and the pictures of it. A figure the
+                        // student steps through comes FIRST, its box after: with steps to
+                        // click through, a box above them read as the thing to do before
+                        // the picture had been looked at (review, 2026-11-29).
+                        const tryIt = (
                           <>
-                            <figure style={styles.figure}>
-                              <GridCanvas
-                                // A fresh canvas for each value and step shown. A
-                                // figure's animations run on its own clock, which
-                                // starts when the canvas is created — so without
-                                // this, a bar tried second would already be
-                                // finished, and a step gone back to would not replay.
-                                key={`${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}:${step ?? '-'}`}
-                                grid={reduceMotion
-                                  ? still(stage.control.render(st.drawn, st.current, st.before, step))
-                                  : stage.control.render(st.drawn, st.current, st.before, step)}
-                                value={[]}
-                                readOnly
-                              />
-                            </figure>
-                            {steps && step !== undefined && (
-                              // Back and forward through the figure's steps: the
-                              // student goes at their own pace, and over a step
-                              // again — which an animation that plays once cannot do.
-                              <div style={styles.stepper} role="group" aria-label="Steps in the picture">
+                              {stage.control.pick && (
+                                <>
+                                  <p style={styles.hint}>{prose(stage.control.hint)}</p>
+                                  {st.entryError && <p role="alert" style={styles.error}>{st.entryError}</p>}
+                                  <figure style={styles.figure}>
+                                    <GridCanvas
+                                      grid={stage.control.render!(st.drawn, st.current)}
+                                      value={st.pickedPoints}
+                                      maxPoints={stage.control.pick.maxPoints}
+                                      onChange={pts => pickPoints(i, stage, pts)}
+                                    />
+                                  </figure>
+                                </>
+                              )}
+        
+                              {/* Several boxes, held in `typed` as "a:b:c" until tried:
+                                  a ratio, with colons between, or — given an
+                                  `inputUnit` — separate amounts, each named and with
+                                  its unit, since two stocks are not a ratio. */}
+                              {!stage.control.pick && stage.control.inputs && (() => {
+                                const names = stage.control.inputs
+                                const unit = stage.control.inputUnit
+                                // Wide enough for the domain's biggest number: 64px
+                                // held one or two digits and clipped "1500".
+                                const width = `${Math.max(64, 16 + 14 * String(stage.control.domain.max).length)}px`
+                                const typed = names.map((_, k) => st.typed.split(':')[k] ?? '')
+                                const setBox = (k: number, v: string) => typed.map((t, j) => (j === k ? v : t)).join(':')
+                                const box = (k: number) => (
+                                  <input
+                                    key={k}
+                                    id={`v-${i}-${k}`}
+                                    aria-label={names[k]}
+                                    type="number"
+                                    inputMode="numeric"
+                                    value={typed[k]}
+                                    min={stage.control!.domain.min}
+                                    max={stage.control!.domain.max}
+                                    step={stage.control!.domain.step}
+                                    onChange={e => update(i, { typed: setBox(k, e.target.value) })}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter') { e.preventDefault(); draw(i, stage, st.typed) }
+                                    }}
+                                    style={{ ...styles.numberInput, width }}
+                                  />
+                                )
+                                const tryButton = (
+                                  <button
+                                    style={{ ...primaryButton, width: 'auto' }}
+                                    onClick={() => draw(i, stage, st.typed)}
+                                  >
+                                    {drawsIt(stage) ? 'Draw it' : 'Try it'}
+                                  </button>
+                                )
+                                if (unit) {
+                                  return (
+                                    <div style={styles.row}>
+                                      {names.map((name, k) => (
+                                        <span key={k} style={styles.row}>
+                                          <label htmlFor={`v-${i}-${k}`} style={styles.varLabel}>{name} =</label>
+                                          {box(k)}
+                                          <span style={styles.unit}>{unit}</span>
+                                        </span>
+                                      ))}
+                                      {tryButton}
+                                    </div>
+                                  )
+                                }
+                                return (
+                                  <div style={styles.row}>
+                                    <label htmlFor={`v-${i}-0`} style={styles.varLabel}>
+                                      {names.join(' : ')} =
+                                    </label>
+                                    {names.flatMap((_, k) => (k === 0
+                                      ? [box(k)]
+                                      : [<span key={`c${k}`} aria-hidden="true" style={styles.varLabel}>:</span>, box(k)]))}
+                                    {tryButton}
+                                  </div>
+                                )
+                              })()}
+                              {!stage.control.pick && !stage.control.inputs && (
+                              <div style={styles.row}>
+                                <label htmlFor={`v-${i}`} style={styles.varLabel}>
+                                  {stage.control.name} =
+                                </label>
+                                <input
+                                  id={`v-${i}`}
+                                  type="number"
+                                  inputMode="decimal"
+                                  value={st.typed}
+                                  min={stage.control.domain.min}
+                                  max={stage.control.domain.max}
+                                  step={stage.control.domain.step}
+                                  onChange={e => update(i, { typed: e.target.value })}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter') { e.preventDefault(); draw(i, stage, st.typed) }
+                                  }}
+                                  style={styles.numberInput}
+                                />
                                 <button
-                                  style={{ ...secondaryButton, width: 'auto', visibility: step === 0 ? 'hidden' : 'visible' }}
-                                  onClick={() => update(i, { step: step - 1 })}
+                                  style={{ ...primaryButton, width: 'auto' }}
+                                  onClick={() => draw(i, stage, st.typed)}
                                 >
-                                  ← Back
-                                </button>
-                                <p style={styles.stepCaption} aria-live="polite">
-                                  <span style={styles.stepCount}>{step + 1} of {steps.length}</span>{prose(steps[step])}
-                                </p>
-                                <button
-                                  style={{ ...primaryButton, width: 'auto', visibility: step === steps.length - 1 ? 'hidden' : 'visible' }}
-                                  onClick={() => update(i, { step: step + 1 })}
-                                >
-                                  Next →
+                                  {drawsIt(stage) ? 'Draw it' : 'Try it'}
                                 </button>
                               </div>
-                            )}
+                              )}
+                              {!stage.control.pick && (
+                                <>
+                                  <p style={styles.hint}>{prose(stage.control.hint)}</p>
+                                  {st.entryError && <p style={styles.error}>{st.entryError}</p>}
+                                </>
+                              )}
+        
+                              {!stage.control.pick && st.drawn.length === 0 && stage.control.suggest && (
+                                <div style={styles.chips}>
+                                  <span style={styles.chipLabel}>stuck? try</span>
+                                  {stage.control.suggest.map(v => (
+                                    <button
+                                      key={v}
+                                      style={styles.chip}
+                                      onClick={() => draw(i, stage, stage.control!.inputs
+                                        ? splitInputs(v, stage.control!.inputs.length, inputBase(stage.control!)).join(':')
+                                        : String(v))}
+                                    >
+                                      {stage.control!.inputs
+                                        ? stage.control!.label(v)
+                                        : <>{stage.control!.name} = {String(v).replace('-', '−')}</>}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+        
+                              {st.drawn.length > 0 && (
+                                <div style={styles.chips}>
+                                  <span style={styles.chipLabel}>
+                                    {drawsIt(stage) ? 'you have drawn' : 'you have tried'}
+                                  </span>
+                                  {st.drawn.map((v, k) => (
+                                    <button
+                                      key={v}
+                                      style={{
+                                        ...styles.chip,
+                                        borderColor: k === st.current ? colors.primary : colors.border,
+                                        color: k === st.current ? colors.primary : colors.textSecondary,
+                                      }}
+                                      onClick={() => update(i, showTry(st.drawn, st.current, st.before, k))}
+                                    >
+                                      {stage.control!.label(v)}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+        
+                              {/* Above the figure, not under the table: it is an
+                                  instruction about what to draw NEXT, and under the
+                                  table it was read after the drawing was done. */}
+                              {/* Not before the first value: every rule's first message
+                                  asks for "a second" something, which reads as nonsense
+                                  to a student who has not tried one yet. The rule stays
+                                  shut either way — that is concludeGate's other job. */}
+                              {st.drawn.length > 0 && concludeGate(stage, st.drawn) && (
+                                <p style={styles.nudge}>{concludeGate(stage, st.drawn)}</p>
+                              )}
+        
                           </>
                         )
+                        const pictures = (
+                          <>
+                              {/* A table-native investigation draws nothing: the
+                                  numbers in the table ARE the observation. */}
+                              {/* The scene and its graph, keyed alike so they are
+                                  mounted in the same render: every animation starts
+                                  at 0, so mounting together is what keeps the car on
+                                  the road and the dot on the line in step. */}
+                              {!stage.control.pick && stage.control.render && stage.control.scene && (
+                                <figure style={styles.figure}>
+                                  <GridCanvas
+                                    key={`scene:${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}`}
+                                    grid={reduceMotion
+                                      ? still(stage.control.scene(st.drawn, st.current, st.before))
+                                      : stage.control.scene(st.drawn, st.current, st.before)}
+                                    value={[]}
+                                    readOnly
+                                  />
+                                </figure>
+                              )}
+                              {!stage.control.pick && stage.control.render && (() => {
+                                const steps = stage.control.steps
+                                // Clamped: a step past the end would draw nothing.
+                                const step = steps ? Math.min(st.step, steps.length - 1) : undefined
+                                return (
+                                  <>
+                                    <figure style={styles.figure}>
+                                      <GridCanvas
+                                        // A fresh canvas for each value and step shown. A
+                                        // figure's animations run on its own clock, which
+                                        // starts when the canvas is created — so without
+                                        // this, a bar tried second would already be
+                                        // finished, and a step gone back to would not replay.
+                                        key={`${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}:${step ?? '-'}`}
+                                        grid={reduceMotion
+                                          ? still(stage.control.render(st.drawn, st.current, st.before, step))
+                                          : stage.control.render(st.drawn, st.current, st.before, step)}
+                                        value={[]}
+                                        readOnly
+                                      />
+                                    </figure>
+                                    {steps && step !== undefined && (
+                                      // Back and forward through the figure's steps: the
+                                      // student goes at their own pace, and over a step
+                                      // again — which an animation that plays once cannot do.
+                                      <div style={styles.stepper} role="group" aria-label="Steps in the picture">
+                                        <button
+                                          style={{ ...secondaryButton, width: 'auto', visibility: step === 0 ? 'hidden' : 'visible' }}
+                                          onClick={() => update(i, { step: step - 1 })}
+                                        >
+                                          ← Back
+                                        </button>
+                                        <p style={styles.stepCaption} aria-live="polite">
+                                          <span style={styles.stepCount}>{step + 1} of {steps.length}</span>{prose(steps[step])}
+                                        </p>
+                                        <button
+                                          style={{ ...primaryButton, width: 'auto', visibility: step === steps.length - 1 ? 'hidden' : 'visible' }}
+                                          onClick={() => update(i, { step: step + 1 })}
+                                        >
+                                          Next →
+                                        </button>
+                                      </div>
+                                    )}
+                                  </>
+                                )
+                              })()}
+                          </>
+                        )
+                        return stage.control.steps
+                          ? <>{pictures}{tryIt}</>
+                          : <>{tryIt}{pictures}</>
                       })()}
 
                       {stage.observe && (
@@ -1327,7 +1354,10 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: font.sm, fontWeight: '700', letterSpacing: '0.07em', textTransform: 'uppercase',
     color: colors.textHint, margin: 0,
   },
-  ask: { fontSize: font.lg, fontWeight: '650', margin: 0, color: colors.textPrimary, lineHeight: 1.35 },
+  // pre-line: a question may set its facts out a line each, as a paper does
+  // (proportion section 3's two packs); a question without line breaks wraps
+  // exactly as before.
+  ask: { fontSize: font.lg, fontWeight: '650', margin: 0, color: colors.textPrimary, lineHeight: 1.35, whiteSpace: 'pre-line' },
   phase: {
     fontSize: font.sm, fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase',
     color: colors.primary, margin: '4px 0 0',
