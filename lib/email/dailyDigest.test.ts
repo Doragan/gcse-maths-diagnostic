@@ -1,8 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   buildDailyDigestEmail,
   summariseStudents,
   summariseTraffic,
+  LOAD_EVENTS,
+  LEGACY_LOAD_EVENTS,
   type DailyDigestInput,
   type DigestEvent,
 } from './dailyDigest'
@@ -17,7 +21,8 @@ const ev = (
   event: string,
   created_at: string,
   properties: Record<string, unknown> | null = {},
-): DigestEvent => ({ event, session_id, properties, created_at })
+  path: string | null = '/',
+): DigestEvent => ({ event, path, session_id, properties, created_at })
 
 describe('summariseTraffic', () => {
   it('does not count a visit that only loaded a page and answered the cookie banner as engaged', () => {
@@ -31,15 +36,125 @@ describe('summariseTraffic', () => {
     expect(t.yesterday).toMatchObject({ visits: 2, engaged: 0 })
   })
 
-  it('counts a visit with anything beyond one page view as engaged', () => {
+  it('counts a visit with a click or an answer as engaged', () => {
     const t = summariseTraffic(
       [
         ev('a', 'page_view', at(1)), ev('a', 'demo_question_answered', at(1)),
-        ev('b', 'page_view', at(1)), ev('b', 'page_view', at(1, 13)),
+        ev('b', 'page_view', at(1)), ev('b', 'hero_practice_clicked', at(1)),
       ],
       TODAY,
     )
     expect(t.yesterday).toMatchObject({ visits: 2, engaged: 2 })
+  })
+
+  it('counts a visit that looked at more than one page as engaged, even with no tracked click', () => {
+    const t = summariseTraffic(
+      [ev('a', 'page_view', at(1)), ev('a', 'page_view', at(1, 13)), ev('b', 'page_view', at(1))],
+      TODAY,
+    )
+    expect(t.yesterday).toMatchObject({ visits: 2, engaged: 1 })
+  })
+
+  describe('a page load is not engagement', () => {
+    // Each of these pages records a SECOND event the moment it renders, so a crawler that
+    // runs the page's JavaScript used to score as an "engaged" visit. They are still visits.
+    it.each([
+      ['a briefing', 'skill_briefing_view', '/skill/[slug]'],
+      ['an investigation', 'investigation_start', '/skill/[slug]/investigate'],
+      ['the skills index', 'skills_index_view', '/skills'],
+      ['a signup form opened by ?mode=signup', 'signup_start', '/student'],
+      ['the teacher signup form', 'teacher_signup_start', '/auth'],
+    ])('%s: page_view plus its own load event is a visit, not an engaged one', (_label, loadEvent, path) => {
+      const t = summariseTraffic(
+        [ev('crawler', 'page_view', at(1), {}, path), ev('crawler', loadEvent, at(1), {}, path)],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 0 })
+    })
+
+    it('but the same visit becomes engaged the moment there is a real interaction', () => {
+      const t = summariseTraffic(
+        [
+          ev('p', 'page_view', at(1), {}, '/skill/[slug]'),
+          ev('p', 'skill_briefing_view', at(1), {}, '/skill/[slug]'),
+          ev('p', 'skill_briefing_stage', at(1), {}, '/skill/[slug]'),
+        ],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 1 })
+    })
+
+    it('a signed-in student arriving on a dashboard that shows the founder popup is a person, so it counts', () => {
+      const t = summariseTraffic(
+        [ev('s', 'page_view', at(1), {}, '/student/dashboard'), ev('s', 'founder_popup_shown', at(1), {}, '/student/dashboard')],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 1 })
+    })
+  })
+
+  describe('events that are not visits', () => {
+    it('ignores the events the server writes when an email is sent or clicked', () => {
+      // Each send has its own session id. With an interaction-based rule these would otherwise
+      // each become an engaged visit, so this is not optional.
+      const t = summariseTraffic(
+        [
+          ev('send-1', 'reengagement_email_sent', at(1), {}, '/email/reengagement'),
+          ev('send-2', 'weekly_nudge_email_sent', at(1), {}, '/email/weekly-nudge'),
+          ev('send-1', 'reengagement_email_clicked', at(1), {}, '/email/reengagement'),
+          ev('real', 'page_view', at(1)),
+        ],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 0 })
+    })
+
+    it('drops a whole session once it touches an /admin page, including its events on other pages', () => {
+      const t = summariseTraffic(
+        [
+          ev('me', 'page_view', at(1), {}, '/'),
+          ev('me', 'page_view', at(1, 13), {}, '/admin/questions/[id]'),
+          ev('me', 'practice_question_answered', at(1, 14), {}, '/practice/question/[id]'),
+          ev('visitor', 'page_view', at(1)),
+        ],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 0 })
+    })
+
+    it('keeps /dashboard: that is where real teachers work', () => {
+      const t = summariseTraffic(
+        [ev('t', 'page_view', at(1), {}, '/dashboard'), ev('t', 'dashboard_classes_clicked', at(1), {}, '/dashboard')],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 1 })
+    })
+
+    it('treats rows with no path as ordinary visits', () => {
+      const t = summariseTraffic([ev('old', 'page_view', at(1), {}, null), ev('old', 'demo_question_answered', at(1), {}, null)], TODAY)
+      expect(t.yesterday).toMatchObject({ visits: 1, engaged: 1 })
+    })
+  })
+
+  describe('LOAD_EVENTS stays true to the code', () => {
+    // A name in the set that nothing emits any more is dead config, and usually means an event was
+    // renamed, which would silently make that page's crawler visits count as engaged again.
+    function sourceFiles(dir: string): string[] {
+      return readdirSync(join(process.cwd(), dir), { recursive: true, withFileTypes: true })
+        // Not dailyDigest.ts itself: it lists every name in quotes, so it would satisfy this check on its own.
+        .filter(d => d.isFile() && /\.(ts|tsx)$/.test(d.name) && !/\.test\./.test(d.name) && d.name !== 'dailyDigest.ts')
+        .map(d => join(d.parentPath, d.name))
+    }
+    const source = ['app', 'components', 'lib'].flatMap(sourceFiles).map(f => readFileSync(f, 'utf8')).join('\n')
+
+    it.each([...LOAD_EVENTS])('%s is still emitted by the app', name => {
+      expect(source, `no source file mentions '${name}'`).toContain(`'${name}'`)
+    })
+
+    it('keeps the retired cookie banner event out of the live list', () => {
+      expect(LOAD_EVENTS.has('cookie_consent')).toBe(false)
+      expect(LEGACY_LOAD_EVENTS.has('cookie_consent')).toBe(true)
+    })
   })
 
   it('splits yesterday, the last 7 days (inclusive) and the 7 days before', () => {
@@ -251,6 +366,9 @@ describe('buildDailyDigestEmail', () => {
   })
 
   it('explains what “engaged” means', () => {
-    expect(buildDailyDigestEmail(input).text).toContain('Engaged = a visit with more than one event')
+    const text = buildDailyDigestEmail(input).text
+    expect(text).toContain('Engaged = a visit where someone clicked or answered something, or looked at more than one page')
+    expect(text).toContain('loading a page does not count')
+    expect(text).toContain('Your own /admin pages are left out')
   })
 })

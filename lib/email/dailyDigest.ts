@@ -20,15 +20,21 @@ const DAY_MS = 86_400_000
 
 export type DigestEvent = {
   event: string
+  /** The normalised route the event fired on (lib/analytics.ts). Null on very old rows. */
+  path: string | null
   session_id: string
   properties: Record<string, unknown> | null
   created_at: string
 }
 
 export type TrafficWindow = {
-  /** Distinct sessions (browser tabs) that started in the window. */
+  /** Distinct sessions (browser tabs) that started in the window. Includes crawlers. */
   visits: number
-  /** Visits with more than one event, not counting the cookie banner. */
+  /**
+   * Visits where someone did something: a click or an answer, or looked at more
+   * than one page. Loading a page does not count, even when it records a second
+   * event, so a crawler that renders a page is a visit but not an engaged one.
+   */
   engaged: number
   /** Visits that carried a Google Ads click id. */
   adTagged: number
@@ -41,9 +47,40 @@ export type TrafficSummary = {
   prev7: TrafficWindow
 }
 
-// The cookie banner is shown to nearly everyone and answering it is an event, so
-// counting it would make a visitor who only dismissed the banner look engaged.
-const NOT_ENGAGEMENT = new Set(['cookie_consent'])
+/**
+ * Events that fire when a page LOADS, with no click or answer behind them. A
+ * visit made only of these did nothing, which is exactly what a search crawler
+ * that renders the page (JavaScript included) looks like.
+ *
+ * Counting them as engagement was the original bug. A briefing page records
+ * page_view AND skill_briefing_view on load, so a crawler fetching it scored as
+ * an "engaged" visit, and roughly half of "engaged" visits were that.
+ *
+ * ADD to this set whenever you introduce an event that fires on mount: the test
+ * checks every name here is still emitted, but it cannot find a new one for you.
+ *
+ * Deliberately NOT here: founder_popup_shown (only a signed-in student sees it,
+ * so a person is there) and the offered/shown events that follow an answer.
+ */
+export const LOAD_EVENTS: ReadonlySet<string> = new Set([
+  'page_view',
+  'skill_briefing_view',
+  'skills_index_view',
+  'investigation_start',
+  'signup_start',          // fires on mount when /student?mode=signup is the landing URL
+  'teacher_signup_start',  // likewise for /auth?mode=signup
+])
+
+/** Events from before the cookie banner was removed (2026-10-10); old rows remain. */
+export const LEGACY_LOAD_EVENTS: ReadonlySet<string> = new Set(['cookie_consent'])
+
+const isLoadEvent = (name: string): boolean => LOAD_EVENTS.has(name) || LEGACY_LOAD_EVENTS.has(name)
+
+/** Written by the server when an email is sent or clicked, each under its own session id. Not a visit. */
+const isServerWritten = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/email/')
+
+/** The maintainer's own admin pages. Not public, so a session that touches one is not a visitor. */
+const isAdminPath = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/admin')
 
 const hasGclid = (e: DigestEvent): boolean =>
   typeof e.properties?.gclid === 'string' && e.properties.gclid.length > 0
@@ -54,8 +91,9 @@ const hasGclid = (e: DigestEvent): boolean =>
  * yesterday) and the 7 days before that.
  *
  * A visit belongs to the day of its first event in the data. Signups are counted
- * by the day of the event itself. The maintainer's own traffic
- * (`properties.internal === true`, see lib/analytics.ts) is excluded.
+ * by the day of the event itself. Left out: the maintainer's own traffic
+ * (`properties.internal === true`, see lib/analytics.ts), the server-written
+ * email events, and any session that touched an /admin page.
  */
 export function summariseTraffic(events: DigestEvent[], todayStartMs: number): TrafficSummary {
   const empty = (): TrafficWindow => ({ visits: 0, engaged: 0, adTagged: 0, signups: 0 })
@@ -68,28 +106,34 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
     return [out.prev7]
   }
 
-  const sessions = new Map<string, { firstMs: number; counted: number; ad: boolean }>()
+  const adminSessions = new Set<string>()
+  for (const e of events) if (isAdminPath(e)) adminSessions.add(e.session_id)
+
+  const visits = new Map<string, { firstMs: number; interactions: number; pageViews: number; ad: boolean }>()
   for (const e of events) {
     if (e.properties?.internal === true) continue
+    if (isServerWritten(e)) continue
     const ms = Date.parse(e.created_at)
     if (Number.isNaN(ms)) continue
 
     if (e.event === 'signup_success') {
       for (const w of windowsFor(ms)) w.signups++
     }
+    if (adminSessions.has(e.session_id)) continue
 
-    const s = sessions.get(e.session_id) ?? { firstMs: ms, counted: 0, ad: false }
-    if (ms < s.firstMs) s.firstMs = ms
-    if (!NOT_ENGAGEMENT.has(e.event)) s.counted++
-    if (hasGclid(e)) s.ad = true
-    sessions.set(e.session_id, s)
+    const v = visits.get(e.session_id) ?? { firstMs: ms, interactions: 0, pageViews: 0, ad: false }
+    if (ms < v.firstMs) v.firstMs = ms
+    if (e.event === 'page_view') v.pageViews++
+    if (!isLoadEvent(e.event)) v.interactions++
+    if (hasGclid(e)) v.ad = true
+    visits.set(e.session_id, v)
   }
 
-  for (const s of sessions.values()) {
-    for (const w of windowsFor(s.firstMs)) {
+  for (const v of visits.values()) {
+    for (const w of windowsFor(v.firstMs)) {
       w.visits++
-      if (s.counted > 1) w.engaged++
-      if (s.ad) w.adTagged++
+      if (v.interactions > 0 || v.pageViews > 1) w.engaged++
+      if (v.ad) w.adTagged++
     }
   }
   return out
@@ -185,8 +229,9 @@ const ago = (days: number | null): string => {
 }
 
 const FOOTNOTE =
-  'Engaged = a visit with more than one event, not counting the cookie banner. ' +
-  'A visit is one browser tab, not one person. All days are UTC.'
+  'Engaged = a visit where someone clicked or answered something, or looked at more than one page; ' +
+  'loading a page does not count, so crawlers are excluded from it (but not from Visits). ' +
+  'A visit is one browser tab, not one person. Your own /admin pages are left out. All days are UTC.'
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
   const { dateLabel, traffic, students, totalStudents, paidCount, paid, founderSeatsLeft, founderSeatCap } = input
