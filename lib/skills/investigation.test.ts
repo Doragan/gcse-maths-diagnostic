@@ -442,6 +442,38 @@ describe('typed values', () => {
   })
 })
 
+describe('a figure the student steps through', () => {
+  it('draws every step for every value, and its last step when no step is asked for', () => {
+    const problems: string[] = []
+    let stepped = 0
+    for (const inv of every()) {
+      const seen = new Set<string>()
+      for (const p of allDraws(inv.parameters)) {
+        inv.build(p).forEach((stage, i) => {
+          const c = stage.control
+          if (!c?.steps || !c.render || seen.has(stage.ask)) return
+          seen.add(stage.ask)
+          stepped++
+          const where = `${inv.skillId} stage ${i + 1}`
+          if (c.steps.length < 2) problems.push(`${where}: steps with only ${c.steps.length}`)
+          for (const v of controlValues(c)) {
+            c.steps.forEach((_, s) => {
+              if (!c.render!([v], 0, undefined, s).background) problems.push(`${where} step ${s + 1}, ${v}: nothing drawn`)
+            })
+            // A figure drawn with no step — a test, a print — is the finished one.
+            const last = c.steps.length - 1
+            if (JSON.stringify(c.render!([v], 0)) !== JSON.stringify(c.render!([v], 0, undefined, last))) {
+              problems.push(`${where}, ${v}: no step is not the last step`)
+            }
+          }
+        })
+      }
+    }
+    expect(problems.slice(0, 5)).toEqual([])
+    expect(stepped, 'no investigation has a stepped figure any more').toBeGreaterThan(0)
+  })
+})
+
 describe('arriving at one section (docs/audit/33)', () => {
   const Q = '2471f835-e678-4793-9f29-bcd3d94724a8'
 

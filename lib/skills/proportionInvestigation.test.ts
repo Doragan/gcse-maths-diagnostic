@@ -90,6 +90,40 @@ describe('the row being worked out builds itself (review lessons, 2026-11-29)', 
   })
 })
 
+describe('section 1: the price split down, a step at a time (review, 2026-11-29)', () => {
+  it('shows the whole price as one bar, then that bar cut into a price each, then the pens wanted', () => {
+    for (const stage of stages(0)) {
+      const [, n, total] = stage.ask.match(/^(\d+) pens cost £(\d+(?:\.\d+)?)\./)!.map(Number)
+      const each = total / n
+      const price = `£${each.toFixed(2).replace(/\.00$/, '')}`
+      const c = stage.control!
+      expect(c.steps, stage.ask).toHaveLength(3)
+
+      // 1: one bar, the given price in it, no boxes and nothing else drawn.
+      const whole = c.render!([], 0, undefined, 0)
+      expect(rects(whole).map(r => +r[2].toFixed(4)), stage.ask).toEqual([+(n * BOX).toFixed(4)])
+      expect(whole.background, stage.ask).not.toMatch(/<line/)
+      expect(words(whole), stage.ask).toContain(`£${total.toFixed(2).replace(/\.00$/, '')}`)
+      expect(words(whole).filter(w => w === price), stage.ask).toHaveLength(n === 1 ? 1 : 0)
+
+      // 2: the same bar, its cuts fading in, then each box's price in turn, then
+      // the line that says what one pen costs — and still no second row.
+      const split = c.render!([], 0, undefined, 1)
+      expect(rects(split).length, stage.ask).toBe(2)   // the bar, and the outline carrying the cuts
+      expect(split.background, stage.ask).toMatch(/attributeName="opacity"/)
+      const prices = (split.labels ?? []).filter(l => l.text === price).sort((p, q) => p.x - q.x)
+      expect(prices.map(l => l.appear !== undefined), stage.ask).toEqual(prices.map(() => true))
+      for (let j = 1; j < prices.length; j++) expect(prices[j].appear!, stage.ask).toBeGreaterThan(prices[j - 1].appear!)
+      const line = (split.labels ?? []).find(l => l.text.startsWith('One pen:'))!
+      expect(line.appear!, stage.ask).toBeGreaterThan(prices[prices.length - 1].appear!)
+      expect(words(split).some(w => /pens?$/.test(w) && !/cost/.test(w)), `${stage.ask}: a second row`).toBe(false)
+
+      // 3: the finished figure, as before this was stepped.
+      expect(JSON.stringify(c.render!([], 0, undefined, 2))).toBe(JSON.stringify(c.render!([], 0)))
+    }
+  })
+})
+
 describe('section 1: going through one', () => {
   it('draws the row you were told about and the row you want, the same price in every box', () => {
     let checked = 0
@@ -139,6 +173,15 @@ describe('section 2: scaling a recipe', () => {
         expect(Number(mk.replace(' ml', '')), stage.ask).toBeCloseTo(milk * k, 6)
         expect(Number(e.replace('…', '')), stage.ask).toBeCloseTo(eggs * k, 2)
       }
+    }
+  })
+
+  it('never prints the same sum for the multiplier and for one person\'s share', () => {
+    // The working shows both methods; the same "6 ÷ 4" for both reads as one.
+    for (const stage of stages(1)) {
+      const [, n, eggs, m] = stage.ask
+        .match(/recipe for (\d+) people .* and (\d+) eggs\. How many eggs are needed for (\d+) people/)!.map(Number)
+      expect(`${m} ÷ ${n}`, stage.ask).not.toBe(`${eggs} ÷ ${n}`)
     }
   })
 
