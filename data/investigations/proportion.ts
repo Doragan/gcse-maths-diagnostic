@@ -125,23 +125,59 @@ type Row = {
   /** Written after the row, when it is the row being worked out. */
   total?: string
   fill: BarFill
+  /**
+   * Built box by box when the figure appears: the row grows from the left,
+   * each box's price fading in as the edge reaches it, then the total. The
+   * other tutorials' figures all move; this is the one move proportion makes
+   * the point with — every extra item adds the price of one (review lessons,
+   * 2026-11-29).
+   */
+  build?: boolean
 }
+
+/** When the built row starts, and how long each box takes to arrive, in seconds. */
+export const BUILD_START = 0.3
+export const BUILD_STEP = 0.3
+
+/** When box `j` of a built row is reached by its growing edge, and when the row is done. */
+const boxAt = (j: number) => BUILD_START + BUILD_STEP * (j + 0.5)
+const builtBy = (count: number) => BUILD_START + BUILD_STEP * count
 
 function itemRows(rows: readonly [Row, Row], working: readonly string[]): RenderedGrid {
   const bars: BarModel[] = rows.map((r, k) => ({
     y: ROW_Y[k],
     height: ROW_H,
-    pieces: [{ from: 0, to: r.count * BOX, fill: r.fill }],
+    pieces: [{
+      from: 0,
+      to: r.count * BOX,
+      fill: r.fill,
+      // Linear growth, so the edge reaches box j at boxAt(j): its divider
+      // appears then (barModelGrid times dividers on a growing piece), and so
+      // does its price, below.
+      ...(r.build ? { grow: { from: 0, start: BUILD_START, end: builtBy(r.count) } } : {}),
+    }],
     dividers: Array.from({ length: r.count + 1 }, (_, j) => j * BOX),
   }))
   const labels: GridLabel[] = []
+  // The built row's working line is about the row, so it waits for it too.
+  const built = rows.find(r => r.build)
   rows.forEach((r, k) => {
     const mid = ROW_Y[k] + ROW_H / 2
     labels.push({ x: fitLabel((r.count * BOX) / 2, r.head, AX), y: ROW_Y[k] + ROW_H, text: r.head, dy: -6 })
-    for (let j = 0; j < r.count; j++) labels.push({ x: (j + 0.5) * BOX, y: mid, text: r.each, dy: 4 })
-    if (r.total) labels.push({ x: r.count * BOX, y: mid, text: r.total, dx: labelHalfWidth(r.total) + 8, dy: 4 })
+    for (let j = 0; j < r.count; j++) {
+      labels.push({ x: (j + 0.5) * BOX, y: mid, text: r.each, dy: 4, ...(r.build ? { appear: boxAt(j) } : {}) })
+    }
+    if (r.total) {
+      labels.push({
+        x: r.count * BOX, y: mid, text: r.total, dx: labelHalfWidth(r.total) + 8, dy: 4,
+        ...(r.build ? { appear: builtBy(r.count) } : {}),
+      })
+    }
   })
-  working.forEach((w, k) => labels.push({ x: fitLabel(AX.max / 2, w, AX), y: ROW_Y[1], text: w, dy: k === 0 ? 15 : 29 }))
+  working.forEach((w, k) => labels.push({
+    x: fitLabel(AX.max / 2, w, AX), y: ROW_Y[1], text: w, dy: k === 0 ? 15 : 29,
+    ...(built && k === working.length - 1 ? { appear: builtBy(built.count) } : {}),
+  }))
   return barModelGrid({ x: AX, y: AY, bars, labels })
 }
 
@@ -197,7 +233,7 @@ function stageOne(p: Params): Stage {
         const v = drawn[current] ?? m
         return itemRows([
           { count: n, each: money(each), head: `${n} pens cost ${money(total)}`, fill: 'shaded' },
-          { count: v, each: money(each), head: pens(v), total: money(v * each), fill: 'light' },
+          { count: v, each: money(each), head: pens(v), total: money(v * each), fill: 'light', build: true },
         ], [
           `One pen: ${money(total)} ÷ ${n} = ${money(each)}`,
           `${pens(v)}: ${v} × ${money(each)} = ${money(v * each)}`,
@@ -437,7 +473,7 @@ function stageThree(p: Params): Stage {
         const win = better(a, pa, v, pb)
         return itemRows([
           { count: a, each: pence(pa / a), head: `Pack A: ${a} rolls for ${money(pa / 100)}`, fill: 'shaded' },
-          { count: v, each: pence(pb / v), head: `Pack B: ${v} ${plural(v, 'roll')} for ${money(pb / 100)}`, fill: 'light' },
+          { count: v, each: pence(pb / v), head: `Pack B: ${v} ${plural(v, 'roll')} for ${money(pb / 100)}`, fill: 'light', build: true },
         ], [
           `One roll: ${pence(pa / a)} in A, ${pence(pb / v)} in B`,
           win ? `Pack ${win} is better value` : 'The same value',

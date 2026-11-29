@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { proportionInvestigation as inv } from '../../data/investigations/proportion'
+import { proportionInvestigation as inv, BUILD_START, BUILD_STEP } from '../../data/investigations/proportion'
 import { allDraws, controlValues, inputBase, joinInputs, splitInputs } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
@@ -50,6 +50,43 @@ describe('the words', () => {
         for (const t of text) expect(t, stage.ask).not.toMatch(/…\./)
       }
     }
+  })
+})
+
+describe('the row being worked out builds itself (review lessons, 2026-11-29)', () => {
+  it('grows from the left, each price arriving as the edge reaches its box, then the total', () => {
+    const problems: string[] = []
+    let checked = 0
+    for (const section of [0, 2]) {
+      for (const stage of stages(section)) {
+        const c = stage.control!
+        for (const v of controlValues(c)) {
+          const where = `${stage.ask} — ${v}`
+          const g = c.render!([v], 0)
+          const end = BUILD_START + BUILD_STEP * v
+          // One row grows, the one being worked out, and it is the only animation.
+          const grows = [...g.background.matchAll(/attributeName="width" dur="([\d.]+)s"/g)].map(m => Number(m[1]))
+          if (grows.length !== 1 || Math.abs(grows[0] - end) > 1e-3) problems.push(`${where}: grows ${JSON.stringify(grows)}, not once to ${end}`)
+          const timed = (g.labels ?? []).filter(l => l.appear !== undefined)
+          // Its boxes' prices, in order along the row, each when the edge gets there.
+          const boxes = timed.filter(l => l.dx === undefined && l.dy === 4).sort((p, q) => p.x - q.x)
+          if (boxes.length !== v) problems.push(`${where}: ${boxes.length} timed prices for ${v} boxes`)
+          boxes.forEach((l, j) => {
+            if (Math.abs(l.x - (j + 0.5) * BOX) > 1e-6) problems.push(`${where}: price ${j} at x ${l.x}`)
+            if (Math.abs(l.appear! - (BUILD_START + BUILD_STEP * (j + 0.5))) > 1e-9) problems.push(`${where}: price ${j} at ${l.appear}s`)
+          })
+          // Everything else timed — the total, the working line about the row —
+          // waits for the row to finish, and nothing outlasts it.
+          for (const l of timed.filter(l => !boxes.includes(l))) {
+            if (Math.abs(l.appear! - end) > 1e-9) problems.push(`${where}: "${l.text}" at ${l.appear}s, row done at ${end}s`)
+          }
+          if (timed.length !== v + (section === 0 ? 2 : 1)) problems.push(`${where}: ${timed.length} timed labels`)
+          checked++
+        }
+      }
+    }
+    expect(problems.slice(0, 5)).toEqual([])
+    expect(checked).toBe(2 * 4 * 8)
   })
 })
 

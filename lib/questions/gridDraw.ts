@@ -70,6 +70,13 @@ export type GridLabel = {
   /** Nudge in viewBox units, to keep a label clear of the shape it names. */
   dx?: number
   dy?: number
+  /**
+   * Seconds after the figure appears that the label fades in — for a label
+   * that names something an animation is still drawing, so the price in a box
+   * does not float there before its box arrives. Absent: there from the start,
+   * as every label was before. Dropped for reduced motion with the rest.
+   */
+  appear?: number
 }
 
 export type RenderedGrid = {
