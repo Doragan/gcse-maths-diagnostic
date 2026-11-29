@@ -292,6 +292,17 @@ describe('author labels', () => {
     expect(buildGridSvg(grid([{ x: 1, y: 1, text: 'A & B' }]))).toContain('A &amp; B')
   })
 
+  it('fades a label in at its appear time, and draws one without exactly as before', () => {
+    const geo = gridGeometry(ax(0, 8), ax(0, 6))
+    const plain = buildLabelsLayer(grid([{ x: 4, y: 3, text: '£1.50' }]), geo)
+    expect(plain.startsWith('<text')).toBe(true)
+    expect(plain).not.toContain('<animate')
+    const timed = buildLabelsLayer(grid([{ x: 4, y: 3, text: '£1.50', appear: 0.75 }]), geo)
+    // Hidden until 0.75 s, then a quarter-second fade, on a group around the
+    // text — so a stacked fraction's tspans fade as one.
+    expect(timed).toBe(`<g><animate attributeName="opacity" dur="1s" fill="freeze" values="0;0;1" keyTimes="0;0.75;1"/>${plain}</g>`)
+  })
+
   it('adds nothing when there are none', () => {
     // Asserted on the layer itself: a tick numeral can sit at the same x as a
     // label would, so searching the whole SVG proves nothing either way.

@@ -315,8 +315,24 @@ function labelSvg(text: string, cx: number, base: number): string {
 export function buildLabelsLayer(grid: RenderedGrid, geo: GridGeometry): string {
   if (!grid.labels?.length) return ''
   return grid.labels
-    .map(l => labelSvg(l.text, geo.px(l.x) + (l.dx ?? 0), geo.py(l.y) + (l.dy ?? 0)))
+    .map(l => {
+      const svg = labelSvg(l.text, geo.px(l.x) + (l.dx ?? 0), geo.py(l.y) + (l.dy ?? 0))
+      return l.appear === undefined ? svg : `<g>${labelFadeIn(l.appear)}${svg}</g>`
+    })
     .join('')
+}
+
+/**
+ * Hidden until `at` seconds, then a quick fade in: the same curve a bar
+ * model's pieces use (investigationFigures' fadeIn), so a label arrives with
+ * the shape it names. On a wrapping <g>, because a <text> with tspans inside
+ * (a stacked fraction) animates as one only through its parent.
+ */
+function labelFadeIn(at: number): string {
+  const total = at + 0.25
+  const t = (s: number) => +(s / total).toFixed(4)
+  return `<animate attributeName="opacity" dur="${+total.toFixed(4)}s" fill="freeze" `
+    + `values="0;0;1" keyTimes="0;${t(at)};1"/>`
 }
 
 /**

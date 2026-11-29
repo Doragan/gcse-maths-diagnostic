@@ -101,7 +101,13 @@ function wrongResponse(stage: Stage, picked: number | null): string {
  * is the elements' own attributes; the animations only lead up to it.
  */
 function still(grid: RenderedGrid): RenderedGrid {
-  return { ...grid, background: grid.background.replace(/<animate\b[^>]*\/>/g, '') }
+  return {
+    ...grid,
+    background: grid.background.replace(/<animate\b[^>]*\/>/g, ''),
+    // Labels fade in through their own field, drawn at render, not in the
+    // background markup above, so they are stilled here too.
+    labels: grid.labels?.map(l => ({ ...l, appear: undefined })),
+  }
 }
 
 /**
