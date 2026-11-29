@@ -88,7 +88,7 @@ export async function loadDailyDigestInput(
   const events = await fetchAll<DigestEvent>((from, to) =>
     supabase
       .from('analytics_events')
-      .select('event, session_id, properties, created_at')
+      .select('event, path, session_id, properties, created_at')
       .gte('created_at', trafficStart)
       .lt('created_at', todayStart)
       .order('created_at', { ascending: true })
