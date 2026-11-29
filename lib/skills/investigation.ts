@@ -1,6 +1,6 @@
 import { checkGridDraw, type GridPoint } from '../questions/gridDraw'
 import type {
-  Control, Investigation, Params, ParameterSpec, ResolvedInvestigation, Stage,
+  Block, BlockChoice, Control, Investigation, Params, ParameterSpec, ResolvedInvestigation, SolveStep, Stage,
 } from '../../data/investigations/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -104,12 +104,12 @@ export function seededOrder(n: number, seed: string): number[] {
  * responses, and a slot's diagnoses and misconception ids.
  */
 export function shuffleChoices(stage: Stage, seed: string): Stage {
-  const on = stage.predict.on
   let predict = stage.predict
-  if (on.kind === 'choice') {
+  const on = predict?.on
+  if (predict && on?.kind === 'choice') {
     const o = seededOrder(on.options.length, `${seed}|predict`)
     predict = {
-      ...stage.predict,
+      ...predict,
       on: {
         ...on,
         options: o.map(k => on.options[k]),
@@ -118,17 +118,74 @@ export function shuffleChoices(stage: Stage, seed: string): Stage {
       },
     }
   }
-  const slots = stage.conclude.slots.map((slot, s) => {
-    const o = seededOrder(slot.options.length, `${seed}|slot${s}`)
-    return {
-      ...slot,
-      options: o.map(k => slot.options[k]),
-      correct: o.indexOf(slot.correct),
-      diagnosis: o.map(k => slot.diagnosis[k]),
-      misconception: o.map(k => slot.misconception[k]),
-    }
+  const conclude = stage.conclude && {
+    ...stage.conclude,
+    slots: stage.conclude.slots.map((slot, s) => {
+      const o = seededOrder(slot.options.length, `${seed}|slot${s}`)
+      return {
+        ...slot,
+        options: o.map(k => slot.options[k]),
+        correct: o.indexOf(slot.correct),
+        diagnosis: o.map(k => slot.diagnosis[k]),
+        misconception: o.map(k => slot.misconception[k]),
+      }
+    }),
+  }
+  // Blocks are authored right-answer-first too: a reason or a question's
+  // options move here, and a choose step's lines when the page asks for them.
+  const blocks = stage.blocks?.map((b, k): Block => {
+    if (b.kind === 'mistake') return { ...b, reason: shuffleChoice(b.reason, `${seed}|block${k}`) }
+    if (b.kind === 'compare') return { ...b, question: shuffleChoice(b.question, `${seed}|block${k}`) }
+    return b
   })
-  return { ...stage, predict, conclude: { ...stage.conclude, slots } }
+  return {
+    ...stage,
+    ...(predict ? { predict } : {}),
+    ...(conclude ? { conclude } : {}),
+    ...(blocks ? { blocks } : {}),
+  }
+}
+
+/** A block's choice in a fixed shuffle, with its responses moved alongside. */
+function shuffleChoice(c: BlockChoice, seed: string): BlockChoice {
+  const o = seededOrder(c.options.length, seed)
+  return {
+    ...c,
+    options: o.map(k => c.options[k]),
+    correct: o.indexOf(c.correct),
+    wrong: o.map(k => c.wrong[k]),
+    misconception: o.map(k => c.misconception[k]),
+  }
+}
+
+/** One line offered at a choose step: the line, and what to say when it is picked. */
+export type LineOption = { line: string; right: boolean; why: string; misconception: string }
+
+/**
+ * The lines a 'choose' step offers, the right one among them, in a fixed
+ * shuffle for this seed — authored right-first, like every other option set.
+ * Empty for a step that is not a choice.
+ */
+export function lineOptions(step: SolveStep, seed: string): LineOption[] {
+  if (step.ask?.kind !== 'choose') return []
+  const all: LineOption[] = [
+    { line: step.line, right: true, why: '', misconception: '' },
+    ...step.ask.wrong.map(w => ({ line: w.line, right: false, why: w.why, misconception: w.misconception })),
+  ]
+  return seededOrder(all.length, seed).map(k => all[k])
+}
+
+/**
+ * What to say to a number typed at a 'type' step, or '' when it is right.
+ * A wrong number someone named gets its own response; any other gets the move,
+ * so the student is never left with only "no".
+ */
+export function typedResponse(step: SolveStep, typed: number): { right: boolean; why: string; misconception: string } {
+  if (step.ask?.kind !== 'type') return { right: false, why: '', misconception: '' }
+  if (Math.abs(typed - step.ask.answer) < 1e-9) return { right: true, why: '', misconception: '' }
+  const named = step.ask.wrong?.find(w => Math.abs(w.value - typed) < 1e-9)
+  if (named) return { right: false, why: named.why, misconception: named.misconception }
+  return { right: false, why: `${step.move}, then work out the new number.`, misconception: '' }
 }
 
 /**
@@ -139,8 +196,8 @@ export function predictionCorrect(
   stage: Stage,
   placed: readonly GridPoint[],
 ): boolean {
-  const on = stage.predict.on
-  if (on.kind !== 'grid') return false
+  const on = stage.predict?.on
+  if (on?.kind !== 'grid') return false
   // A grid prediction is marked against the stage's own step sizes, so a
   // stage carrying one must carry axes too.
   if (!stage.axes) return false
@@ -296,7 +353,7 @@ export function sentenceState(
   stage: Stage,
   picks: Readonly<Record<number, number>>,
 ): { complete: boolean; correct: boolean; firstWrong: number } {
-  const slots = stage.conclude.slots
+  const slots = stage.conclude?.slots ?? []
   let firstWrong = -1
   let complete = true
   slots.forEach((slot, i) => {
@@ -305,6 +362,21 @@ export function sentenceState(
     if (pick !== slot.correct && firstWrong === -1) firstWrong = i
   })
   return { complete, correct: complete && firstWrong === -1, firstWrong }
+}
+
+/**
+ * Whether a block is finished, from what the student has done in it: `at`
+ * lines in for a solution; the slip found and its reason right for a mistake;
+ * the question answered, right or wrong, for a comparison — like a prediction,
+ * committing is the point, and a wrong answer gets the explanation too.
+ */
+export function blockDone(
+  block: Block,
+  st: { at: number; found: boolean; reasoned: boolean; answered: boolean },
+): boolean {
+  if (block.kind === 'solve') return st.at >= block.steps.length
+  if (block.kind === 'mistake') return st.found && st.reasoned
+  return st.answered
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -347,13 +419,14 @@ export function stageComplete(
  * than one that does not exist. 0 means the step is absent.
  */
 export function stepNumbers(stage: Stage): {
-  predict: number; draw: number; rule: number; check: number
+  predict: number; draw: number; blocks: number[]; rule: number; check: number
 } {
   let n = 0
   return {
-    predict: ++n,
+    predict: stage.predict ? ++n : 0,
     draw: stage.control ? ++n : 0,
-    rule: ++n,
+    blocks: (stage.blocks ?? []).map(() => ++n),
+    rule: stage.conclude ? ++n : 0,
     check: (stage.check ?? []).length ? ++n : 0,
   }
 }
@@ -425,8 +498,18 @@ function sectionFacts(inv: Investigation): SectionFacts {
   for (const p of draws) {
     inv.build(p).forEach((stage, i) => {
       for (const c of stage.check ?? []) if (!checks.has(c.questionId)) checks.set(c.questionId, i)
-      for (const slot of stage.conclude.slots) {
-        for (const tag of slot.misconception) if (tag) claims.set(tag, (claims.get(tag) ?? new Set()).add(i))
+      const claim = (tag: string) => { if (tag) claims.set(tag, (claims.get(tag) ?? new Set()).add(i)) }
+      for (const slot of stage.conclude?.slots ?? []) slot.misconception.forEach(claim)
+      // A block's tags say what the section teaches as much as a rule's do.
+      for (const b of stage.blocks ?? []) {
+        if (b.kind === 'solve') {
+          for (const s of b.steps) {
+            if (s.ask?.kind === 'choose') s.ask.wrong.forEach(w => claim(w.misconception))
+            if (s.ask?.kind === 'type') s.ask.wrong?.forEach(w => claim(w.misconception))
+          }
+        } else {
+          (b.kind === 'mistake' ? b.reason : b.question).misconception.forEach(claim)
+        }
       }
     })
   }

@@ -1,0 +1,737 @@
+import type { Block, Investigation, Params, Stage } from './types'
+import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
+import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
+import type { BarModel } from '../../lib/skills/investigationFigures'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Solving linear equations — the sixth investigation, and the first whose
+// sections are not all one shape.
+//
+// The first five gave every section the same four steps: predict, try a value,
+// state the rule, check. That shape suits an idea that is a RELATIONSHIP, seen
+// by changing a number and watching what follows. Solving an equation is a
+// METHOD, and a method is learned better from a worked example than from a
+// guess — a student who cannot yet solve 3x + 5 = 20 has nothing to predict
+// with (review, 2026-11-29). So each section takes the steps its idea needs:
+//
+//   1. Keeping it balanced — the one idea here that IS a relationship: take the
+//      same amount off both sides, and the equation stays true. The old shape:
+//      predict, try it, rule.
+//   2. Undoing it backwards — a worked example, then one to finish (the first
+//      line given), then one of their own: the order of inverse operations.
+//   3. Spot the mistake — two solutions with a slip in each, the two the coded
+//      papers' traps are full of: a number moved across without its sign
+//      changing, and halving one term of a side. Then the rule that catches
+//      both: check against the equation you were GIVEN.
+//   4. x on both sides — two correct solutions compared, then one of their own:
+//      take off the smaller x term, and nothing is negative.
+//
+// Every line of working is an equation, and the tests read each one back and
+// put the solution in (lib/skills/equationLines.ts): the worked lines all hold,
+// every wrong line offered fails, and each slip is exactly where it is said to
+// be — on every draw.
+//
+// Brackets and fractions over several terms are left to the Higher briefing:
+// the paper's first job there is clearing them, which is expanding_brackets'
+// work, not this skill's.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Section checks ──────────────────────────────────────────────────────────
+
+/** "Solve ax + b = c" (d1, numeric): section 1's equation, solved; traps the sign and dividing first. */
+const Q_TWO_STEP = '66a8b913-93d4-491c-8710-fe6466fdeab1'
+/**
+ * "A taxi charges £a plus £b per mile. A journey costs £c. How many miles?"
+ * (d2, numeric): section 2's order in words. Its trap divides before taking
+ * the fixed fee off.
+ */
+const Q_TAXI = '7e434e05-cd0c-4e42-8b35-a9d4e5aff88b'
+/**
+ * "Solve ax − b = c" (d2, numeric) — written for section 3
+ * (scripts/draft-linear-equations.ts). Its traps are section 3's two slips —
+ * the b taken away rather than added, and only the ax divided — and stopping
+ * before the divide. A draft until the reviewer publishes it; an unpublished
+ * check simply does not show.
+ */
+const Q_TAKE_AWAY = '04369be6-719e-4442-8834-e520f3a30aca'
+/** "Solve ax + b = cx + d" (d2, numeric): section 4; traps the sign of b and adding the x terms. */
+const Q_BOTH_SIDES = 'df13027d-ef98-4a5b-b7bb-6ff701ce9738'
+
+// ─── Writing lines ───────────────────────────────────────────────────────────
+
+/** A number with a real minus sign. */
+const n = (v: number) => (v < 0 ? `−${-v}` : String(v))
+/** An x term: 3x, x, −x, −3x. */
+const xs = (k: number) => (k === 1 ? 'x' : k === -1 ? '−x' : `${n(k)}x`)
+/** "+ 5" or "− 5", after a term. */
+const plus = (v: number) => (v < 0 ? `− ${-v}` : `+ ${v}`)
+
+// ─── Stage 1: keeping it balanced ────────────────────────────────────────────
+//
+// Each side of ax + b = c drawn as a bar: a pieces marked x and a piece b long
+// on the left, one bar c long on the right — the same length, because that is
+// what = says. The student takes the same amount off both and watches the
+// equation change around x pieces that never move. Taking off exactly b leaves
+// them on their own, and the right bar then splits under them into a equal
+// parts: the divide, seen.
+
+/** [a, b, x]: ax + b = c with c = ax + b. b ≥ 4, so section 1's "take 2 off" leaves some. */
+const S1 = [[3, 5, 5], [2, 7, 4], [4, 6, 3], [3, 4, 6]] as const
+
+/** 12 squares, the widest the page shows at full size; rows as proportion lays them out. */
+const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
+const AY: RenderedAxis = { min: 0, max: 30, step: 6, label: '' }
+const BAR_H = 5
+const BAR_Y = [20, 7] as const
+/** The bars' full length in axis units, whatever c is. */
+const BAR_W = 60
+
+/** When the taken-off amount shrinks away, and when the split under the x pieces arrives. */
+const TAKE_START = 0.4
+const TAKE_END = 1.2
+const SPLIT_AT = 1.5
+
+/** The equation once k has been taken off both sides. */
+const balanced = (a: number, b: number, c: number, k: number) =>
+  (k === b ? `${xs(a)} = ${c - b}` : `${xs(a)} + ${b - k} = ${c - k}`)
+
+function balanceBars(a: number, b: number, x: number, k: number, animate: boolean): RenderedGrid {
+  const c = a * x + b
+  const s = BAR_W / c
+  const left: BarModel = {
+    y: BAR_Y[0],
+    height: BAR_H,
+    pieces: [
+      ...Array.from({ length: a }, (_, j) => ({ from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const })),
+      {
+        from: a * x * s,
+        to: (c - k) * s,
+        fill: 'shaded' as const,
+        ...(animate && k > 0 ? { grow: { from: b * s, start: TAKE_START, end: TAKE_END } } : {}),
+      },
+      ...(k > 0 ? [{ from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(animate ? { appear: TAKE_END } : {}) }] : []),
+    ],
+  }
+  const right: BarModel = {
+    y: BAR_Y[1],
+    height: BAR_H,
+    pieces: [
+      {
+        from: 0,
+        to: (c - k) * s,
+        fill: 'shaded' as const,
+        ...(animate && k > 0 ? { grow: { from: c * s, start: TAKE_START, end: TAKE_END } } : {}),
+      },
+      ...(k > 0 ? [{ from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(animate ? { appear: TAKE_END } : {}) }] : []),
+    ],
+  }
+  const bars: BarModel[] = [left, right]
+  const alone = k === b
+  if (alone) {
+    // The right bar cut where the x pieces end: each part is one x.
+    bars.push({
+      y: BAR_Y[1],
+      height: BAR_H,
+      pieces: [{ from: 0, to: (c - b) * s, fill: 'empty' }],
+      dividers: Array.from({ length: a + 1 }, (_, j) => j * x * s),
+      ...(animate ? { appear: SPLIT_AT } : {}),
+    })
+  }
+  const leftSide = k === 0 ? `${xs(a)} + ${b}` : k === b ? xs(a) : `${xs(a)} + ${b - k}`
+  const labels: GridLabel[] = [
+    { x: fitLabel(BAR_W / 2, `left side: ${leftSide}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftSide}`, dy: -6 },
+    { x: fitLabel(BAR_W / 2, `right side: ${c - k}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c - k}`, dy: -6 },
+  ]
+  for (let j = 0; j < a; j++) labels.push({ x: (j + 0.5) * x * s, y: BAR_Y[0] + BAR_H / 2, text: 'x', dy: 4 })
+  if (b - k > 0) labels.push({ x: (a * x + (b - k) / 2) * s, y: BAR_Y[0] + BAR_H / 2, text: String(b - k), dy: 4 })
+  if (alone) {
+    for (let j = 0; j < a; j++) {
+      labels.push({
+        x: (j + 0.5) * x * s, y: BAR_Y[1] + BAR_H / 2, text: String(x), dy: 4,
+        ...(animate ? { appear: SPLIT_AT + 0.2 * (j + 1) } : {}),
+      })
+    }
+  } else {
+    labels.push({ x: ((c - k) / 2) * s, y: BAR_Y[1] + BAR_H / 2, text: String(c - k), dy: 4 })
+  }
+  const working = k === 0
+    ? `${xs(a)} + ${b} = ${c}: the bars are the same length`
+    : alone
+      ? `${xs(a)} = ${c - b}, so each x is ${c - b} ÷ ${a} = ${x}`
+      : `${k} off both: ${balanced(a, b, c, k)}`
+  labels.push({
+    x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15,
+    ...(animate && k > 0 ? { appear: alone ? SPLIT_AT + 0.2 * (a + 1) : TAKE_END } : {}),
+  })
+  return barModelGrid({ x: AX, y: AY, bars, labels })
+}
+
+function stageOne(p: Params): Stage {
+  const [a, b, x] = S1[p.s1]
+  const c = a * x + b
+  const eq = `${xs(a)} + ${b} = ${c}`
+  return {
+    title: 'Keeping it balanced',
+    ask: `${eq}\nAn equation says two things are worth the same, so draw each side as a bar: the `
+      + 'bars are the same length. What can you do to both bars, and keep them the same length?',
+    axes: { x: AX, y: AY },
+    figure: balanceBars(a, b, x, 0, false),
+    predict: {
+      prompt: 'Take 2 off the end of both bars. What happens to x?',
+      on: {
+        kind: 'choice',
+        options: ['x stays the same', 'x goes down by 2', `x goes down by 2 ÷ ${a}`],
+        correct: 0,
+        wrong: [
+          '',
+          `x going down by 2 would take 2 off every x — ${a} × 2 = ${2 * a} off the left bar. Only 2 `
+            + `came off, and it came off the ${b}.`,
+          `x going down by 2 ÷ ${a} shares the 2 out between the x pieces, as if each lost a little. `
+            + `None of it came off them: all 2 came off the ${b}.`,
+        ],
+      },
+      right: 'The x pieces were never touched.',
+      explain: [
+        `The 2 comes off the end of each bar: the ${b} on the left becomes ${b - 2}, and the ${c} on `
+          + `the right becomes ${c - 2}.`,
+        `So ${xs(a)} + ${b - 2} = ${c - 2}, and the bars are still the same length as each other.`,
+        `The ${a} x pieces are just as they were, so x is the same number it was.`,
+      ],
+    },
+    control: {
+      name: 'taken off',
+      verb: 'try',
+      prompt: 'Take the same amount off both bars, and watch what is left of each.',
+      hint: `A whole number from 1 to ${b}.`,
+      domain: { min: 1, max: b, step: 1 },
+      suggest: [1, b - 1],
+      // Before a try, the bars as they started: nothing has been taken off yet.
+      render: (drawn, current) => balanceBars(a, b, x, drawn[current] ?? 0, true),
+      label: v => balanced(a, b, c, v),
+      row: v => [String(v), balanced(a, b, c, v)],
+      coverage: drawn => {
+        if (!drawn.includes(b)) {
+          return 'Now find the amount that leaves the x pieces on their own in the left bar.'
+        }
+        return new Set(drawn).size < 2 ? 'Try one other amount as well, to compare the two.' : null
+      },
+    },
+    observe: { headers: ['taken off both bars', 'the equation now'] },
+    conclude: {
+      sentence: ['Taking the same amount off both sides ', '. Taking off ', ' leaves the x terms on their own.'],
+      slots: [
+        {
+          options: ['keeps them equal', 'changes what x is'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Every row of your table still has the same ${a} x pieces, and the bars stayed the same `
+              + 'length as each other, so x has not changed.',
+          ],
+          misconception: ['', ''],
+        },
+        {
+          options: ['the number added to them', 'the number on the other side'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Taking ${c} off would take the whole right bar — and the whole left bar too, x pieces and `
+              + `all. The ${b} is what sits beside the x pieces.`,
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: `An equation is a balance: do the same to both sides and it stays true. Taking off the `
+        + `${b} left ${xs(a)} = ${c - b}, and ${a} equal pieces make ${c - b}, so each is `
+        + `${c - b} ÷ ${a} = ${x}.`,
+    },
+    naming: {
+      term: 'the solution',
+      means: `The number x stands for: ${x} here. It is the one value that makes both sides equal, `
+        + 'and it never changed in your table — only the equation around it did.',
+      elsewhere: 'From the Latin *solvere*, to loosen or untie, as in *dissolve*: solving an '
+        + 'equation unties x from everything done to it.',
+      onThePaper: `"Solve" means find the solution. Write it as x = ${x}, with a line for each step: `
+        + 'the steps earn marks even when the last one slips.',
+    },
+    check: [{
+      questionId: Q_TWO_STEP,
+      because: 'ax + b = c: take b off both sides, then share between the x pieces — section 1 exactly.',
+    }],
+  }
+}
+
+// ─── Stage 2: undoing it backwards ───────────────────────────────────────────
+//
+// A worked example, one to finish, then one of their own — the order a
+// teacher fades help on the board. Each is a different pair of operations,
+// so the ORDER is what carries over, not the moves: × then −, ÷ then +, × then +.
+
+/** [worked: a, b, x for ax − b = c] [finished: d, e, x for x/d + e = f] [own: g, h, x for gx + h = k]. */
+const S2 = [
+  [[4, 7, 7], [3, 4, 15], [5, 8, 7]],
+  [[3, 5, 6], [2, 6, 14], [6, 5, 4]],
+  [[5, 4, 3], [4, 3, 20], [3, 11, 6]],
+  [[2, 9, 8], [5, 3, 20], [4, 9, 5]],
+] as const
+
+function stageTwo(p: Params): Stage {
+  const [[a, b, x], [d, e, y], [g, h, z]] = S2[p.s2]
+  const c = a * x - b
+  const q = y / d
+  const f = q + e
+  const k = g * z + h
+  const worked: Block = {
+    kind: 'solve',
+    label: 'Worked example',
+    intro: 'Read each line and the move beside it, then show the next.',
+    start: `${xs(a)} − ${b} = ${c}`,
+    steps: [
+      { move: `Add ${b} to both sides`, line: `${xs(a)} = ${c + b}` },
+      { move: `Divide both sides by ${a}`, line: `x = ${x}` },
+    ],
+    after: `Check: ${a} × ${x} − ${b} = ${c} ✓`,
+  }
+  const finish: Block = {
+    kind: 'solve',
+    label: 'Now finish one',
+    intro: 'The first line is done for you. Choose the line that comes next.',
+    start: `{x/${d}} + ${e} = ${f}`,
+    steps: [
+      { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${q}` },
+      {
+        move: `Multiply both sides by ${d}`,
+        line: `x = ${y}`,
+        ask: {
+          kind: 'choose',
+          wrong: [
+            {
+              line: `x = {${q}/${d}}`,
+              why: `That divides by ${d} again. {x/${d}} is x divided by ${d}, so multiply by ${d} to undo it.`,
+              misconception: '',
+            },
+            {
+              line: `x = ${n(q - d)}`,
+              why: `That takes ${d} away. {x/${d}} is x divided by ${d}: a divide is undone by a multiply.`,
+              misconception: '',
+            },
+          ],
+        },
+      },
+    ],
+    after: `Check: ${y} ÷ ${d} + ${e} = ${f} ✓`,
+  }
+  const own: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'All of it this time: choose the first line, then type the answer.',
+    start: `${xs(g)} + ${h} = ${k}`,
+    steps: [
+      {
+        move: `Subtract ${h} from both sides`,
+        line: `${xs(g)} = ${k - h}`,
+        ask: {
+          kind: 'choose',
+          wrong: [
+            {
+              line: `${xs(g)} = ${k + h}`,
+              why: `That adds ${h}. It was added to ${xs(g)}, so take it off both sides.`,
+              misconception: 'sign_error',
+            },
+            {
+              line: `x + ${h} = {${k}/${g}}`,
+              why: `That divides only the ${xs(g)} by ${g}. Dividing first would mean dividing the ${h} `
+                + `too — take the ${h} off first instead.`,
+              misconception: '',
+            },
+            {
+              line: `${xs(g + h)} = ${k}`,
+              why: `${xs(g)} and ${h} can't be added together: ${xs(g)} is ${g} lots of x, and ${h} is `
+                + 'just a number.',
+              misconception: '',
+            },
+          ],
+        },
+      },
+      {
+        move: `Divide both sides by ${g}`,
+        line: `x = ${z}`,
+        ask: {
+          kind: 'type',
+          before: 'x = ',
+          answer: z,
+          after: '',
+          wrong: [{
+            value: k - h - g,
+            why: `${k - h - g} takes ${g} away. ${xs(g)} means ${g} × x, so divide by ${g}.`,
+            misconception: '',
+          }],
+        },
+      },
+    ],
+    after: `Check: ${g} × ${z} + ${h} = ${k} ✓`,
+  }
+  return {
+    title: 'Undoing it backwards',
+    ask: `${xs(a)} − ${b} = ${c}\nx was multiplied by ${a}, and then ${b} was taken away. To get back `
+      + 'to x, which do you undo first?',
+    blocks: [worked, finish, own],
+    conclude: {
+      sentence: ['Undo what was done to x in ', ' order, so the ', ' is undone first.'],
+      slots: [
+        {
+          options: ['reverse', 'the same'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `x was multiplied by ${a} first and had ${b} taken away second — but the first line of `
+              + 'the worked example undid the taking away.',
+          ],
+          misconception: ['', 'steps_in_wrong_order'],
+        },
+        {
+          options: ['adding or subtracting', 'multiplying or dividing'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `In ${xs(g)} + ${h}, x is multiplied by ${g} first and the ${h} is added after it — so `
+              + `the ${h} is the last thing done to x, and the first to undo.`,
+          ],
+          misconception: ['', 'steps_in_wrong_order'],
+        },
+      ],
+      because: 'It is like getting dressed: socks go on before shoes, so shoes come off first. '
+        + `In ${xs(a)} − ${b}, x is multiplied and then ${b} is taken away — so add the ${b} back, `
+        + `then divide by ${a}.`,
+    },
+    naming: {
+      term: 'inverse operations',
+      means: 'A move that undoes another: adding undoes subtracting, dividing undoes multiplying, '
+        + 'and the other way round. Every line you chose was made by one.',
+      elsewhere: '*Inverse* is from the Latin for turned around, as in *invert*: an inverse operation '
+        + 'turns the last one back.',
+      onThePaper: 'The paper just says "Solve". It won\'t name inverse operations — it expects them, '
+        + 'one line at a time.',
+    },
+    check: [{
+      questionId: Q_TAXI,
+      note: 'This one doesn\'t print the equation: the fixed fee plus the cost of the miles makes the total.',
+      because: 'A two-step equation in words; its trap divides before the fixed fee comes off.',
+    }],
+  }
+}
+
+// ─── Stage 3: spot the mistake ───────────────────────────────────────────────
+//
+// The two slips the coded papers' traps keep finding, each in someone else's
+// working — easier to see there than in your own, and the student has to say
+// WHERE before saying why. The line AFTER each slip follows correctly from it,
+// which is the point the rule then makes: a wrong answer fits every line after
+// the slip, and only the equation you were given catches it.
+
+/** [a, b, x]: ax − b = c, with a dividing 2b so the slipped answer is whole. */
+const S3_SIGN = [[4, 6, 6], [3, 6, 5], [6, 3, 4], [2, 7, 9]] as const
+/** [b, x]: 2x + b = c, b even so the halving is whole. */
+const S3_HALF = [[8, 6], [6, 7], [10, 8], [4, 9]] as const
+
+function stageThree(p: Params): Stage {
+  const [a, b, x] = S3_SIGN[p.s3]
+  const c = a * x - b
+  const w = (c - b) / a
+  const [hb, hx] = S3_HALF[p.s3]
+  const hc = 2 * hx + hb
+  const hw = hc / 2 - hb
+  const sign: Block = {
+    kind: 'mistake',
+    label: 'Spot the mistake',
+    intro: 'Jo solved this one. Which is the first line that is wrong?',
+    start: `${xs(a)} − ${b} = ${c}`,
+    lines: [
+      { move: `Move the ${b} to the other side`, line: `${xs(a)} = ${c - b}` },
+      { move: `Divide both sides by ${a}`, line: `x = ${w}` },
+    ],
+    wrongAt: 0,
+    notHere: [
+      '',
+      `x = ${w} does follow from ${xs(a)} = ${c - b}: divide both sides by ${a}. The slip is in the `
+        + 'line before.',
+    ],
+    reason: {
+      prompt: 'What went wrong in that line?',
+      options: [
+        `The ${b} was taken from ${c}, when it should have been added`,
+        `Both sides should have been divided by ${a} first`,
+        `The ${b} should have been taken from the ${xs(a)}`,
+      ],
+      correct: 0,
+      wrong: [
+        '',
+        'Dividing first is allowed, if every term is divided — but it is not what went wrong here. '
+          + `Follow the ${b}.`,
+        `${xs(a)} is ${a} lots of x, not a number to take ${b} from — and nothing was taken from it.`,
+      ],
+      misconception: ['', '', ''],
+    },
+    fix: [
+      `${b} was taken away from ${xs(a)}, so add ${b} to both sides: ${xs(a)} = ${c + b}, and x = ${x}.`,
+      `Check: ${a} × ${x} − ${b} = ${c} ✓ — and Jo's answer fails it: ${a} × ${w} − ${b} = `
+        + `${n(a * w - b)}, not ${c}.`,
+    ],
+  }
+  const half: Block = {
+    kind: 'mistake',
+    label: 'And another',
+    intro: 'Amir solved this one. Which is the first line that is wrong?',
+    start: `2x + ${hb} = ${hc}`,
+    lines: [
+      { move: 'Halve both sides', line: `x + ${hb} = ${hc / 2}` },
+      { move: `Subtract ${hb} from both sides`, line: `x = ${n(hw)}` },
+    ],
+    wrongAt: 0,
+    notHere: [
+      '',
+      `x = ${n(hw)} does follow from x + ${hb} = ${hc / 2}: take ${hb} off both sides. The slip is in `
+        + 'the line before.',
+    ],
+    reason: {
+      prompt: 'What went wrong in that line?',
+      options: [
+        `Only the 2x was halved — the ${hb} should have been halved too`,
+        `The ${hc} should have been doubled, not halved`,
+        `Halving isn't allowed until the ${hb} has gone`,
+      ],
+      correct: 0,
+      wrong: [
+        '',
+        'Doubling one side while halving the other would make them unequal. Halving both is fine — '
+          + 'but all of each side.',
+        `Halving is allowed at any point, as long as every term on both sides is halved — and the ${hb} wasn't.`,
+      ],
+      misconception: ['', '', ''],
+    },
+    fix: [
+      `Halving all of the left side gives x + ${hb / 2} = ${hc / 2}, so x = ${hx}.`,
+      `Or take the ${hb} off first: 2x = ${hc - hb}, so x = ${hx}.`,
+      `Check: 2 × ${hx} + ${hb} = ${hc} ✓ — and Amir's answer fails it: 2 × ${n(hw)} + ${hb} = `
+        + `${2 * hw + hb}, not ${hc}.`,
+    ],
+  }
+  return {
+    title: 'Spot the mistake',
+    ask: 'Two solutions, each with a slip in it. Find where each one goes wrong — and how you could '
+      + 'have caught it.',
+    blocks: [sign, half],
+    conclude: {
+      sentence: ['To check an answer, put it back into ', '.'],
+      slots: [{
+        options: ['the equation you started with', 'the last line of working'],
+        correct: 0,
+        diagnosis: [
+          '',
+          `The last line comes after any slip, so a wrong answer fits it: Jo's x = ${w} makes `
+            + `${xs(a)} = ${c - b} true. Only the first line catches it.`,
+        ],
+        misconception: ['', ''],
+      }],
+      because: 'The first line is the only one you were given — every other line is yours, and a slip '
+        + `carries into every line after it. Jo's x = ${w} fits every line from the slip on, and fails the first.`,
+    },
+    check: [{
+      questionId: Q_TAKE_AWAY,
+      because: 'ax − b = c, whose traps are section 3\'s two slips and stopping before the divide.',
+    }],
+  }
+}
+
+// ─── Stage 4: x on both sides ────────────────────────────────────────────────
+//
+// Two solutions, both right, one with negatives all the way through: the
+// comparison is the lesson, so nothing is predicted first. Then one of their
+// own, with a take-away in it, so the sign matters on the second line too.
+
+/** [a, b, c, x]: ax + b = cx + d with d = (a − c)x + b; a − c ≥ 2 so no "1x". */
+const S4_COMPARE = [[5, 4, 2, 6], [6, 3, 2, 5], [7, 5, 3, 4], [5, 1, 3, 8]] as const
+/**
+ * [a, b, c, x]: ax − b = cx + d with d = (a − c)x − b > 0, and b ≠ a − c. Two of
+ * the slips named are "takes b away" and "takes a − c away", and with the two
+ * equal they read as one slip (seen live, 2026-11-29).
+ */
+const S4_OWN = [[7, 6, 3, 5], [6, 5, 2, 4], [8, 4, 5, 6], [5, 7, 2, 6]] as const
+
+function stageFour(p: Params): Stage {
+  const [a, b, c, x] = S4_COMPARE[p.s4]
+  const d = (a - c) * x + b
+  const m = a - c
+  const [oa, ob, oc, ox] = S4_OWN[p.s4]
+  const od = (oa - oc) * ox - ob
+  const om = oa - oc
+  const compare: Block = {
+    kind: 'compare',
+    label: 'Two ways',
+    intro: `Ali takes ${xs(c)} off both sides. Beth takes ${xs(a)} off both sides.`,
+    start: `${xs(a)} ${plus(b)} = ${xs(c)} ${plus(d)}`,
+    methods: [
+      {
+        name: `Ali: take off ${xs(c)}`,
+        lines: [
+          { move: `Subtract ${xs(c)} from both sides`, line: `${xs(m)} ${plus(b)} = ${d}` },
+          { move: `Subtract ${b} from both sides`, line: `${xs(m)} = ${d - b}` },
+          { move: `Divide both sides by ${m}`, line: `x = ${x}` },
+        ],
+      },
+      {
+        name: `Beth: take off ${xs(a)}`,
+        lines: [
+          { move: `Subtract ${xs(a)} from both sides`, line: `${b} = ${xs(-m)} ${plus(d)}` },
+          { move: `Subtract ${d} from both sides`, line: `${n(b - d)} = ${xs(-m)}` },
+          { move: `Divide both sides by −${m}`, line: `${x} = x` },
+        ],
+      },
+    ],
+    question: {
+      prompt: 'Which of them is right?',
+      options: ['Both of them', 'Only Ali', 'Only Beth'],
+      correct: 0,
+      wrong: [
+        '',
+        `Beth is right too: ${x} = x says the same as x = ${x}. Dividing by −${m} turned both negatives `
+          + 'positive.',
+        'Ali is right too — and got there without a single negative.',
+      ],
+      misconception: ['', '', ''],
+    },
+    explain: [
+      `Both took the same x term off BOTH sides, so both equations stayed balanced, and both found x = ${x}.`,
+      `Ali took off the smaller x term, ${xs(c)}, which left ${xs(m)}: positive.`,
+      `Beth took off the larger, ${xs(a)}, which left ${xs(-m)} — and had to divide by a negative, `
+        + 'where one dropped minus sign makes the answer wrong.',
+    ],
+  }
+  const own: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'Choose the first line, then type the numbers.',
+    start: `${xs(oa)} − ${ob} = ${xs(oc)} + ${od}`,
+    steps: [
+      {
+        move: `Subtract ${xs(oc)} from both sides`,
+        line: `${xs(om)} − ${ob} = ${od}`,
+        ask: {
+          kind: 'choose',
+          wrong: [
+            {
+              line: `${xs(oa + oc)} − ${ob} = ${od}`,
+              why: `That adds ${xs(oc)} to the left. Take ${xs(oc)} off both sides: ${xs(oa)} − ${xs(oc)} = ${xs(om)}.`,
+              misconception: 'sign_error',
+            },
+            {
+              line: `${xs(om)} − ${ob} = ${xs(oc)} + ${od}`,
+              why: `That takes ${xs(oc)} off the left only. The right side needs it taken off too.`,
+              misconception: '',
+            },
+          ],
+        },
+      },
+      {
+        move: `Add ${ob} to both sides`,
+        line: `${xs(om)} = ${od + ob}`,
+        ask: {
+          kind: 'type',
+          before: `${xs(om)} = `,
+          answer: od + ob,
+          after: '',
+          wrong: [{
+            value: od - ob,
+            why: `${n(od - ob)} takes ${ob} away. It was taken away from ${xs(om)}, so add it to both sides.`,
+            misconception: 'sign_error',
+          }],
+        },
+      },
+      {
+        move: `Divide both sides by ${om}`,
+        line: `x = ${ox}`,
+        ask: {
+          kind: 'type',
+          before: 'x = ',
+          answer: ox,
+          after: '',
+          wrong: [{
+            value: od + ob - om,
+            why: `${od + ob - om} takes ${om} away. ${xs(om)} means ${om} × x, so divide by ${om}.`,
+            misconception: '',
+          }],
+        },
+      },
+    ],
+    after: `Check: ${oa} × ${ox} − ${ob} = ${oa * ox - ob}, and ${oc} × ${ox} + ${od} = ${oc * ox + od} ✓`,
+  }
+  return {
+    title: 'x on both sides',
+    ask: `${xs(a)} ${plus(b)} = ${xs(c)} ${plus(d)}\nThere is an x term on both sides, so the first job `
+      + 'is to get the x terms onto one side. Which one?',
+    blocks: [compare, own],
+    conclude: {
+      sentence: ['Taking ', ' off both sides first keeps the x term positive.'],
+      slots: [{
+        options: ['the smaller x term', 'the larger x term'],
+        correct: 0,
+        diagnosis: [
+          '',
+          `Taking off the larger, ${xs(a)}, left Beth with ${xs(-m)}: a negative x term.`,
+        ],
+        misconception: ['', ''],
+      }],
+      because: `Either way is right — but taking off ${xs(c)} leaves ${xs(a)} − ${xs(c)} = ${xs(m)}, and `
+        + `taking off ${xs(a)} leaves ${xs(c)} − ${xs(a)} = ${xs(-m)}. A positive x term means never `
+        + 'dividing by a negative.',
+    },
+    check: [{
+      questionId: Q_BOTH_SIDES,
+      because: 'ax + b = cx + d with a > c: take off cx, then the two steps of section 2.',
+    }],
+  }
+}
+
+// ─── The investigation ───────────────────────────────────────────────────────
+
+export const solvingLinearEquationsInvestigation: Investigation = {
+  skillId: 'solving_linear_equations',
+  title: 'Solving Linear Equations',
+  invite: 'you balance two bars yourself, work through solutions line by line, and find the slips '
+    + 'in two that went wrong.',
+  outcomes: {
+    lead: 'An equation says two things are equal, and solving it finds the one value of the letter '
+      + 'that makes that true. It is on every paper — printed as "Solve…", or hidden in an angle '
+      + 'fact or a story.',
+    // One measurable verb each (lib/skills/bloom.ts): solve and use (apply),
+    // check (evaluate), compare (analyse).
+    points: [
+      'solve an equation by doing the same to both sides',
+      'use inverse operations, in reverse order, to undo what was done to x',
+      'check a solution by putting it back into the equation you started with',
+      'compare two ways of solving an equation with x on both sides',
+    ],
+  },
+  underConstruction: 'New, and still being checked. Its sections are not all the same shape: one '
+    + 'changes a number, one works through examples, one hunts for mistakes and one compares two methods.',
+  parameters: {
+    values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
+  },
+  build: p => [stageOne(p), stageTwo(p), stageThree(p), stageFour(p)],
+  // An angle fact and a sequence, where the equation is not printed: the
+  // briefing's third cue.
+  transferQuestionIds: [
+    '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa',  // a term of a sequence (d3)
+    '768ebac0-92c1-435b-a6c4-030218eabe2e',  // three angles on a straight line (d4)
+  ],
+  // Published questions on the skill whose hard part is another skill — the
+  // angle fact, the mean, the Venn diagram — so no section teaches them.
+  questionSections: {
+    '768ebac0-92c1-435b-a6c4-030218eabe2e': null,  // angles on a straight line
+    '0f10dbc9-68d5-4dd6-ad64-eed2a1218ca5': null,  // a taxi formula, built then used
+    '04098ba0-5c8c-48b8-b8c2-bea31b135224': null,  // the mean of four numbers
+    '29c84c18-d130-4f62-a657-b83cefb67a0a': null,  // a cyclic quadrilateral
+    '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa': null,  // a term of a sequence
+    '54337c4a-c933-4568-b2f0-6fb5cf3729d1': null,  // a Venn diagram in x
+  },
+}

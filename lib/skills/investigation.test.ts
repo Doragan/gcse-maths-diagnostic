@@ -11,7 +11,7 @@ import { BLOOM_VERBS, NOT_MEASURABLE, bloomLevel } from './bloom'
 import { investigations, getInvestigation, hasInvestigation } from '../../data/investigations'
 import { skillsById } from './skillGraph'
 import { misconceptions } from '../../data/misconceptions'
-import type { Stage } from '../../data/investigations/types'
+import type { Block, Stage, WorkingLine } from '../../data/investigations/types'
 
 const every = () => Object.values(investigations)
 
@@ -33,9 +33,34 @@ const expectNone = (problems: string[]) => {
     : problems).toEqual([])
 }
 
+/** A section's choice prediction, or null for a grid one or none. */
+const choiceOf = (stage: Stage) => {
+  const on = stage.predict?.on
+  return on?.kind === 'choice' ? on : null
+}
+
+/** Everything a block shows the student, which all goes through the page's prose. */
+const blockProse = (b: Block): string[] => {
+  const lines = (ls: readonly WorkingLine[]) => ls.flatMap(l => [l.line, l.move])
+  if (b.kind === 'solve') {
+    return [b.intro, b.start, b.after ?? '', ...b.steps.flatMap(s => [
+      s.line, s.move,
+      ...(s.ask?.kind === 'choose' ? s.ask.wrong.flatMap(w => [w.line, w.why]) : []),
+      ...(s.ask?.kind === 'type' ? [s.ask.before, s.ask.after, ...(s.ask.wrong ?? []).map(w => w.why)] : []),
+    ])]
+  }
+  if (b.kind === 'mistake') {
+    return [b.intro, b.start, ...lines(b.lines), ...b.notHere, b.reason.prompt, ...b.reason.options,
+      ...b.reason.wrong, ...b.fix]
+  }
+  return [b.intro, b.start, ...b.methods.flatMap(m => [m.name, ...lines(m.lines)]), b.question.prompt,
+    ...b.question.options, ...b.question.wrong, ...b.explain]
+}
+
 /** Every wrong response a predict can show, whichever kind it is. */
 const wrongs = (stage: Stage): string[] => {
-  const on = stage.predict.on
+  const on = stage.predict?.on
+  if (!on) return []
   return on.kind === 'grid' ? [on.wrong] : on.wrong.filter(w => w !== '')
 }
 
@@ -104,8 +129,8 @@ describe('every legal draw builds a usable investigation', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
-          const on = stage.predict.on
-          if (on.kind !== 'choice') return
+          const on = stage.predict?.on
+          if (on?.kind !== 'choice') return
           const unique = new Set(on.options)
           expect(unique.size, `${inv.skillId} stage ${i + 1}, ${JSON.stringify(p)}: `
             + on.options.join(' | ')).toBe(on.options.length)
@@ -118,8 +143,8 @@ describe('every legal draw builds a usable investigation', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
-          const on = stage.predict.on
-          if (on.kind !== 'choice') return
+          const on = stage.predict?.on
+          if (on?.kind !== 'choice') return
           expect(on.correct, `${inv.skillId} stage ${i + 1}`).toBeGreaterThanOrEqual(0)
           expect(on.correct).toBeLessThan(on.options.length)
         })
@@ -137,9 +162,9 @@ describe('every legal draw builds a usable investigation', () => {
         inv.build(p).forEach((stage, i) => {
           const where = `${inv.skillId} stage ${i + 1}`
           const draws = !!stage.figure
-            || stage.predict.on.kind === 'grid'
+            || stage.predict?.on.kind === 'grid'
             || !!stage.control?.render
-            || !!stage.predict.reveal
+            || !!stage.predict?.reveal
           if (draws) expect(stage.axes, `${where} draws but has no axes`).toBeTruthy()
         })
       }
@@ -150,8 +175,8 @@ describe('every legal draw builds a usable investigation', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
-          const on = stage.predict.on
-          if (on.kind !== 'grid' || !stage.axes) return
+          const on = stage.predict?.on
+          if (on?.kind !== 'grid' || !stage.axes) return
           for (const pt of on.expect) {
             const where = `${inv.skillId} stage ${i + 1}, ${JSON.stringify(p)}`
             expect(pt.x, where).toBeGreaterThanOrEqual(stage.axes.x.min)
@@ -248,8 +273,9 @@ describe('every legal draw builds a usable investigation', () => {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           if (!stage.figure) return
-          expect(stage.figure.background, `${inv.skillId} stage ${i + 1} draws nothing`)
-            .toContain('<line')
+          // A line on a graph, or a piece of a bar.
+          expect(/<line|<rect/.test(stage.figure.background), `${inv.skillId} stage ${i + 1} draws nothing`)
+            .toBe(true)
         })
       }
     }
@@ -260,7 +286,8 @@ describe('every legal draw builds a usable investigation', () => {
     // about a graph that is not on the page.
     for (const inv of every()) {
       inv.build(allDraws(inv.parameters)[0]).forEach((stage, i) => {
-        if (stage.control || stage.predict.on.kind === 'grid') return
+        // A section of blocks shows its own working.
+        if (stage.control || stage.blocks || stage.predict?.on.kind === 'grid') return
         expect(stage.figure, `${inv.skillId} stage ${i + 1} has nothing to read`).toBeTruthy()
       })
     }
@@ -274,6 +301,7 @@ describe('authoring rules', () => {
 
   it('writes a sentence with exactly one more chunk than it has slots', () => {
     for (const { skillId, stage, i } of stagesOfEvery()) {
+      if (!stage.conclude) continue
       expect(stage.conclude.sentence.length, `${skillId} stage ${i + 1}`)
         .toBe(stage.conclude.slots.length + 1)
     }
@@ -281,7 +309,7 @@ describe('authoring rules', () => {
 
   it('gives every slot a diagnosis and a misconception entry per option', () => {
     for (const { skillId, stage, i } of stagesOfEvery()) {
-      for (const slot of stage.conclude.slots) {
+      for (const slot of stage.conclude?.slots ?? []) {
         const where = `${skillId} stage ${i + 1}`
         expect(slot.diagnosis, where).toHaveLength(slot.options.length)
         expect(slot.misconception, where).toHaveLength(slot.options.length)
@@ -292,7 +320,7 @@ describe('authoring rules', () => {
 
   it('explains every wrong option and leaves the right one unexplained', () => {
     for (const { skillId, stage, i } of stagesOfEvery()) {
-      stage.conclude.slots.forEach((slot, s) => {
+      (stage.conclude?.slots ?? []).forEach((slot, s) => {
         slot.options.forEach((_, o) => {
           const where = `${skillId} stage ${i + 1} slot ${s} option ${o}`
           if (o === slot.correct) {
@@ -319,6 +347,7 @@ describe('authoring rules', () => {
         inv.build(p).forEach((stage, i) => {
           if (seen.has(stage.ask)) return
           seen.add(stage.ask)
+          if (!stage.predict) return
           const on = stage.predict.on
           const working = new Set(stage.predict.explain.flatMap(e => e.match(calc) ?? []).map(tidy))
           for (const w of on.kind === 'choice' ? on.wrong : [on.wrong]) {
@@ -337,7 +366,7 @@ describe('authoring rules', () => {
     // wrong answer reaches the teacher's Common mistakes surface.
     const known = new Set(misconceptions.map(m => m.id))
     for (const { skillId, stage, i } of stagesOfEvery()) {
-      for (const slot of stage.conclude.slots) {
+      for (const slot of stage.conclude?.slots ?? []) {
         for (const id of slot.misconception) {
           if (id === '') continue
           expect(known.has(id), `${skillId} stage ${i + 1}: unknown misconception "${id}"`).toBe(true)
@@ -348,7 +377,7 @@ describe('authoring rules', () => {
 
   it('never tags the correct option as a misconception', () => {
     for (const { skillId, stage, i } of stagesOfEvery()) {
-      stage.conclude.slots.forEach((slot, s) => {
+      (stage.conclude?.slots ?? []).forEach((slot, s) => {
         expect(slot.misconception[slot.correct], `${skillId} stage ${i + 1} slot ${s}`).toBe('')
       })
     }
@@ -674,13 +703,13 @@ describe('marking a grid prediction', () => {
 
   it('accepts the expected point', () => {
     const s = first()
-    const want = (s.predict.on as { expect: readonly { x: number; y: number }[] }).expect[0]
+    const want = (s.predict!.on as { expect: readonly { x: number; y: number }[] }).expect[0]
     expect(predictionCorrect(s, [{ x: want.x, y: want.y }])).toBe(true)
   })
 
   it('rejects the square next door', () => {
     const s = first()
-    const want = (s.predict.on as { expect: readonly { x: number; y: number }[] }).expect[0]
+    const want = (s.predict!.on as { expect: readonly { x: number; y: number }[] }).expect[0]
     expect(predictionCorrect(s, [{ x: want.x, y: want.y + 1 }])).toBe(false)
     expect(predictionCorrect(s, [{ x: want.x + 1, y: want.y }])).toBe(false)
   })
@@ -756,8 +785,8 @@ describe('resolveInvestigation', () => {
   // re-enumerates the space on every call, which made each walk quadratic; the
   // first test pins the two routes together so skipping drawParams loses nothing.
   const orders = (r: ReturnType<typeof resolveAt>) => r.stages.map(s => ({
-    predict: s.predict.on.kind === 'choice' ? s.predict.on.options : null,
-    slots: s.conclude.slots.map(sl => sl.options),
+    predict: choiceOf(s)?.options ?? null,
+    slots: (s.conclude?.slots ?? []).map(sl => sl.options),
   }))
 
   it('reaches the same draw, in the same order, through the random number the page uses', () => {
@@ -777,8 +806,9 @@ describe('resolveInvestigation', () => {
       const firsts: boolean[] = []
       for (const p of allDraws(inv.parameters)) {
         for (const stage of resolveAt(inv, p).stages) {
-          if (stage.predict.on.kind === 'choice') firsts.push(stage.predict.on.correct === 0)
-          for (const slot of stage.conclude.slots) firsts.push(slot.correct === 0)
+          const choice = choiceOf(stage)
+          if (choice) firsts.push(choice.correct === 0)
+          for (const slot of stage.conclude?.slots ?? []) firsts.push(slot.correct === 0)
         }
       }
       const share = firsts.filter(Boolean).length / firsts.length
@@ -803,16 +833,16 @@ describe('resolveInvestigation', () => {
         r.stages.forEach((stage, i) => {
           const a = authored[i]
           const where = `${inv.skillId} section ${i + 1}, draw ${k}`
-          const on = stage.predict.on
-          const ao = a.predict.on
-          if (on.kind === 'choice' && ao.kind === 'choice') {
+          const on = choiceOf(stage)
+          const ao = choiceOf(a)
+          if (on && ao) {
             same(on.options[on.correct], ao.options[ao.correct], `${where} answer`)
             on.options.forEach((opt, j) => {
               same(on.wrong[j], ao.wrong[ao.options.indexOf(opt)], `${where}: "${opt}"`)
             })
           }
-          stage.conclude.slots.forEach((slot, s) => {
-            const as = a.conclude.slots[s]
+          (stage.conclude?.slots ?? []).forEach((slot, s) => {
+            const as = a.conclude!.slots[s]
             same(slot.options[slot.correct], as.options[as.correct], `${where} slot ${s} answer`)
             slot.options.forEach((opt, j) => {
               const o = as.options.indexOf(opt)
@@ -830,8 +860,8 @@ describe('resolveInvestigation', () => {
     for (const inv of every()) {
       const a = resolveInvestigation(inv, () => 0)
       const b = resolveInvestigation(inv, () => 0)
-      expect(a.stages.map(s => s.conclude.slots.map(sl => sl.options)))
-        .toEqual(b.stages.map(s => s.conclude.slots.map(sl => sl.options)))
+      expect(a.stages.map(s => (s.conclude?.slots ?? []).map(sl => sl.options)))
+        .toEqual(b.stages.map(s => (s.conclude?.slots ?? []).map(sl => sl.options)))
     }
   })
 })
@@ -894,7 +924,7 @@ describe('a grid prediction settles itself with a picture', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
-          if (stage.predict.on.kind !== 'grid') return
+          if (stage.predict?.on.kind !== 'grid') return
           expect(stage.predict.reveal, `${inv.skillId} stage ${i + 1} has no reveal`).toBeTruthy()
         })
       }
@@ -905,6 +935,7 @@ describe('a grid prediction settles itself with a picture', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
+          if (!stage.predict) return
           const on = stage.predict.on
           if (on.kind !== 'grid' || !stage.predict.reveal || !stage.axes) return
           const where = `${inv.skillId} stage ${i + 1}`
@@ -924,6 +955,7 @@ describe('a grid prediction settles itself with a picture', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
+          if (!stage.predict) return
           const on = stage.predict.on
           if (on.kind !== 'grid' || !stage.predict.reveal) return
           const before = (on.grid.background.match(/<line/g) || []).length
@@ -1058,7 +1090,7 @@ describe('step numbering', () => {
   const stages = () => inv().build(allDraws(inv().parameters)[0])
 
   it('numbers a full stage 1 to 4', () => {
-    expect(stepNumbers(stages()[0])).toEqual({ predict: 1, draw: 2, rule: 3, check: 4 })
+    expect(stepNumbers(stages()[0])).toEqual({ predict: 1, draw: 2, blocks: [], rule: 3, check: 4 })
   })
 
   it('leaves no gap on a stage with nothing to vary', () => {
@@ -1066,14 +1098,15 @@ describe('step numbering', () => {
     // hard-coded it ran 1, 3, 4 — which reads as a step that failed to load.
     const last = stages()[stages().length - 1]
     expect(last.control, 'this stage was expected to have no control').toBeUndefined()
-    expect(stepNumbers(last)).toEqual({ predict: 1, draw: 0, rule: 2, check: 3 })
+    expect(stepNumbers(last)).toEqual({ predict: 1, draw: 0, blocks: [], rule: 2, check: 3 })
   })
 
   it('never skips a number on any stage of any draw', () => {
     for (const i of every()) {
       for (const p of allDraws(i.parameters)) {
         i.build(p).forEach((stage, n) => {
-          const used = Object.values(stepNumbers(stage)).filter(v => v > 0).sort()
+          const { blocks, ...rest } = stepNumbers(stage)
+          const used = [...Object.values(rest), ...blocks].filter(v => v > 0).sort((a, b) => a - b)
           const expected = used.map((_, k) => k + 1)
           expect(used, `${i.skillId} stage ${n + 1} numbers ${used.join(',')}`).toEqual(expected)
         })
@@ -1180,17 +1213,19 @@ describe('student-facing copy', () => {
   // option or a table cell is always literal, since neither can hold markup.
   const prose = (stage: Stage): Record<string, string> => ({
     ask: stage.ask,
-    'predict.prompt': stage.predict.prompt,
-    'predict.right': stage.predict.right,
+    'predict.prompt': stage.predict?.prompt ?? '',
+    'predict.right': stage.predict?.right ?? '',
     'predict.wrong': wrongs(stage).join(' '),
-    'predict.explain': stage.predict.explain.join(' '),
+    'predict.explain': stage.predict?.explain.join(' ') ?? '',
     'control.prompt': stage.control?.prompt ?? '',
     'control.hint': stage.control?.hint ?? '',
-    sentence: stage.conclude.sentence.join(' '),
-    diagnosis: stage.conclude.slots.flatMap(s => s.diagnosis).join(' '),
-    because: stage.conclude.because,
-    algebraLead: stage.conclude.algebraLead ?? '',
-    algebra: stage.conclude.algebra ?? '',
+    sentence: stage.conclude?.sentence.join(' ') ?? '',
+    diagnosis: (stage.conclude?.slots ?? []).flatMap(s => s.diagnosis).join(' '),
+    because: stage.conclude?.because ?? '',
+    algebraLead: stage.conclude?.algebraLead ?? '',
+    algebra: stage.conclude?.algebra ?? '',
+    // Every line, move and response a block shows goes through the same prose.
+    blocks: (stage.blocks ?? []).flatMap(blockProse).join(' '),
     naming: Object.values(stage.naming ?? {}).join(' '),
     aside: Object.values(stage.aside ?? {}).join(' '),
     'check notes': (stage.check ?? []).map(c => c.note ?? '').join(' '),
@@ -1223,7 +1258,7 @@ describe('student-facing copy', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
-          for (const d of stage.conclude.slots.flatMap(sl => sl.diagnosis)) {
+          for (const d of (stage.conclude?.slots ?? []).flatMap(sl => sl.diagnosis)) {
             if (/^look\b/i.test(d)) problems.push(`${inv.skillId} section ${i + 1}: "${d}"`)
           }
         })
@@ -1259,8 +1294,8 @@ describe('student-facing copy', () => {
         inv.build(p).forEach((stage, i) => {
           const where = `${inv.skillId} section ${i + 1}`
           const plain: string[] = [
-            ...(stage.predict.on.kind === 'choice' ? stage.predict.on.options : []),
-            ...stage.conclude.slots.flatMap(s => s.options),
+            ...(choiceOf(stage)?.options ?? []),
+            ...(stage.conclude?.slots ?? []).flatMap(s => s.options),
             ...(stage.observe?.headers ?? []),
           ]
           const c = stage.control
@@ -1293,6 +1328,7 @@ describe('student-facing copy', () => {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           const where = `${inv.skillId} section ${i + 1}, ${JSON.stringify(p)}`
+          if (!stage.predict) return
           const on = stage.predict.on
           if (on.kind === 'grid') {
             if (on.wrong.trim() === '') problems.push(`${where}: no wrong response`)
@@ -1318,6 +1354,7 @@ describe('student-facing copy', () => {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           const where = `${inv.skillId} section ${i + 1}, ${JSON.stringify(p)}`
+          if (!stage.predict) return
           if (stage.predict.explain.length < 2) problems.push(`${where}: working is one line`)
           for (const line of stage.predict.explain) {
             if (line.trim() === '') problems.push(`${where}: an empty line of working`)
@@ -1336,13 +1373,14 @@ describe('student-facing copy', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
+          if (!stage.predict) return
           const working = stage.predict.explain.join(' ').toLowerCase()
           // A blank whose answer is also the prediction's own answer is
           // exempt: the verdict has already said it ("Yes. Steeper…"), and the
           // student generalises from exactly that instance.
           const on = stage.predict.on
           const predicted = on.kind === 'choice' ? on.options[on.correct].toLowerCase() : null
-          for (const slot of stage.conclude.slots) {
+          for (const slot of stage.conclude?.slots ?? []) {
             const answer = slot.options[slot.correct].toLowerCase()
             if (answer === predicted) continue
             if (working.includes(answer)) {
@@ -1362,7 +1400,7 @@ describe('student-facing copy', () => {
     const inv = getInvestigation('understanding_straight_line_graphs')!
     for (const p of allDraws(inv.parameters)) {
       const stage = inv.build(p).at(-1)!
-      const on = stage.predict.on
+      const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('expected a choice')
       const at = (eq: string) => on.wrong[on.options.indexOf(eq)]
       expect(at(lineEquation(p.c3, p.m3))).toMatch(/swapped/)
@@ -1381,10 +1419,11 @@ describe('student-facing copy', () => {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           for (const [field, text] of Object.entries({
-            right: stage.predict.right,
+            right: stage.predict?.right ?? '',
             wrong: wrongs(stage).join(' '),
-            explain: stage.predict.explain.join(' '),
-            because: stage.conclude.because,
+            explain: stage.predict?.explain.join(' ') ?? '',
+            because: stage.conclude?.because ?? '',
+            blocks: (stage.blocks ?? []).flatMap(blockProse).join(' '),
           })) {
             if (colours.test(text)) {
               problems.push(`${inv.skillId} stage ${i + 1} ${field} names a colour: "${text}"`)
@@ -1400,7 +1439,7 @@ describe('student-facing copy', () => {
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         for (const stage of inv.build(p)) {
-          if (stage.predict.on.kind !== 'grid' || !stage.predict.reveal) continue
+          if (stage.predict?.on.kind !== 'grid' || !stage.predict.reveal) continue
           expect(stage.predict.reveal.labels?.length, `${inv.skillId} reveal has no label`)
             .toBeGreaterThan(0)
         }
