@@ -102,7 +102,19 @@ export type Control = {
    * list — percentages, indices, proportion, sequences, the mean — could not
    * be expressed. A control with no `render` is tabulated and not drawn.
    */
-  render?: (drawn: readonly number[], current: number, before?: number) => RenderedGrid
+  render?: (drawn: readonly number[], current: number, before?: number, step?: number) => RenderedGrid
+  /**
+   * A figure the student steps through, one caption per step in order: the
+   * page puts Back and Next under the figure, and `render` is passed the step
+   * on show (0-based) and draws that step, animating only what that step adds.
+   * Without `steps`, `render` gets no step and draws its finished figure — as
+   * does a render called with none, so a test of the figure sees it whole.
+   *
+   * For a method shown in stages a student may want to go back over: four
+   * pens' price as one bar, that bar split into a price each, then the pens
+   * wanted (proportion, section 1; review, 2026-11-29).
+   */
+  steps?: readonly string[]
   /**
    * A second figure drawn ABOVE `render`, of the same value: the real thing
    * the graph is a record of — a car on a road above its distance–time graph.

@@ -133,6 +133,17 @@ type Row = {
    * 2026-11-29).
    */
   build?: boolean
+  /**
+   * One bar for the whole price, with the price in its middle and no boxes:
+   * what the student was told, before anything is worked out.
+   */
+  whole?: boolean
+  /**
+   * The whole price splitting into a box each, from this many seconds after
+   * the figure appears: the dividers fade in, then each box's price in turn —
+   * £6 becoming four £1.50s (review, 2026-11-29).
+   */
+  splitAt?: number
 }
 
 /** When the built row starts, and how long each box takes to arrive, in seconds. */
@@ -143,29 +154,58 @@ export const BUILD_STEP = 0.3
 const boxAt = (j: number) => BUILD_START + BUILD_STEP * (j + 0.5)
 const builtBy = (count: number) => BUILD_START + BUILD_STEP * count
 
-function itemRows(rows: readonly [Row, Row], working: readonly string[]): RenderedGrid {
-  const bars: BarModel[] = rows.map((r, k) => ({
-    y: ROW_Y[k],
-    height: ROW_H,
-    pieces: [{
-      from: 0,
-      to: r.count * BOX,
-      fill: r.fill,
-      // Linear growth, so the edge reaches box j at boxAt(j): its divider
-      // appears then (barModelGrid times dividers on a growing piece), and so
-      // does its price, below.
-      ...(r.build ? { grow: { from: 0, start: BUILD_START, end: builtBy(r.count) } } : {}),
-    }],
-    dividers: Array.from({ length: r.count + 1 }, (_, j) => j * BOX),
-  }))
+/** When section 1's split starts, in seconds: long enough to see the whole bar first. */
+export const SPLIT_AT = 0.5
+
+/** A split's timing: the dividers at `at`, then box `j`'s price, then the line saying what it was. */
+const splitBoxAt = (at: number, j: number) => at + 0.35 + 0.25 * j
+const splitBy = (at: number, count: number) => splitBoxAt(at, count - 1) + 0.25
+
+function itemRows(rows: readonly Row[], working: readonly string[]): RenderedGrid {
+  const bars: BarModel[] = []
+  rows.forEach((r, k) => {
+    const width = r.count * BOX
+    bars.push({
+      y: ROW_Y[k],
+      height: ROW_H,
+      pieces: [{
+        from: 0,
+        to: width,
+        fill: r.fill,
+        // Linear growth, so the edge reaches box j at boxAt(j): its divider
+        // appears then (barModelGrid times dividers on a growing piece), and
+        // so does its price, below.
+        ...(r.build ? { grow: { from: 0, start: BUILD_START, end: builtBy(r.count) } } : {}),
+      }],
+      // A whole bar has no boxes; a splitting one gets them from the overlay below.
+      dividers: r.whole || r.splitAt !== undefined ? [] : Array.from({ length: r.count + 1 }, (_, j) => j * BOX),
+    })
+    if (r.splitAt !== undefined) {
+      // The cuts arrive on their own, over the bar already there: an outline
+      // that lies on the bar's own, carrying the dividers, faded in at splitAt.
+      bars.push({
+        y: ROW_Y[k],
+        height: ROW_H,
+        pieces: [{ from: 0, to: width, fill: 'empty' }],
+        dividers: Array.from({ length: r.count + 1 }, (_, j) => j * BOX),
+        appear: r.splitAt,
+      })
+    }
+  })
   const labels: GridLabel[] = []
-  // The built row's working line is about the row, so it waits for it too.
+  // The animated row's working line is about the row, so it waits for it too.
   const built = rows.find(r => r.build)
+  const split = rows.find(r => r.splitAt !== undefined)
   rows.forEach((r, k) => {
     const mid = ROW_Y[k] + ROW_H / 2
     labels.push({ x: fitLabel((r.count * BOX) / 2, r.head, AX), y: ROW_Y[k] + ROW_H, text: r.head, dy: -6 })
+    if (r.whole) {
+      labels.push({ x: (r.count * BOX) / 2, y: mid, text: r.total ?? r.each, dy: 4 })
+      return
+    }
     for (let j = 0; j < r.count; j++) {
-      labels.push({ x: (j + 0.5) * BOX, y: mid, text: r.each, dy: 4, ...(r.build ? { appear: boxAt(j) } : {}) })
+      const appear = r.build ? boxAt(j) : r.splitAt !== undefined ? splitBoxAt(r.splitAt, j) : undefined
+      labels.push({ x: (j + 0.5) * BOX, y: mid, text: r.each, dy: 4, ...(appear !== undefined ? { appear } : {}) })
     }
     if (r.total) {
       labels.push({
@@ -174,9 +214,10 @@ function itemRows(rows: readonly [Row, Row], working: readonly string[]): Render
       })
     }
   })
+  const last = built ? builtBy(built.count) : split ? splitBy(split.splitAt!, split.count) : undefined
   working.forEach((w, k) => labels.push({
     x: fitLabel(AX.max / 2, w, AX), y: ROW_Y[1], text: w, dy: k === 0 ? 15 : 29,
-    ...(built && k === working.length - 1 ? { appear: builtBy(built.count) } : {}),
+    ...(last !== undefined && k === working.length - 1 ? { appear: last } : {}),
   }))
   return barModelGrid({ x: AX, y: AY, bars, labels })
 }
@@ -229,18 +270,32 @@ function stageOne(p: Params): Stage {
     control: {
       name: 'pens',
       verb: 'try',
-      render: (drawn, current) => {
+      // Going through one, in the order it is done, for the student to step
+      // through and back over (review, 2026-11-29): the price they were given
+      // as one bar; that bar cut into a price each; then the pens they want,
+      // built of the same boxes. Without a step, the last.
+      steps: [
+        `${n} pens cost ${money(total)}`,
+        `Split ${money(total)} into ${n}: one pen each`,
+        'Then as many pens as you want',
+      ],
+      render: (drawn, current, _before, step = 2) => {
         const v = drawn[current] ?? m
+        const given = { count: n, each: money(each), head: `${n} pens cost ${money(total)}`, fill: 'shaded' as const }
+        const onePen = `One pen: ${money(total)} ÷ ${n} = ${money(each)}`
+        if (step === 0) return itemRows([{ ...given, whole: true, total: money(total) }], [])
+        if (step === 1) return itemRows([{ ...given, splitAt: SPLIT_AT }], [onePen])
         return itemRows([
-          { count: n, each: money(each), head: `${n} pens cost ${money(total)}`, fill: 'shaded' },
+          given,
           { count: v, each: money(each), head: pens(v), total: money(v * each), fill: 'light', build: true },
         ], [
-          `One pen: ${money(total)} ÷ ${n} = ${money(each)}`,
+          onePen,
           `${pens(v)}: ${v} × ${money(each)} = ${money(v * each)}`,
         ])
       },
-      prompt: `Keep the ${n} pens for ${money(total)}, and change how many pens you want. Watch `
-        + 'what each extra pen adds to the cost.',
+      prompt: `Keep the ${n} pens for ${money(total)}, and change how many pens you want. Step `
+        + `through the picture to see ${money(total)} split into one pen each, then watch what each `
+        + 'extra pen adds to the cost.',
       hint: `Any whole number from 1 to ${ROW_MAX}.`,
       domain: { min: 1, max: ROW_MAX, step: 1 },
       suggest: [1, 2 * n <= ROW_MAX && 2 * n !== m ? 2 * n : 2],
@@ -281,13 +336,18 @@ function stageOne(p: Params): Stage {
     },
     naming: {
       term: 'the unitary method',
+      // "On every row" pointed at the table without saying so (review,
+      // 2026-11-29): name the column, and what it showed.
       means: 'Going through ONE: finding what one item costs, then multiplying by how many you '
-        + 'want. That is what the "cost ÷ pens" column found on every row.',
-      elsewhere: 'Unit means one — from the Latin unus, which also gives unite, unique and '
-        + 'universe. Supermarket shelf labels do it for you: "£1.20 per kg" is the unitary method '
-        + 'printed under the price.',
-      onThePaper: 'Questions never name it. "8 identical pens cost £3.60. Work out the cost of 14 '
-        + 'pens." The method mark is for the cost of one.',
+        + `want. It is the "cost ÷ pens" column in your table: ${money(each)} a pen, however many `
+        + 'pens you tried.',
+      elsewhere: 'Unit means one. It comes from the Latin unus, one — the same word that became un '
+        + 'in French and uno in Spanish and Italian, and gave English unite, unique and universe. '
+        + 'Supermarket shelf labels do it for you: "£1.20 per kg" is the unitary method printed '
+        + 'under the price.',
+      onThePaper: 'The question won\'t usually use the word "proportion", or name the method: '
+        + '"8 identical pens cost £3.60. Work out the cost of 14 pens." The method mark is for the '
+        + 'cost of one.',
     },
     check: [
       {
@@ -311,8 +371,13 @@ function stageOne(p: Params): Stage {
 // Table only. Section 1's rows were one quantity; here the point is that the
 // same multiplier runs down every column of the table at once.
 
-/** [people the recipe is for, eggs, people wanted]. People 2, 4 or 5, so every multiplier is a short decimal. */
-const S2 = [[4, 6, 6], [2, 3, 8], [5, 2, 10], [4, 2, 10]] as const
+/**
+ * [people the recipe is for, eggs, people wanted]. People 2, 4 or 5, so every
+ * multiplier is a short decimal. The eggs never equal the people wanted: with
+ * 6 eggs for 6 people, the multiplier (6 ÷ 4) and one person's eggs (6 ÷ 4)
+ * printed the same sum twice in the working (review, 2026-11-29).
+ */
+const S2 = [[4, 6, 10], [2, 3, 8], [5, 2, 10], [4, 2, 10]] as const
 /** Flour and milk per person: the same in every scenario, so the eggs are the only surprise. */
 const FLOUR = 75
 const MILK = 50
@@ -343,6 +408,12 @@ function stageTwo(p: Params): Stage {
       explain: [
         `${m} people is ${m} ÷ ${n} = ${dec(times)} times as many as ${n}.`,
         `So everything is ${dec(times)} times as much: ${eggs} × ${dec(times)} = ${dec(eggsFor(m))} eggs.`,
+        // Why not section 1's way, which works (review, 2026-11-29): it does,
+        // and says so, but it is a division per ingredient.
+        `Section 1's way works too: one person needs ${eggs} ÷ ${n} = ${dec(eggs / n)} eggs, and `
+          + `${m} people ${m} × ${dec(eggs / n)} = ${dec(eggsFor(m))}. But a recipe has several `
+          + 'ingredients, and going through one means a division for each of them; one multiplier '
+          + 'scales them all at once.',
       ],
     },
     control: {

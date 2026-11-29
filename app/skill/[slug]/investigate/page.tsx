@@ -147,6 +147,8 @@ type StageState = {
   slots: Record<number, number>
   checks: Record<number, boolean>
   done: boolean
+  /** The figure's step on show, for a control with `steps`; it carries over from one try to the next. */
+  step: number
 }
 
 const blankStage = (): StageState => ({
@@ -162,6 +164,7 @@ const blankStage = (): StageState => ({
   slots: {},
   checks: {},
   done: false,
+  step: 0,
 })
 
 /** Which of a stage's checks have been attempted, in the shape stageComplete wants. */
@@ -904,22 +907,52 @@ export default function InvestigatePage() {
                           />
                         </figure>
                       )}
-                      {!stage.control.pick && stage.control.render && (
-                        <figure style={styles.figure}>
-                          <GridCanvas
-                            // A fresh canvas for each value shown. A figure's
-                            // animations run on its own clock, which starts
-                            // when the canvas is created — so without this, a
-                            // bar tried second would already be finished.
-                            key={`${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}`}
-                            grid={reduceMotion
-                              ? still(stage.control.render(st.drawn, st.current, st.before))
-                              : stage.control.render(st.drawn, st.current, st.before)}
-                            value={[]}
-                            readOnly
-                          />
-                        </figure>
-                      )}
+                      {!stage.control.pick && stage.control.render && (() => {
+                        const steps = stage.control.steps
+                        // Clamped: a step past the end would draw nothing.
+                        const step = steps ? Math.min(st.step, steps.length - 1) : undefined
+                        return (
+                          <>
+                            <figure style={styles.figure}>
+                              <GridCanvas
+                                // A fresh canvas for each value and step shown. A
+                                // figure's animations run on its own clock, which
+                                // starts when the canvas is created — so without
+                                // this, a bar tried second would already be
+                                // finished, and a step gone back to would not replay.
+                                key={`${i}:${st.current}:${st.before ?? '-'}:${st.drawn[st.current] ?? '-'}:${step ?? '-'}`}
+                                grid={reduceMotion
+                                  ? still(stage.control.render(st.drawn, st.current, st.before, step))
+                                  : stage.control.render(st.drawn, st.current, st.before, step)}
+                                value={[]}
+                                readOnly
+                              />
+                            </figure>
+                            {steps && step !== undefined && (
+                              // Back and forward through the figure's steps: the
+                              // student goes at their own pace, and over a step
+                              // again — which an animation that plays once cannot do.
+                              <div style={styles.stepper} role="group" aria-label="Steps in the picture">
+                                <button
+                                  style={{ ...secondaryButton, width: 'auto', visibility: step === 0 ? 'hidden' : 'visible' }}
+                                  onClick={() => update(i, { step: step - 1 })}
+                                >
+                                  ← Back
+                                </button>
+                                <p style={styles.stepCaption} aria-live="polite">
+                                  <span style={styles.stepCount}>{step + 1} of {steps.length}</span>{prose(steps[step])}
+                                </p>
+                                <button
+                                  style={{ ...primaryButton, width: 'auto', visibility: step === steps.length - 1 ? 'hidden' : 'visible' }}
+                                  onClick={() => update(i, { step: step + 1 })}
+                                >
+                                  Next →
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )
+                      })()}
 
                       {stage.observe && (
                         <div style={styles.tableWrap}>
@@ -1273,6 +1306,9 @@ const styles: Record<string, React.CSSProperties> = {
   page: { minHeight: '100vh', background: colors.background, padding: '24px 16px 64px' },
   wrap: { maxWidth: '760px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' },
   boardNote: { fontSize: font.sm, color: colors.textSecondary, margin: 0 },
+  stepper: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' },
+  stepCaption: { flex: '1 1 160px', textAlign: 'center', margin: 0, fontSize: font.base, color: colors.textPrimary },
+  stepCount: { display: 'block', fontSize: font.sm, color: colors.textSecondary },
   boardLeave: { color: colors.primary, fontWeight: '600', textDecoration: 'none' },
   eyebrow: {
     fontSize: font.sm, fontWeight: '700', letterSpacing: '0.09em', textTransform: 'uppercase',
