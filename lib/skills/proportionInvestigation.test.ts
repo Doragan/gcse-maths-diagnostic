@@ -24,6 +24,13 @@ function stages(section: number) {
 const rects = (g: RenderedGrid) =>
   [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
 const words = (g: RenderedGrid) => (g.labels ?? []).map(l => l.text)
+/**
+ * Section 3's packs, read off its question, which sets them out a line each:
+ * [whole match, rolls in A, A's price in £, rolls in B, B's price in £].
+ */
+const packs = (ask: string): number[] =>
+  ask.match(/\nPack A: (\d+) rolls for £(\d+\.\d\d)\nPack B: (\d+) rolls for £(\d+\.\d\d)\n/)!.map(Number)
+
 /** A number as the page prints it, thousands comma, unit and all: "1,500 g" → 1500. */
 const num = (s: string) => Number(s.replace(/[^\d.]/g, ''))
 const BOX = 7.2
@@ -200,8 +207,7 @@ describe('section 3: best buys', () => {
   it('decides from the price of one, and shows two different prices whenever one pack wins', () => {
     let checked = 0
     for (const stage of stages(2)) {
-      const [, a, pa, , pb] = stage.ask
-        .match(/Pack A has (\d+) rolls for £(\d+(?:\.\d+)?)\. Pack B has (\d+) rolls for £(\d+(?:\.\d+)?)\./)!.map(Number)
+      const [, a, pa, , pb] = packs(stage.ask)
       const c = stage.control!
       for (const v of controlValues(c)) {
         const where = `${stage.ask} — ${v} rolls in B`
@@ -234,8 +240,7 @@ describe('section 3: best buys', () => {
     for (const stage of stages(2)) {
       const on = stage.predict.on
       if (on.kind !== 'choice') throw new Error('section 3 predicts from options')
-      const [, a, pa, b, pb] = stage.ask
-        .match(/Pack A has (\d+) rolls for £(\d+(?:\.\d+)?)\. Pack B has (\d+) rolls for £(\d+(?:\.\d+)?)\./)!.map(Number)
+      const [, a, pa, b, pb] = packs(stage.ask)
       on.wrong.forEach((w, i) => {
         if (i === on.correct) return
         expect(w, stage.ask).not.toMatch(/÷/)
@@ -253,7 +258,7 @@ describe('section 3: best buys', () => {
     for (const stage of stages(2)) {
       const on = stage.predict.on
       if (on.kind !== 'choice') throw new Error('section 3 predicts from options')
-      const b = Number(stage.ask.match(/Pack B has (\d+) rolls/)![1])
+      const b = packs(stage.ask)[3]
       const verdict = stage.control!.row!(b)[3]
       expect(on.options[on.correct], stage.ask)
         .toBe(verdict === 'the same' ? 'They are the same value' : `Pack ${verdict.slice(-1)}`)

@@ -50,6 +50,26 @@ const LOSE_SIZE = `(${A_WINS}?${B3}:${A3})`
 const LOSE = `(${A_WINS}?'B':'A')`
 const LOSE_PRICE = `(${A_WINS}?${PB3}:${PA3})`
 
+// ── Section 3, first check: the regular best buy ────────────────────────────
+// Added at review (2026-11-29): the section asks "which pack is better value?",
+// and the Sam question asks it a little differently, so a plain one goes
+// first. Multiple choice, answered by choosing a pack (BankQuestion renders
+// options since the same review). Batteries, not the section's rolls.
+//
+// [batteries in A, A's price in pence, batteries in B, B's price in pence].
+// One battery is whole pence and the packs never tie; A is better in three
+// sets and B in three; and the cheaper PACK is the worse value in four of the
+// six, so "pick the cheaper pack" fails as often as it works.
+const A6 = '[4,5,3,6,10,2][sel]'
+const PA6 = '[360,300,240,330,850,190][sel]'
+const B6 = '[6,8,5,4,4,5][sel]'
+const PB6 = '[510,520,375,240,360,450][sel]'
+const ONE_A6 = `(${PA6}/${A6})`
+const ONE_B6 = `(${PB6}/${B6})`
+const WIN6 = `(${ONE_A6}<${ONE_B6}?'A':'B')`
+const LOSE6 = `(${ONE_A6}<${ONE_B6}?'B':'A')`
+const pounds6 = (pence: string) => `£{{(${pence}/100).toFixed(2)}}`
+
 // ── Section 4: whole batches ────────────────────────────────────────────────
 // [oats per batch, butter per batch, oats in stock, butter in stock], grams.
 // The limiting ingredient never makes a whole number of batches (or rounding
@@ -213,6 +233,38 @@ const QUESTIONS = [
           + `Priya runs out of {{${SHORT}}} first, after {{+${FEWEST}.toFixed(${dp})}} batches, and only `
           + `whole batches count: {{Math.floor(${FEWEST})}}.`,
       })),
+    ],
+  },
+  {
+    ...base,
+    id: '0eab4684-98ff-42dd-952b-1043661b6f02',
+    difficulty: 2,
+    calculator: 'non_calc',
+    question_type: 'multiple_choice',
+    answer_type: 'exact',
+    tolerance: null,
+    mc_options: ['Pack A', 'Pack B', 'They are the same value'],
+    question_template: '<p>A shop sells batteries in two packs.</p>'
+      + `<p><strong>Pack A:</strong> {{${A6}}} batteries for <strong>${pounds6(PA6)}</strong><br>`
+      + `<strong>Pack B:</strong> {{${B6}}} batteries for <strong>${pounds6(PB6)}</strong></p>`
+      + '<p>Which pack is better value for money?</p>',
+    answer_template: `Pack {{${WIN6}}}`,
+    explanation: `One battery in pack A: ${pounds6(PA6)} ÷ {{${A6}}} = {{${ONE_A6}}}p.<br>`
+      + `One battery in pack B: ${pounds6(PB6)} ÷ {{${B6}}} = {{${ONE_B6}}}p.<br>`
+      + `A battery costs less in pack {{${WIN6}}}, so <strong>pack {{${WIN6}}}</strong> is better value.`,
+    traps: [
+      {
+        answer_template: `Pack {{${LOSE6}}}`,
+        misconception: 'compared_unlike_quantities',
+        response: `Pack {{${LOSE6}}} is the worse value: one battery costs {{${LOSE6} === 'A' ? ${ONE_A6} : ${ONE_B6}}}p `
+          + `in it, and {{${WIN6} === 'A' ? ${ONE_A6} : ${ONE_B6}}}p in pack {{${WIN6}}}. The packs hold `
+          + 'different numbers of batteries, so compare the price of ONE, not the price of the packs.',
+      },
+      {
+        answer_template: 'They are the same value',
+        response: `They are the same value only if one battery costs the same in each — but it is `
+          + `{{${ONE_A6}}}p in pack A and {{${ONE_B6}}}p in pack B, so pack {{${WIN6}}} is better value.`,
+      },
     ],
   },
 ]

@@ -58,6 +58,14 @@ const Q_RECIPE = 'a653ffa7-038e-434e-90a5-d692e9fa8675'
  */
 const Q_BEST_BUY = '4dc5016f-c058-4a7e-ba28-020012571dd7'
 /**
+ * "A shop sells batteries in two packs. Pack A: a for £x. Pack B: b for £y.
+ * Which pack is better value for money?" (d2, multiple choice: Pack A, Pack B,
+ * They are the same value) — written at review (2026-11-29) as section 3's
+ * REGULAR question, before the Sam one asks it differently. A draft until the
+ * reviewer publishes it; an unpublished check simply does not show.
+ */
+const Q_WHICH_PACK = '0eab4684-98ff-42dd-952b-1043661b6f02'
+/**
  * "One batch uses f g of oats and b g of butter. Priya has F g and B g. What
  * is the greatest number of whole batches she can make?" (d2, numeric) —
  * written for section 4. Its traps are the other ingredient's batches, rounding
@@ -82,6 +90,8 @@ function pence(p: number): string {
   if (p >= 99.95) return `${Math.round(p)}p`
   return `${+(Math.round(p * 10) / 10).toFixed(1)}p`
 }
+/** A pack price in pence as a shelf shows it, to the penny: "£3.00", not "£3". */
+const packPrice = (p: number) => '£' + (p / 100).toFixed(2)
 const exact = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
 /** A number to two places, with "…" when it does not stop there. */
 function dec(x: number): string {
@@ -307,17 +317,20 @@ function stageOne(p: Params): Stage {
     },
     observe: { headers: ['pens', 'cost', 'cost ÷ pens'] },
     conclude: {
-      sentence: ['To find the cost of any number, first find ', ', then ', '.'],
+      sentence: ['To find the cost of any number, first find the cost of one: ', ', then ', '.'],
       slots: [
         {
-          options: ['the cost of one', 'how many more you want'],
+          // The division, and the same division the wrong way round — the slip
+          // made once a student knows to divide (review, 2026-11-29). The
+          // sentence names "the cost of one", so the blank is only which way.
+          options: ['the cost ÷ the number of pens', 'the number of pens ÷ the cost'],
           correct: 0,
           diagnosis: [
             '',
-            'How many more you want is a number of pens, not of pounds. Until you know what one '
-            + 'pen costs, you cannot say what the extra pens add.',
+            `${n} ÷ ${money(total)} is how many pens £1 buys — ${(n / total).toFixed(2)} of a pen — `
+            + `not what one pen costs. Put the cost first: ${money(total)} ÷ ${n} = ${money(each)}.`,
           ],
-          misconception: ['', 'added_instead_of_operating'],
+          misconception: ['', 'divided_the_wrong_way_round'],
         },
         {
           options: ['multiply it by how many you want', 'add on the number of extra ones'],
@@ -502,8 +515,13 @@ function stageThree(p: Params): Stage {
   const oneB = pence(pb / b)
   return {
     title: 'Best buys',
-    ask: `Pack A has ${a} rolls for ${money(pa / 100)}. Pack B has ${b} rolls for ${money(pb / 100)}. `
-      + 'Which is better value?',
+    // Set out a line a pack, with the shop around it, as the section's check
+    // question is: run together in one sentence it read abruptly (review,
+    // 2026-11-29).
+    ask: 'A shop sells kitchen rolls in two packs.\n'
+      + `Pack A: ${a} rolls for ${packPrice(pa)}\n`
+      + `Pack B: ${b} rolls for ${packPrice(pb)}\n`
+      + 'Which pack is better value for money?',
     axes: rowAxes,
     predict: {
       prompt: 'The better value is…',
@@ -530,7 +548,7 @@ function stageThree(p: Params): Stage {
       right: answer ? `Pack ${answer} — ${answer === 'A' ? oneA : oneB} a roll against `
         + `${answer === 'A' ? oneB : oneA}.` : `The same — ${oneA} a roll in both.`,
       explain: [
-        `One roll costs ${money(pa / 100)} ÷ ${a} = ${oneA} in A, and ${money(pb / 100)} ÷ ${b} `
+        `One roll costs ${packPrice(pa)} ÷ ${a} = ${oneA} in A, and ${packPrice(pb)} ÷ ${b} `
           + `= ${oneB} in B.`,
         answer ? `A roll is cheaper in pack ${answer}, so pack ${answer} is better value.`
           : 'A roll costs the same in both, so neither is better value.',
@@ -543,14 +561,14 @@ function stageThree(p: Params): Stage {
         const v = drawn[current] ?? b
         const win = better(a, pa, v, pb)
         return itemRows([
-          { count: a, each: pence(pa / a), head: `Pack A: ${a} rolls for ${money(pa / 100)}`, fill: 'shaded' },
-          { count: v, each: pence(pb / v), head: `Pack B: ${v} ${plural(v, 'roll')} for ${money(pb / 100)}`, fill: 'light', build: true },
+          { count: a, each: pence(pa / a), head: `Pack A: ${a} rolls for ${packPrice(pa)}`, fill: 'shaded' },
+          { count: v, each: pence(pb / v), head: `Pack B: ${v} ${plural(v, 'roll')} for ${packPrice(pb)}`, fill: 'light', build: true },
         ], [
           `One roll: ${pence(pa / a)} in A, ${pence(pb / v)} in B`,
           win ? `Pack ${win} is better value` : 'The same value',
         ])
       },
-      prompt: `Keep pack B at ${money(pb / 100)}, and change how many rolls are in it. Watch the `
+      prompt: `Keep pack B at ${packPrice(pb)}, and change how many rolls are in it. Watch the `
         + 'price of one roll, and which pack is better value.',
       hint: `Any whole number from 1 to ${ROW_MAX}.`,
       domain: { min: 1, max: ROW_MAX, step: 1 },
@@ -610,10 +628,20 @@ function stageThree(p: Params): Stage {
     },
     check: [
       {
+        questionId: Q_WHICH_PACK,
+        because: 'The section as asked: two packs, which is better value. Its traps are the worse '
+          + 'pack (comparing the packs\' prices) and "the same value".',
+      },
+      {
         questionId: Q_BEST_BUY,
-        because: 'The section exactly: two packs, two prices, and a decision about which is better '
-          + 'value — without being told to compare the price of one. Its traps are the worse '
-          + 'pack\'s total, one pack of either, and the wrong number of packs of either.',
+        // Kept, second, as the same idea asked the way papers sometimes do
+        // (review, 2026-11-29); the note says so, so it does not read as a
+        // different question sprung on them.
+        note: 'This one is asked a little differently, as papers sometimes do: you are told what '
+          + 'Sam needs, and asked what Sam pays for the better-value pack.',
+        because: 'The section asked differently: a decision about which is better value, without '
+          + 'being told to compare the price of one. Its traps are the worse pack\'s total, one pack '
+          + 'of either, and the wrong number of packs of either.',
       },
     ],
   }
