@@ -50,6 +50,13 @@ const Q_PENS = 'f7e179b6-8dbe-4e55-9d08-d42bc35781be'
  */
 const Q_RECIPE = 'a653ffa7-038e-434e-90a5-d692e9fa8675'
 /**
+ * "A recipe for n people uses F g of flour. Jo uses G g. How many people is Jo making
+ * it for?" (d2, numeric) — written for section 2 at review (2026-11-30), the
+ * recipe run backwards (scripts/draft-proportion-reverse.ts). A draft until the
+ * reviewer publishes it; an unpublished check simply does not show.
+ */
+const Q_HOW_MANY_PEOPLE = '5f25e590-4ab3-4f49-8cb4-43c7cbcc31c1'
+/**
  * "Sam needs exactly N kitchen rolls. Pack A: a rolls for £x. Pack B: b rolls
  * for £y. Sam buys only the better-value pack. How much does Sam pay?" (d3,
  * numeric) — written for section 3 (scripts/draft-proportion.ts).
@@ -379,190 +386,169 @@ function stageOne(p: Params): Stage {
 
 // ─── Stage 2: scaling a recipe ───────────────────────────────────────────────
 //
-// The same idea with several quantities at once, which is how the papers set
-// it: a recipe for 4 and a question about 6. Finding "per person" for each
-// ingredient works, but the move worth having is the MULTIPLIER — new ÷ old
-// — because one number then scales everything, and it is below 1 when the
-// recipe shrinks. The trap is additive: two more people, two more eggs.
+// Rebuilt at review (2026-11-30). It used to vary the number of people and
+// scale every ingredient for the student, with a table and then a picture —
+// but section 1's "go through one" already solves every recipe, so all it
+// taught was a quicker way, and the student watched rather than did. The
+// additive mistake it was about never appeared outside a wrong option.
 //
-// Table only. Section 1's rows were one quantity; here the point is that the
-// same multiplier runs down every column of the table at once.
+// Now the mistake comes first, and the reason with it:
+//
+//   1. Two cooks scale the same recipe: Sam adds the extra people to every
+//      amount, Ali multiplies. Whose cake tastes like the original? Only
+//      Ali's keeps the recipe's MIX — the flour to every egg — which is what
+//      "in proportion" means.
+//   2. The student builds a ratio table to the new number of people, by any
+//      route: halve, double, ×, ÷, or add two columns — but never add a
+//      number, which is Sam's mistake. They type every amount. The routes
+//      through one person and in one step are shown after, landing on the
+//      same column.
+//
+// Then the rule, and two checks: the recipe scaled, and — run backwards —
+// how many people an amount feeds (docs: the papers ask both).
 
 /**
- * [people the recipe is for, eggs, people wanted]. People 2, 4 or 5, so every
- * multiplier is a short decimal. The eggs never equal the people wanted: with
- * 6 eggs for 6 people, the multiplier (6 ÷ 4) and one person's eggs (6 ÷ 4)
- * printed the same sum twice in the working (review, 2026-11-29).
+ * [people, flour g, milk ml, eggs, people wanted]. Every amount divides by the
+ * people to a number that stops, so every column a student can build does
+ * (one person's eggs is 0.5 or 0.25, never 0.333…). The eggs are fewer than
+ * the people added, so Sam's way always more than doubles them, and never
+ * equal to that number or the people wanted, which would read as one number.
  */
-const S2 = [[4, 6, 10], [2, 3, 8], [5, 2, 10], [4, 2, 10]] as const
-/** Flour and milk per person: the same in every scenario, so the eggs are the only surprise. */
-const FLOUR = 75
-const MILK = 50
-
-// ─── The recipe, scaled ──────────────────────────────────────────────────────
-//
-// The section was a table and nothing else (review, 2026-11-30). This is its
-// picture: a bar for the people and one for each ingredient, every one drawn
-// the SAME length for the recipe — each is its own amount — so that scaling
-// stretches them all to the same new length. One multiplier, seen: the bars
-// end together, on one dashed line, whatever their units. It is the double
-// number line a teacher draws for a recipe, a bar per quantity.
-//
-// Stepped, like section 1: the recipe; the people stretched to the new number,
-// with the multiplier; then every ingredient stretched by it.
-
-const SCALE_AY: RenderedAxis = { min: 0, max: 36, step: 6, label: '' }
-const SCALE_H = 3.5
-/** Bottom edge of each row: people, flour, milk, eggs. */
-const SCALE_Y = [28, 20, 12, 4] as const
-/** When a stretching bar starts and finishes, in seconds. */
-export const STRETCH_START = 0.3
-export const STRETCH_END = 1.3
-
-function scaledRecipe(n: number, eggs: number, v: number, step: number): RenderedGrid {
-  const k = v / n
-  // As long as this try lets it be: the recipe's bars fill the figure when the
-  // group shrinks, and leave room to stretch when it grows. Fixed at the
-  // longest stretch the control allows, a recipe for 2 was a sliver, and
-  // halving it crammed the names together (seen live, 2026-11-30).
-  const recipe = (AX.max - 12) / Math.max(1, k)
-  const rows = [
-    { name: 'people', was: String(n), now: String(v), stretched: step >= 1 },
-    { name: 'flour', was: grams(FLOUR * n), now: grams(FLOUR * v), stretched: step >= 2 },
-    { name: 'milk', was: `${MILK * n} ml`, now: `${MILK * v} ml`, stretched: step >= 2 },
-    { name: 'eggs', was: String(eggs), now: dec((eggs * v) / n), stretched: step >= 2 },
-  ]
-  // Only the step that stretches them animates: going back to step 3 replays
-  // the ingredients, but the people are already where step 2 left them.
-  const moving = (r: number) => (r === 0 ? step === 1 : step === 2)
-  const bars: BarModel[] = rows.map((row, r) => ({
-    y: SCALE_Y[r],
-    height: SCALE_H,
-    pieces: row.stretched
-      ? [
-          {
-            from: 0, to: recipe * k, fill: 'shaded' as const,
-            ...(moving(r) ? { grow: { from: recipe, start: STRETCH_START, end: STRETCH_END } } : {}),
-          },
-          // Fewer people: what the recipe loses, outlined where it was.
-          ...(k < 1 ? [{
-            from: recipe * k, to: recipe, fill: 'removed' as const,
-            ...(moving(r) ? { appear: STRETCH_END } : {}),
-          }] : []),
-        ]
-      : [{ from: 0, to: recipe, fill: 'light' as const }],
-  }))
-  const labels: GridLabel[] = rows.map((row, r) => {
-    const text = row.stretched
-      ? `${row.name}: ${row.was} → ${row.now}${r === 0 ? `, × ${dec(k)}` : ''}`
-      : `${row.name}: ${row.was}`
-    // Over the bar as it is drawn at this step, not as it will be.
-    const width = row.stretched ? Math.max(recipe, recipe * k) : recipe
-    return { x: fitLabel(width / 2, text, AX), y: SCALE_Y[r] + SCALE_H, text, dy: -5 }
-  })
-  // Where every bar started, and — once the multiplier is known — where every
-  // bar ends. A short guide through each bar rather than one the full height,
-  // which would cut through the names between them (as it did on ratio's bars).
-  const xs = step >= 1 && v !== n ? [recipe, recipe * k] : [recipe]
-  const guides = xs.flatMap(x => SCALE_Y.map(y => ({ x, from: y - 1, to: y + SCALE_H + 1 })))
-  return barModelGrid({ x: AX, y: SCALE_AY, bars, guides, labels })
-}
+const S2 = [[4, 300, 200, 2, 10], [6, 240, 300, 3, 10], [8, 400, 200, 2, 12], [5, 400, 250, 2, 15]] as const
+/** The most people a column may be for, so the table stays readable. */
+const TABLE_MAX = 30
 
 function stageTwo(p: Params): Stage {
-  const [n, eggs, m] = S2[p.s2]
-  const times = m / n
-  const eggsFor = (k: number) => (eggs * k) / n
+  const [n, flour, milk, eggs, m] = S2[p.s2]
+  const k = m / n
+  const gap = m - n
+  // The multiplier as a sum when it does not stop: "× 10 ÷ 6", not "× 1.67".
+  const by = exact(k) ? `× ${dec(k)}` : `× ${m} ÷ ${n}`
+  const perEgg = flour / eggs
+  const samPerEgg = (flour + gap) / (eggs + gap)
+  const about = (x: number) => (exact(x) ? String(+x.toFixed(2)) : `about ${Math.round(x)}`)
   return {
     title: 'Scaling a recipe',
-    ask: `A recipe for ${n} people uses ${FLOUR * n} g of flour, ${MILK * n} ml of milk and ${eggs} `
-      + `eggs. How many eggs are needed for ${m} people?`,
-    predict: {
-      prompt: `For ${m} people you need…`,
-      on: {
-        kind: 'choice',
-        options: [`${dec(eggsFor(m))} eggs`, `${eggs + m - n} eggs`, `${eggs * m} eggs`],
-        correct: 0,
-        wrong: [
-          '',
-          `${eggs + m - n} eggs adds an egg for each of the ${m - n} extra people. But the recipe `
-            + `does not use one egg a person — ${n} people share ${eggs} eggs.`,
-          `${eggs * m} eggs is ${eggs} eggs for EACH of ${m} people. The ${eggs} eggs are for all `
-            + `${n} of them together.`,
+    ask: `A recipe for ${n} people uses ${grams(flour)} of flour, ${milk} ml of milk and ${eggs} eggs.\n`
+      + `How much of each is needed for ${m} people?`,
+    blocks: [
+      {
+        kind: 'compare',
+        label: 'Two cooks',
+        intro: `Sam and Ali both make the recipe for ${m} people. Read what each one did.`,
+        start: `For ${n} people: ${grams(flour)} of flour, ${milk} ml of milk, ${eggs} eggs`,
+        methods: [
+          {
+            name: `Sam: ${gap} more people, so ${gap} more of everything`,
+            lines: [
+              { move: `${flour} + ${gap}`, line: `flour: ${grams(flour + gap)}` },
+              { move: `${milk} + ${gap}`, line: `milk: ${milk + gap} ml` },
+              { move: `${eggs} + ${gap}`, line: `eggs: ${eggs + gap}` },
+            ],
+          },
+          {
+            name: `Ali: ${m} ÷ ${n} times as many people, so everything ${by}`,
+            lines: [
+              { move: `${flour} ${by}`, line: `flour: ${grams(flour * k)}` },
+              { move: `${milk} ${by}`, line: `milk: ${milk * k} ml` },
+              { move: `${eggs} ${by}`, line: `eggs: ${eggs * k}` },
+            ],
+          },
+        ],
+        question: {
+          prompt: `Whose cake for ${m} people will taste like the original?`,
+          options: ['Ali\'s', 'Sam\'s', 'Both — each made enough for the extra people'],
+          correct: 0,
+          wrong: [
+            '',
+            `Sam's has ${eggs + gap} eggs to ${grams(flour + gap)} of flour: ${about(samPerEgg)} g of flour an `
+              + `egg, where the recipe has ${perEgg} g. Far more egg for its flour — it would taste of egg.`,
+            `Both make enough, but only Ali's keeps the recipe's mix: ${perEgg} g of flour to every egg. `
+              + `Sam's has ${about(samPerEgg)} g an egg.`,
+          ],
+          misconception: ['', 'added_instead_of_operating', 'added_instead_of_operating'],
+        },
+        explain: [
+          `The recipe has ${flour} ÷ ${eggs} = ${perEgg} g of flour for every egg.`,
+          `Ali's has ${flour * k} ÷ ${eggs * k} = ${perEgg} g an egg: the same mix, just more of it.`,
+          // "is about", not "= about" (seen live): an equals sign promises exactly.
+          `Sam's has ${flour + gap} ÷ ${eggs + gap} ${exact(samPerEgg) ? '=' : 'is'} ${about(samPerEgg)} g an egg. `
+            + `Adding ${gap} to everything more than doubles the eggs, but barely changes ${grams(flour)} of flour.`,
         ],
       },
-      right: `${dec(eggsFor(m))} eggs — ${dec(times)} times the recipe.`,
-      explain: [
-        `${m} people is ${m} ÷ ${n} = ${dec(times)} times as many as ${n}.`,
-        `So everything is ${dec(times)} times as much: ${eggs} × ${dec(times)} = ${dec(eggsFor(m))} eggs.`,
-        // Why not section 1's way, which works (review, 2026-11-29): it does,
-        // and says so, but it is a division per ingredient.
-        `Section 1's way works too: one person needs ${eggs} ÷ ${n} = ${dec(eggs / n)} eggs, and `
-          + `${m} people ${m} × ${dec(eggs / n)} = ${dec(eggsFor(m))}. But a recipe has several `
-          + 'ingredients, and going through one means a division for each of them; one multiplier '
-          + 'scales them all at once.',
-      ],
-    },
-    axes: { x: AX, y: SCALE_AY },
-    control: {
-      name: 'people',
-      verb: 'try',
-      prompt: `Keep the recipe for ${n}, and change how many people it has to feed. Step through `
-        + 'the picture: every bar starts as the recipe, the people stretch to the new number, and '
-        + `then every ingredient stretches by the same amount. Try more people, and fewer than ${n}.`,
-      steps: [
-        `The recipe, for ${n} people: each bar is one amount`,
-        'How many times as many people?',
-        'Every ingredient, times the same number',
-      ],
-      render: (drawn, current, _before, step = 2) => scaledRecipe(n, eggs, drawn[current] ?? m, step),
-      hint: 'Any whole number from 1 to 12.',
-      domain: { min: 1, max: 12, step: 1 },
-      suggest: [12, 1],
-      label: v => `${v} ${plural(v, 'person', 'people')}`,
-      row: v => [String(v), `× ${dec(v / n)}`, `${FLOUR * v} g`, `${MILK * v} ml`, dec(eggsFor(v))],
-      coverage: drawn => {
-        if (!drawn.some(v => v > n)) return `Try more than ${n} people.`
-        if (!drawn.some(v => v < n)) return `Now try fewer than ${n} people, to see the recipe shrink.`
-        return null
+      {
+        kind: 'ratioTable',
+        label: 'Build it yourself',
+        intro: `Make a column for ${m} people, by any route you like. Each new column comes from one `
+          + 'already in the table — divide it, multiply it, or add two columns together — and you fill '
+          + 'in the flour, milk and eggs.',
+        rows: [
+          { name: 'people', unit: '' },
+          { name: 'flour', unit: 'g' },
+          { name: 'milk', unit: 'ml' },
+          { name: 'eggs', unit: '' },
+        ],
+        start: [n, flour, milk, eggs],
+        target: m,
+        max: TABLE_MAX,
+        after: [
+          `Through one person: ${flour} ÷ ${n} = ${flour / n} g of flour each, then × ${m} = ${flour * k} g — `
+            + `with ${eggs} ÷ ${n} = ${eggs / n} of an egg each on the way.`,
+          `In one step: ${by}. ${flour} ${by} = ${flour * k} g, and the same for the milk and the eggs.`,
+          'Every route lands on the same column, because every move did the same to every row.',
+        ],
       },
-    },
-    observe: { headers: ['people', 'multiplier', 'flour', 'milk', 'eggs'] },
+    ],
     conclude: {
-      sentence: ['To scale a recipe, multiply every ingredient by ', '. For fewer people, that '
-        + 'multiplier is ', '.'],
+      sentence: [
+        'To scale a recipe, ',
+        ' every amount by the same number. A ratio table can get there by halving, doubling or adding '
+          + 'columns, as long as each move changes ',
+        '.',
+      ],
       slots: [
         {
-          options: ['the new number of people ÷ the old number', 'the new number of people − the old number'],
+          options: ['multiply', 'add the same amount to'],
           correct: 0,
           diagnosis: [
             '',
-            'Taking away gives how many MORE people there are, which says nothing about how many '
-            + `times bigger the group is. ${2 * n} people is twice ${n}, whatever the gap.`,
+            `That was Sam's way: adding ${gap} turned ${eggs} eggs into ${eggs + gap}, but ${grams(flour)} of `
+              + `flour into only ${grams(flour + gap)}.`,
           ],
           misconception: ['', 'added_instead_of_operating'],
         },
         {
-          options: ['less than 1, so every amount shrinks', 'still more than 1'],
+          options: ['every row at once', 'the people first, then the rest'],
           correct: 0,
           diagnosis: [
             '',
-            `Fewer people need less of everything, so the multiplier is below 1: for 1 person `
-            + `instead of ${n}, × ${dec(1 / n)}.`,
+            'A column is one recipe for one number of people: change the people alone, and for a moment '
+              + `${grams(flour)} of flour is feeding the wrong number of them. Every row moves together.`,
           ],
           misconception: ['', ''],
         },
       ],
-      because: 'Every ingredient is for the same people, so they all scale together: twice the '
-        + 'people, twice of everything; half the people, half of everything. The multiplier is how '
-        + 'many times bigger the new group is — new ÷ old — and the same number works for the '
-        + 'flour, the milk and the eggs. Adding an egg a person would keep the eggs the same '
-        + 'number ahead of the people, which no recipe does.',
+      because: `A recipe is a mix — ${perEgg} g of flour to every egg, whoever it is for. Multiplying everything `
+        + 'by the same number keeps the mix; adding the same amount to everything changes it, and so '
+        + 'changes the cake.',
+    },
+    naming: {
+      term: 'a ratio table',
+      means: 'The table you just built: one recipe, written out for different numbers of people, every '
+        + 'column the same mix.',
+      elsewhere: '*Ratio* is Latin for a reckoning, and the root of *ration*: a fixed share for each person.',
+      onThePaper: 'Papers print one with gaps and say "complete the table". Fill each gap by any route that '
+        + 'does the same to every row.',
     },
     check: [
       {
         questionId: Q_RECIPE,
-        because: 'A recipe scaled to a new number of people. Its traps are the people added on, '
-          + 'and dividing the wrong way round.',
+        because: 'A recipe scaled up or down to a new number of people — section 2 exactly.',
+      },
+      {
+        questionId: Q_HOW_MANY_PEOPLE,
+        note: 'This one runs backwards: you know the flour, and need the number of people.',
+        because: 'The same table read the other way: from an amount to the people it feeds.',
       },
     ],
   }

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
-import { lineOptions, typedResponse } from '../../../../lib/skills/investigation'
+import { lineOptions, typedResponse, makeColumn, tableCellResponse, type TableMove } from '../../../../lib/skills/investigation'
 import { colors, font, radius, primaryButton } from '../../../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -30,7 +30,16 @@ export type BlockState = {
   reasoned: boolean
   /** Compare: the option picked, once answered. */
   answer: number | null
+  /** Ratio table: its columns so far, the given one first. */
+  columns: TableColumn[]
+  /** Ratio table: the move being set up for the next column. */
+  move: { from: number; op: TableMove['op']; by: string }
+  /** Ratio table: a column has reached the target. */
+  reached: boolean
 }
+
+/** One column of a ratio table: every row's value, how it was made, and what the student typed. */
+export type TableColumn = { values: number[]; how: string; move?: TableMove; typed: string[]; locked: boolean }
 
 /**
  * A block before the student has done anything. A faded example opens with its
@@ -40,6 +49,11 @@ export type BlockState = {
 export const blankBlock = (block: Block): BlockState => ({
   at: block.kind === 'solve' && block.steps.some(s => s.ask) ? block.steps.findIndex(s => s.ask) : 0,
   tried: [], said: '', typed: '', found: false, reasoned: false, answer: null,
+  columns: block.kind === 'ratioTable'
+    ? [{ values: [...block.start], how: 'given', typed: block.start.map(String), locked: true }]
+    : [],
+  move: { from: 0, op: '÷', by: '' },
+  reached: false,
 })
 
 /** One move, for the page's events: which step, whether it was right, and the tag it carries. */
@@ -66,6 +80,150 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {block.kind === 'solve' && <Solve {...{ block, state, seed, update, onMove, prose, styles }} />}
       {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
+    </>
+  )
+}
+
+/** A cell's number as the table shows it. */
+const show = (v: number) => String(+v.toFixed(6))
+
+function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'ratioTable' }> }) {
+  const cols = state.columns
+  const values = cols.map(c => c.values)
+  const pending = cols.findIndex(c => !c.locked)
+  const first = block.rows[0].name
+  const label = (k: number) => `${show(cols[k].values[0])} ${first}`
+
+  function make() {
+    const by = Number(state.move.by)
+    if (state.move.op !== '+' && state.move.by.trim() === '') { update({ said: 'Type the number to multiply or divide by.' }); return }
+    const move: TableMove = { from: state.move.from, op: state.move.op, by }
+    const made = makeColumn(block, values, move)
+    if ('refused' in made) { update({ said: made.refused }); return }
+    update({
+      said: '',
+      columns: [...cols, { values: made.values, how: made.how, move, typed: made.values.map((v, r) => (r === 0 ? show(v) : '')), locked: false }],
+      move: { ...state.move, by: '' },
+    })
+  }
+
+  function check() {
+    const col = cols[pending]
+    if (!col.move) return
+    const rows = col.typed.map((t, r) => ({ t: t.trim(), r })).filter(x => x.r > 0)
+    if (rows.some(x => x.t === '' || !Number.isFinite(Number(x.t)))) { update({ said: 'Type a number in every box of the new column.' }); return }
+    const replies = rows.map(x => tableCellResponse(block, values.slice(0, pending), col.move!, col.values, x.r, Number(x.t)))
+    const wrong = replies.find(r => !r.right)
+    onMove({ step: pending, correct: !wrong, misconception: wrong?.misconception || null })
+    if (wrong) { update({ said: wrong.why }); return }
+    const reached = Math.abs(col.values[0] - block.target) < 1e-9
+    update({ said: '', reached: state.reached || reached, columns: cols.map((c, k) => (k === pending ? { ...c, locked: true } : c)) })
+  }
+
+  const typeIn = (r: number, v: string) => update({
+    columns: cols.map((c, k) => (k === pending ? { ...c, typed: c.typed.map((t, j) => (j === r ? v : t)) } : c)),
+  })
+
+  return (
+    <>
+      <div style={styles.tableWrap}>
+        <table style={styles.table}>
+          <tbody>
+            {block.rows.map((row, r) => (
+              <tr key={r}>
+                {/* Not uppercased like a column header: "FLOUR (G)" reads as grams written wrong. */}
+                <th scope="row" style={{ ...styles.th, textAlign: 'left', whiteSpace: 'nowrap', textTransform: 'none', letterSpacing: 0 }}>
+                  {row.name}{row.unit ? ` (${row.unit})` : ''}
+                </th>
+                {cols.map((c, k) => (
+                  <td key={k} style={{
+                    ...styles.td,
+                    fontWeight: r === 0 ? 700 : 400,
+                    background: Math.abs(c.values[0] - block.target) < 1e-9 && c.locked ? colors.successLight : undefined,
+                  }}>
+                    {c.locked || r === 0 ? show(c.values[r]) : (
+                      <input
+                        aria-label={`${row.name} for ${show(c.values[0])} ${first}`}
+                        type="number"
+                        inputMode="decimal"
+                        value={c.typed[r]}
+                        onChange={e => typeIn(r, e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); check() } }}
+                        style={{ ...styles.numberInput, width: '84px' }}
+                      />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <th scope="row" style={{ ...styles.th, textAlign: 'left', textTransform: 'none', letterSpacing: 0 }}>how</th>
+              {cols.map((c, k) => <td key={k} style={{ ...styles.td, color: colors.textSecondary }}>{c.how}</td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {pending > -1 && (
+        <div style={styles.row}>
+          <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check the column</button>
+        </div>
+      )}
+
+      {pending === -1 && !state.reached && (
+        <div style={own.movePanel}>
+          <span style={styles.prompt}>New column from</span>
+          <select
+            aria-label="The column to start from"
+            value={state.move.from}
+            onChange={e => update({ move: { ...state.move, from: Number(e.target.value) } })}
+            style={styles.select}
+          >
+            {cols.map((_, k) => <option key={k} value={k}>{label(k)}</option>)}
+          </select>
+          <select
+            aria-label="What to do to it"
+            value={state.move.op}
+            onChange={e => update({ move: { ...state.move, op: e.target.value as TableMove['op'], by: e.target.value === '+' ? '0' : '' } })}
+            style={styles.select}
+          >
+            <option value="÷">÷</option>
+            <option value="×">×</option>
+            {cols.length > 1 && <option value="+">+ another column</option>}
+          </select>
+          {state.move.op === '+' ? (
+            <select
+              aria-label="The column to add"
+              value={state.move.by}
+              onChange={e => update({ move: { ...state.move, by: e.target.value } })}
+              style={styles.select}
+            >
+              {cols.map((_, k) => <option key={k} value={k}>{label(k)}</option>)}
+            </select>
+          ) : (
+            <input
+              aria-label="The number to multiply or divide by"
+              type="number"
+              inputMode="numeric"
+              value={state.move.by}
+              onChange={e => update({ move: { ...state.move, by: e.target.value } })}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); make() } }}
+              style={{ ...styles.numberInput, width: '72px' }}
+            />
+          )}
+          <button style={{ ...primaryButton, width: 'auto' }} onClick={make}>Make it</button>
+        </div>
+      )}
+
+      {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
+
+      {state.reached && (
+        <div style={styles.explain}>
+          <p style={styles.explainHead}>Other routes to the same column</p>
+          {block.after.map((line, k) => <p key={k} style={styles.explainLine}>{prose(line)}</p>)}
+        </div>
+      )}
     </>
   )
 }
@@ -370,5 +528,6 @@ const own: Record<string, CSSProperties> = {
     flex: '1 1 240px', display: 'flex', flexDirection: 'column', gap: '4px',
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: '10px 12px',
   },
+  movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }

@@ -177,7 +177,9 @@ const blankStage = (stage?: Stage): StageState => ({
 const answeredMap = (st: StageState): Record<number, boolean> => st.checks
 
 /** A block's state in the shape blockDone reads. */
-const blockFacts = (b: BlockState) => ({ at: b.at, found: b.found, reasoned: b.reasoned, answered: b.answer !== null })
+const blockFacts = (b: BlockState) => ({
+  at: b.at, found: b.found, reasoned: b.reasoned, answered: b.answer !== null, reached: b.reached,
+})
 
 /** The board's option letters: a class calls out B more easily than "the second one". */
 const LETTERS = 'ABCDEFGH'
@@ -268,6 +270,12 @@ export default function InvestigatePage() {
    * after that every later section opened under them.
    */
   const [introOpen, setIntroOpen] = useState(false)
+  /**
+   * Checks whose question could not load — a draft not yet published. Hidden
+   * whole, note and all: a note over nothing read as a question that failed
+   * (seen in review, 2026-11-30).
+   */
+  const [unavailable, setUnavailable] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
     if (finished) finishRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [finished])
@@ -1180,11 +1188,11 @@ export default function InvestigatePage() {
                                     gets no heading: "Check you have it" over
                                     nothing but an optional harder question
                                     reads as a question that failed to load. */}
-                                {(stage.check ?? []).some(c => !c.challenge) && (
+                                {(stage.check ?? []).some(c => !c.challenge && !unavailable.has(c.questionId)) && (
                                   <p style={styles.phase}>{step.check} · Check you have it</p>
                                 )}
                                 {(stage.check ?? []).map((check, c) => (
-                                  <div key={check.questionId} style={styles.check}>
+                                  <div key={check.questionId} style={unavailable.has(check.questionId) ? { display: 'none' } : styles.check}>
                                     {check.challenge && (
                                       <p style={styles.challenge}>
                                         Challenge — harder than this section needs
@@ -1200,7 +1208,10 @@ export default function InvestigatePage() {
                                       avoidNumbersOf={ask}
                                       // A check that cannot load must not
                                       // trap the student on the section.
-                                      onUnavailable={() => markAnswered(i, c)}
+                                      onUnavailable={() => {
+                                        markAnswered(i, c)
+                                        setUnavailable(prev => new Set(prev).add(check.questionId))
+                                      }}
                                       onAnswered={o => {
                                         markAnswered(i, c)
                                         track('investigation_check', {

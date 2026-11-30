@@ -372,11 +372,89 @@ export function sentenceState(
  */
 export function blockDone(
   block: Block,
-  st: { at: number; found: boolean; reasoned: boolean; answered: boolean },
+  st: { at: number; found: boolean; reasoned: boolean; answered: boolean; reached?: boolean },
 ): boolean {
   if (block.kind === 'solve') return st.at >= block.steps.length
   if (block.kind === 'mistake') return st.found && st.reasoned
+  if (block.kind === 'ratioTable') return st.reached === true
   return st.answered
+}
+
+// ─── A ratio table the student builds ────────────────────────────────────────
+
+type RatioTable = Extract<Block, { kind: 'ratioTable' }>
+
+/** A move making a new column: × or ÷ a whole number, or + another column (`by` is its index). */
+export type TableMove = { from: number; op: '×' | '÷' | '+'; by: number }
+
+/** A number as a table cell shows it: real minus, no trailing float noise. */
+const cell = (v: number) => String(+v.toFixed(6)).replace('-', '−')
+
+/**
+ * The column a move makes from the columns already there (each a list of row
+ * values, the first row first), or why it cannot be made. Every row's value is
+ * computed here; the page shows the first and asks for the rest.
+ */
+export function makeColumn(
+  table: RatioTable,
+  columns: readonly (readonly number[])[],
+  move: TableMove,
+): { values: number[]; how: string } | { refused: string } {
+  const base = columns[move.from]
+  const unit = table.rows[0].name
+  if (!base) return { refused: 'Choose a column to start from.' }
+  let values: number[]
+  let how: string
+  if (move.op === '+') {
+    const other = columns[move.by]
+    if (!other) return { refused: 'Choose a column to add.' }
+    values = base.map((v, r) => v + other[r])
+    how = `${cell(base[0])} ${unit} + ${cell(other[0])} ${unit}`
+  } else {
+    if (!Number.isInteger(move.by) || move.by < 2) return { refused: 'Use a whole number from 2 up.' }
+    if (move.op === '÷' && base[0] % move.by !== 0) {
+      return { refused: `${cell(base[0])} ${unit} do not split into ${move.by} equal groups of whole ${unit}.` }
+    }
+    values = base.map(v => (move.op === '×' ? v * move.by : v / move.by))
+    how = `${move.op} ${move.by}`
+  }
+  if (values[0] > table.max) return { refused: `Keep to ${table.max} ${unit} or fewer, so the table fits.` }
+  if (columns.some(c => Math.abs(c[0] - values[0]) < 1e-9)) {
+    return { refused: `There is a column for ${cell(values[0])} ${unit} already.` }
+  }
+  return { values, how }
+}
+
+/**
+ * What to say to a value typed in row `row` of a column made by `move`, or ''
+ * when it is right. Adding the change in the first row — two more people, two
+ * more eggs — is named, since it is the mistake the table is there to stop.
+ */
+export function tableCellResponse(
+  table: RatioTable,
+  columns: readonly (readonly number[])[],
+  move: TableMove,
+  made: readonly number[],
+  row: number,
+  typed: number,
+): { right: boolean; why: string; misconception: string } {
+  if (Math.abs(typed - made[row]) < 1e-6) return { right: true, why: '', misconception: '' }
+  const base = columns[move.from]
+  const { name } = table.rows[row]
+  const first = table.rows[0].name
+  const gap = made[0] - base[0]
+  if (Math.abs(typed - (base[row] + gap)) < 1e-6) {
+    return {
+      right: false,
+      why: `${cell(typed)} ${gap > 0 ? 'adds' : 'takes off'} ${cell(Math.abs(gap))}, the change in ${first} — `
+        + `Sam's mistake. Do to the ${name} what you did to the ${first}.`,
+      misconception: 'added_instead_of_operating',
+    }
+  }
+  const sum = move.op === '+'
+    ? `${cell(base[row])} + ${cell(columns[move.by][row])}`
+    : `${cell(base[row])} ${move.op} ${move.by}`
+  return { right: false, why: `Do to the ${name} what you did to the ${first}: ${sum}.`, misconception: '' }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -507,7 +585,7 @@ function sectionFacts(inv: Investigation): SectionFacts {
             if (s.ask?.kind === 'choose') s.ask.wrong.forEach(w => claim(w.misconception))
             if (s.ask?.kind === 'type') s.ask.wrong?.forEach(w => claim(w.misconception))
           }
-        } else {
+        } else if (b.kind === 'mistake' || b.kind === 'compare') {
           (b.kind === 'mistake' ? b.reason : b.question).misconception.forEach(claim)
         }
       }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete,
+  allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, makeColumn, tableCellResponse,
 } from './investigation'
 import { investigations } from '../../data/investigations'
 import { misconceptions } from '../../data/misconceptions'
@@ -73,8 +73,28 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
   }
 }
 
+function checkTable(b: Extract<Block, { kind: 'ratioTable' }>, where: string, problems: string[]) {
+  if (b.rows.length < 2 || b.rows.length !== b.start.length) problems.push(`${where}: rows and the given column do not line up`)
+  const [first] = b.start
+  if (!Number.isInteger(first) || first < 2) problems.push(`${where}: the given column must start at a whole number from 2`)
+  if (!Number.isInteger(b.target) || b.target === first || b.target > b.max) problems.push(`${where}: target ${b.target}`)
+  // Every cell is the first row times one of it, so a value per one that stops
+  // keeps every column the student can build stopping too.
+  b.start.forEach((v, r) => {
+    if (Math.abs((v / first) * 100 - Math.round((v / first) * 100)) > 1e-9) problems.push(`${where}: one ${b.rows[0].name}'s ${b.rows[r].name} does not stop`)
+  })
+  // Reachable: through one, then up to the target.
+  const one = makeColumn(b, [b.start], { from: 0, op: '÷', by: first })
+  const there = 'values' in one ? makeColumn(b, [b.start, one.values], { from: 1, op: '×', by: b.target }) : one
+  if (!('values' in there)) problems.push(`${where}: the target cannot be reached through one`)
+  else if (there.values.some((v, r) => Math.abs(v - (b.start[r] * b.target) / first) > 1e-9)) problems.push(`${where}: the target column is wrong`)
+  if (b.after.length === 0) problems.push(`${where}: no other routes shown`)
+}
+
 function checkBlock(b: Block, where: string, problems: string[]) {
-  if (!b.label.trim() || !b.intro.trim() || !b.start.trim()) problems.push(`${where}: no label, intro or equation`)
+  if (!b.label.trim() || !b.intro.trim()) problems.push(`${where}: no label or intro`)
+  if (b.kind !== 'ratioTable' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
+  if (b.kind === 'ratioTable') checkTable(b, where, problems)
   if (b.kind === 'solve') {
     if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
     b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))
@@ -124,7 +144,8 @@ describe('a section made of blocks', () => {
         const said = b.kind === 'solve'
           ? b.steps.flatMap(s => (s.ask?.kind === 'choose' ? s.ask.wrong.map(w => w.why)
             : s.ask?.kind === 'type' ? (s.ask.wrong ?? []).map(w => w.why) : []))
-          : b.kind === 'mistake' ? [...b.notHere, ...b.reason.wrong] : b.question.wrong
+          : b.kind === 'mistake' ? [...b.notHere, ...b.reason.wrong]
+            : b.kind === 'compare' ? b.question.wrong : []
         for (const t of said) if (/^(not quite|no\b|look\b|wrong)/i.test(t)) problems.push(`${where}: "${t}"`)
       }
     }
@@ -213,6 +234,40 @@ describe('a choose step and a typed one', () => {
     expect(typedResponse(typed, 5).right).toBe(true)
     expect(typedResponse(typed, 12)).toEqual({ right: false, why: 'That takes 3 away.', misconception: '' })
     expect(typedResponse(typed, 7).why).toBe('Divide both sides by 3, then work out the new number.')
+  })
+})
+
+describe('a ratio table the student builds', () => {
+  const table: Extract<Block, { kind: 'ratioTable' }> = {
+    kind: 'ratioTable', label: 'l', intro: 'i',
+    rows: [{ name: 'people', unit: '' }, { name: 'flour', unit: 'g' }, { name: 'eggs', unit: '' }],
+    start: [4, 300, 2], target: 10, max: 30, after: ['a'],
+  }
+  const cols = [[4, 300, 2]]
+
+  it('makes a column by ×, ÷ or + and computes every row', () => {
+    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 2 })).toEqual({ values: [2, 150, 1], how: '÷ 2' })
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 3 })).toEqual({ values: [12, 900, 6], how: '× 3' })
+    expect(makeColumn(table, [...cols, [2, 150, 1]], { from: 0, op: '+', by: 1 }))
+      .toEqual({ values: [6, 450, 3], how: '4 people + 2 people' })
+  })
+
+  it('refuses a split into part-people, a column past the limit, a repeat and a × 1', () => {
+    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 3 })).toHaveProperty('refused')
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 8 })).toHaveProperty('refused')
+    expect(makeColumn(table, [...cols, [2, 150, 1]], { from: 0, op: '÷', by: 2 })).toHaveProperty('refused')
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1 })).toHaveProperty('refused')
+  })
+
+  it('marks a typed cell, and names adding the change in people as Sam\'s mistake', () => {
+    const move = { from: 0, op: '+' as const, by: 0 }
+    const made = [8, 600, 4]
+    expect(tableCellResponse(table, cols, move, made, 1, 600).right).toBe(true)
+    const added = tableCellResponse(table, cols, move, made, 2, 6)
+    expect(added.right).toBe(false)
+    expect(added.misconception).toBe('added_instead_of_operating')
+    expect(added.why).toMatch(/^6 adds 4, the change in people/)
+    expect(tableCellResponse(table, cols, move, made, 2, 5).why).toBe('Do to the eggs what you did to the people: 2 + 2.')
   })
 })
 

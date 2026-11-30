@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { proportionInvestigation as inv, BUILD_START, BUILD_STEP } from '../../data/investigations/proportion'
-import { allDraws, controlValues, inputBase, joinInputs, splitInputs } from './investigation'
+import { allDraws, controlValues, inputBase, joinInputs, splitInputs, makeColumn } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
 import type { RenderedGrid } from '../questions/gridDraw'
@@ -51,9 +51,11 @@ describe('the words', () => {
   it('never ends a sentence on "…." — a number that does not stop, then a full stop', () => {
     for (const p of allDraws(inv.parameters)) {
       for (const stage of inv.build(p)) {
-        const on = stage.predict!.on
-        const text = [stage.ask, ...stage.predict!.explain, stage.predict!.right,
-          ...(on.kind === 'choice' ? on.wrong : [])]
+        const on = stage.predict?.on
+        const text = [stage.ask, ...(stage.predict?.explain ?? []), stage.predict?.right ?? '',
+          ...(on?.kind === 'choice' ? on.wrong : []),
+          ...(stage.blocks ?? []).flatMap(b => (b.kind === 'compare' ? [...b.question.wrong, ...b.explain]
+            : b.kind === 'ratioTable' ? b.after : []))]
         for (const t of text) expect(t, stage.ask).not.toMatch(/…\./)
       }
     }
@@ -166,61 +168,94 @@ describe('section 1: going through one', () => {
   })
 })
 
-describe('section 2: scaling a recipe', () => {
-  it('scales every ingredient by the one multiplier, new ÷ old', () => {
+describe('section 2: scaling a recipe (rebuilt at review, 2026-11-30)', () => {
+  /** The recipe a section 2 asks about: [people, flour, milk, eggs, people wanted]. */
+  const recipe = (ask: string) => ask
+    .match(/recipe for (\d+) people uses (\d+) g of flour, (\d+) ml of milk and (\d+) eggs\.\nHow much of each is needed for (\d+) people/)!
+    .slice(1).map(Number)
+
+  it('opens on the two cooks, then the table the student builds — no prediction, no try-it', () => {
     for (const stage of stages(1)) {
-      const [, n, flour, milk, eggs] = stage.ask
-        .match(/recipe for (\d+) people uses (\d+) g of flour, (\d+) ml of milk and (\d+) eggs/)!.map(Number)
-      for (const v of controlValues(stage.control!)) {
-        const [people, times, f, mk, e] = stage.control!.row!(v)
-        const k = v / n
-        expect(Number(people)).toBe(v)
-        expect(Number(times.replace('× ', '')), stage.ask).toBeCloseTo(k, 2)
-        expect(Number(f.replace(' g', '')), stage.ask).toBeCloseTo(flour * k, 6)
-        expect(Number(mk.replace(' ml', '')), stage.ask).toBeCloseTo(milk * k, 6)
-        expect(Number(e.replace('…', '')), stage.ask).toBeCloseTo(eggs * k, 2)
-      }
+      expect(stage.predict, stage.ask).toBeUndefined()
+      expect(stage.control, stage.ask).toBeUndefined()
+      expect(stage.blocks!.map(b => b.kind), stage.ask).toEqual(['compare', 'ratioTable'])
     }
   })
 
-  it('never prints the same sum for the multiplier and for one person\'s share', () => {
-    // The working shows both methods; the same "6 ÷ 4" for both reads as one.
+  it('gives Sam the change in people added to every amount, and Ali the same multiplier for every one', () => {
     for (const stage of stages(1)) {
-      const [, n, eggs, m] = stage.ask
-        .match(/recipe for (\d+) people .* and (\d+) eggs\. How many eggs are needed for (\d+) people/)!.map(Number)
-      expect(`${m} ÷ ${n}`, stage.ask).not.toBe(`${eggs} ÷ ${n}`)
+      const [n, flour, milk, eggs, m] = recipe(stage.ask)
+      const cooks = stage.blocks![0]
+      if (cooks.kind !== 'compare') throw new Error('expected the two cooks')
+      // Grams print with a thousands comma: "1,200 g".
+      const [sam, ali] = cooks.methods.map(c => c.lines.map(l => Number(l.line.replace(/,/g, '').match(/([\d.]+)/)![1])))
+      expect(sam, stage.ask).toEqual([flour, milk, eggs].map(v => v + m - n))
+      ali.forEach((v, r) => expect(v, stage.ask).toBeCloseTo([flour, milk, eggs][r] * m / n, 9))
     }
   })
 
-  it('stretches every bar to the same length — one multiplier — and names each new amount', () => {
-    // The picture's whole claim (review, 2026-11-30): each bar starts as its
-    // own amount in the recipe, so all four end together whatever the units.
+  it('makes the reason true for every recipe: Ali keeps the mix, Sam more than doubles the eggs', () => {
+    for (const stage of stages(1)) {
+      const [n, flour, , eggs, m] = recipe(stage.ask)
+      const gap = m - n
+      // The same flour to every egg, scaled; a different one, added.
+      expect((flour * m / n) / (eggs * m / n), stage.ask).toBeCloseTo(flour / eggs, 9)
+      expect((flour + gap) / (eggs + gap), stage.ask).toBeLessThan((flour / eggs) / 2)
+      // "Adding more than doubles the eggs": gap ≥ eggs.
+      expect(gap, stage.ask).toBeGreaterThanOrEqual(eggs)
+      // No number standing in for two: the eggs are neither the people added nor the people wanted.
+      expect([gap, m], stage.ask).not.toContain(eggs)
+    }
+  })
+
+  it('starts the table on the recipe and aims it at the people wanted', () => {
+    for (const stage of stages(1)) {
+      const [n, flour, milk, eggs, m] = recipe(stage.ask)
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') throw new Error('expected the table')
+      expect([...table.start], stage.ask).toEqual([n, flour, milk, eggs])
+      expect(table.target, stage.ask).toBe(m)
+      expect(table.rows.map(r => r.name)).toEqual(['people', 'flour', 'milk', 'eggs'])
+    }
+  })
+
+  it('lets every route a student might take reach the target, every cell a number that stops', () => {
+    // Halve-then-add, through one, and straight there — each reaches the same column.
     const problems: string[] = []
     for (const stage of stages(1)) {
-      const [, n, flour, milk, eggs] = stage.ask
-        .match(/recipe for (\d+) people uses (\d+) g of flour, (\d+) ml of milk and (\d+) eggs/)!.map(Number)
-      const c = stage.control!
-      for (const v of controlValues(c)) {
-        const g = c.render!([v], 0, undefined, 2)
-        const widths = [...g.background.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)"[^>]*fill-opacity="0\.5"/g)]
-          .map(m => Number(m[1]))
-        if (widths.length !== 4 || new Set(widths).size !== 1) problems.push(`${stage.ask} ${v}: bars ${widths.join(', ')}`)
-        const want = [`people: ${n} → ${v}`, `flour: ${flour} g → `, `milk: ${milk} ml → ${(milk * v) / n} ml`, `eggs: ${eggs} → `]
-        for (const w of want) if (!words(g).some(t => t.startsWith(w))) problems.push(`${stage.ask} ${v}: no "${w}"`)
-        // Before the stretch, nothing has moved: every bar is the recipe.
-        if (/fill-opacity="0\.5"/.test(c.render!([v], 0, undefined, 0).background)) problems.push(`${stage.ask} ${v}: step 1 stretched`)
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') continue
+      const [n] = table.start
+      const want = table.start.map(v => (v * table.target) / n)
+      const one = makeColumn(table, [table.start], { from: 0, op: '÷', by: n })
+      if (!('values' in one)) { problems.push(`${stage.ask}: cannot go through one`); continue }
+      const there = makeColumn(table, [table.start, one.values], { from: 1, op: '×', by: table.target })
+      if (!('values' in there) || there.values.some((v, r) => Math.abs(v - want[r]) > 1e-9)) problems.push(`${stage.ask}: through one`)
+      for (const v of [...one.values, ...want]) {
+        if (Math.abs(v * 100 - Math.round(v * 100)) > 1e-9) problems.push(`${stage.ask}: ${v} does not stop`)
       }
     }
-    expect(problems.slice(0, 20)).toEqual([])
+    expect(problems).toEqual([])
   })
 
-  it('opens the rule only once the recipe has grown AND shrunk', () => {
+  it('names every amount in the other routes correctly', () => {
     for (const stage of stages(1)) {
-      const n = Number(stage.ask.match(/recipe for (\d+) people/)![1])
-      const c = stage.control!
-      expect(c.coverage([n + 1, n + 2]), stage.ask).toMatch(/fewer/)
-      expect(c.coverage([n - 1]), stage.ask).toMatch(/more/)
-      expect(c.coverage([n - 1, n + 1]), stage.ask).toBeNull()
+      const [n, flour, , eggs, m] = recipe(stage.ask)
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') throw new Error('expected the table')
+      expect(table.after[0], stage.ask).toContain(`${flour} ÷ ${n} = ${flour / n} g`)
+      expect(table.after[0], stage.ask).toContain(`= ${flour * m / n} g`)
+      expect(table.after[0], stage.ask).toContain(`${eggs} ÷ ${n} = ${eggs / n} of an egg`)
+    }
+  })
+
+  it('checks the recipe forwards, then backwards', () => {
+    for (const stage of stages(1)) {
+      expect(stage.check!.map(c => c.questionId)).toEqual([
+        'a653ffa7-038e-434e-90a5-d692e9fa8675',
+        '5f25e590-4ab3-4f49-8cb4-43c7cbcc31c1',
+      ])
+      expect(stage.check![1].note).toMatch(/backwards/)
     }
   })
 })
