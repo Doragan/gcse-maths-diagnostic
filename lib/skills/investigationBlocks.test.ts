@@ -259,6 +259,11 @@ describe('a ratio table the student builds', () => {
     const part = makeColumn(table, cols, { from: 0, op: '×', by: 1.3 })
     expect(part).toHaveProperty('refused')
     expect((part as { refused: string }).refused).toMatch(/whole number of people/)
+    // And says how to get there, not only why not.
+    expect((part as { refused: string }).refused).toMatch(/Try dividing first, to a number of people that goes into 10\.$/)
+    const toTwelve = { ...table, target: 12 }
+    expect((makeColumn(toTwelve, cols, { from: 0, op: '×', by: 2.9 }) as { refused: string }).refused)
+      .toMatch(/12 ÷ 4 tells you what to multiply by\.$/)
     expect(makeColumn(table, cols, { from: 0, op: '×', by: 0 })).toHaveProperty('refused')
   })
 

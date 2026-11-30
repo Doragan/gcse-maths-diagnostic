@@ -413,8 +413,14 @@ function stageOne(p: Params): Stage {
  * (one person's eggs is 0.5 or 0.25, never 0.333…). The eggs are fewer than
  * the people added, so Sam's way always more than doubles them, and never
  * equal to that number or the people wanted, which would read as one number.
+ *
+ * Every multiplier stops — ×2.5, ×2, ×1.5, ×3 — and every one of Ali's
+ * amounts is whole (review, 2026-11-30). A recipe for 6 scaled to 10 was
+ * ×1.666…: messier to read, and in the table no number a student could type
+ * reached 10 in one step, so each try was refused and the section seemed
+ * stuck.
  */
-const S2 = [[4, 300, 200, 2, 10], [6, 240, 300, 3, 10], [8, 400, 200, 2, 12], [5, 400, 250, 2, 15]] as const
+const S2 = [[4, 300, 200, 2, 10], [6, 360, 240, 3, 12], [8, 400, 200, 2, 12], [5, 400, 250, 2, 15]] as const
 /** The most people a column may be for, so the table stays readable. */
 const TABLE_MAX = 30
 
@@ -449,11 +455,10 @@ function stageTwo(p: Params): Stage {
           {
             // In words, not just the sum (review, 2026-11-30): how many times
             // as many people, and so how many times as much of everything.
-            name: exact(k)
-              ? `Ali: ${m} people is ${m} ÷ ${n} = ${dec(k)} times as many as ${n}, so Ali makes ${dec(k)} times `
-                + 'as much of everything.'
-              : `Ali: ${m} people is ${m} ÷ ${n} times as many as ${n}, so Ali multiplies every amount by ${m} `
-                + `and divides it by ${n}.`,
+            // The multiplier named in the bold line (review, 2026-11-30). Every
+            // S2 multiplier stops, and a test holds that.
+            name: `Ali: ${m} people is ${m} ÷ ${n} = ${dec(k)} times as many as ${n}, so Ali multiplies every `
+              + `amount by ${dec(k)}.`,
             lines: [
               { move: `${flour} ${by}`, line: `flour: ${grams(flour * k)}` },
               { move: `${milk} ${by}`, line: `milk: ${milk * k} ml` },
@@ -487,12 +492,13 @@ function stageTwo(p: Params): Stage {
         label: 'Build it yourself',
         // Steps, for a student who has never met a ratio table (review,
         // 2026-11-30: "the instructions aren't clear").
-        intro: `Fill in a column for ${m} people. Build it from the columns already in the table, one at `
-          + 'a time:\n'
-          + '1. Pick a column to start from.\n'
-          + '2. Multiply it or divide it by a number, or add another column to it.\n'
-          + '3. Fill in the flour, milk and eggs for the new column, and check them.\n'
-          + 'Take as many steps as you like.',
+        // Starts from the recipe given, not from "pick a column" (review,
+        // 2026-11-30): there is only one column to begin with.
+        intro: `Start from the recipe, the column for ${n} people, and make a column for ${m} people.\n`
+          + '1. Multiply or divide the recipe by a number to make a new column.\n'
+          + '2. Fill in its flour, milk and eggs, and check them.\n'
+          + 'In one step or several: each new column can come from any column in the table, or from adding '
+          + 'two together.',
         rows: [
           { name: 'people', unit: '' },
           { name: 'flour', unit: 'g' },

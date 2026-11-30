@@ -208,6 +208,22 @@ describe('section 2: scaling a recipe (rebuilt at review, 2026-11-30)', () => {
     }
   })
 
+  it('uses a multiplier that stops, named in Ali\'s line, and whole amounts for Ali (review, 2026-11-30)', () => {
+    for (const stage of stages(1)) {
+      const [n, flour, milk, eggs, m] = recipe(stage.ask)
+      const k = m / n
+      expect(Math.abs(k * 100 - Math.round(k * 100)), `${stage.ask}: × ${k}`).toBeLessThan(1e-9)
+      for (const v of [flour, milk, eggs]) expect(Number.isInteger(v * k), `${stage.ask}: ${v} × ${k}`).toBe(true)
+      const cooks = stage.blocks![0]
+      if (cooks.kind !== 'compare') throw new Error('expected the two cooks')
+      expect(cooks.methods[1].name, stage.ask).toContain(`multiplies every amount by ${+k.toFixed(2)}`)
+      // And the table can be done in one step: × k lands on whole people.
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') throw new Error('expected the table')
+      expect(makeColumn(table, [table.start], { from: 0, op: '×', by: k }), stage.ask).toHaveProperty('values')
+    }
+  })
+
   it('starts the table on the recipe and aims it at the people wanted', () => {
     for (const stage of stages(1)) {
       const [n, flour, milk, eggs, m] = recipe(stage.ask)

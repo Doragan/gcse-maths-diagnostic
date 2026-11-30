@@ -418,9 +418,15 @@ export function makeColumn(
     if (Math.abs(move.by - 1) < 1e-9) return { refused: `${move.op} 1 makes the same column again.` }
     values = base.map(v => (move.op === '×' ? v * move.by : v / move.by))
     if (Math.abs(values[0] - Math.round(values[0])) > 1e-9) {
+      // Say how to get there, not only why not: a student who kept trying
+      // 1.6, 1.67, 1.666 to get from 6 to 10 was refused each time and could
+      // not see a way on (review, 2026-11-30).
+      const there = table.target % base[0] === 0
+        ? ` ${cell(table.target)} ÷ ${cell(base[0])} tells you what to multiply by.`
+        : ` Try dividing first, to a number of ${unit} that goes into ${cell(table.target)}.`
       return {
         refused: `${cell(base[0])} ${unit} ${move.op} ${cell(move.by)} is ${+values[0].toFixed(3)} ${unit}. `
-          + `A column needs a whole number of ${unit}.`,
+          + `A column needs a whole number of ${unit}.${there}`,
       }
     }
     values[0] = Math.round(values[0])
