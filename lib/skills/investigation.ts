@@ -380,95 +380,115 @@ export function blockDone(
   return st.answered
 }
 
-// ─── A ratio table the student builds ────────────────────────────────────────
+// ─── A ratio table, one new column a step at a time ──────────────────────────
 
 type RatioTable = Extract<Block, { kind: 'ratioTable' }>
 
-/** A move making a new column: × or ÷ a whole number, or + another column (`by` is its index). */
-export type TableMove = { from: number; op: '×' | '÷' | '+'; by: number }
-
-/** A number as a table cell shows it: real minus, no trailing float noise. */
+/** A number as a table shows it: real minus, no trailing float noise. */
 const cell = (v: number) => String(+v.toFixed(6)).replace('-', '−')
 
 /**
- * The column a move makes from the columns already there (each a list of row
- * values, the first row first), or why it cannot be made. Every row's value is
- * computed here; the page shows the first and asks for the rest.
+ * What a student typed, as a number: a decimal, or a fraction written
+ * "3/2" or "12 ÷ 8". A multiplier like 12 ÷ 8 is worth typing as it is. Null
+ * for anything else.
  */
-export function makeColumn(
-  table: RatioTable,
-  columns: readonly (readonly number[])[],
-  move: TableMove,
-): { values: number[]; how: string } | { refused: string } {
-  const base = columns[move.from]
+export function readNumber(raw: string): number | null {
+  const s = raw.trim().replace(/[−–]/g, '-')
+  if (s === '') return null
+  const frac = /^(-?\d+(?:\.\d+)?)\s*[/÷]\s*(\d+(?:\.\d+)?)$/.exec(s)
+  if (frac) {
+    const den = Number(frac[2])
+    return den === 0 ? null : Number(frac[1]) / den
+  }
+  const v = Number(s)
+  return Number.isFinite(v) ? v : null
+}
+
+/** A response to one typed box: right, and if not, why not and which mistake. */
+export type TableReply = { right: boolean; why: string; misconception: string }
+const RIGHT: TableReply = { right: true, why: '', misconception: '' }
+const close = (a: number, b: number) => Math.abs(a - b) < 1e-6
+
+/** Step 1: the first row of the new column — the number the question asks about. */
+export function tableTargetResponse(table: RatioTable, typed: number): TableReply {
+  if (close(typed, table.target)) return RIGHT
   const unit = table.rows[0].name
-  if (!base) return { refused: 'Choose a column to start from.' }
-  let values: number[]
-  let how: string
-  if (move.op === '+') {
-    const other = columns[move.by]
-    if (!other) return { refused: 'Choose a column to add.' }
-    values = base.map((v, r) => v + other[r])
-    how = `${cell(base[0])} ${unit} + ${cell(other[0])} ${unit}`
-  } else {
-    // Any number, not only whole ones: 8 people × 1.5 is 12 people, the one
-    // step a student who has spotted the multiplier should be able to take
-    // (review, 2026-11-30). What matters is that the people stay whole.
-    if (!Number.isFinite(move.by) || move.by <= 0) return { refused: 'Use a number bigger than 0.' }
-    if (Math.abs(move.by - 1) < 1e-9) return { refused: `${move.op} 1 makes the same column again.` }
-    values = base.map(v => (move.op === '×' ? v * move.by : v / move.by))
-    if (Math.abs(values[0] - Math.round(values[0])) > 1e-9) {
-      // Say how to get there, not only why not: a student who kept trying
-      // 1.6, 1.67, 1.666 to get from 6 to 10 was refused each time and could
-      // not see a way on (review, 2026-11-30).
-      const there = table.target % base[0] === 0
-        ? ` ${cell(table.target)} ÷ ${cell(base[0])} tells you what to multiply by.`
-        : ` Try dividing first, to a number of ${unit} that goes into ${cell(table.target)}.`
-      return {
-        refused: `${cell(base[0])} ${unit} ${move.op} ${cell(move.by)} is ${+values[0].toFixed(3)} ${unit}. `
-          + `A column needs a whole number of ${unit}.${there}`,
-      }
+  if (close(typed, table.start[0])) {
+    return {
+      right: false,
+      why: `${cell(typed)} ${unit} is the recipe you have. The new column is for the number of ${unit} in the question.`,
+      misconception: '',
     }
-    values[0] = Math.round(values[0])
-    how = `${move.op} ${cell(move.by)}`
   }
-  if (values[0] > table.max) return { refused: `Keep to ${table.max} ${unit} or fewer, so the table fits.` }
-  if (columns.some(c => Math.abs(c[0] - values[0]) < 1e-9)) {
-    return { refused: `There is a column for ${cell(values[0])} ${unit} already.` }
-  }
-  return { values, how }
+  return { right: false, why: `Read the question again: how many ${unit} is it asking about?`, misconception: '' }
 }
 
 /**
- * What to say to a value typed in row `row` of a column made by `move`, or ''
- * when it is right. Adding the change in the first row — two more people, two
- * more eggs — is named, since it is the mistake the table is there to stop.
+ * Step 2: the multiplier from the given column to the new one, the new first
+ * row ÷ the old. Named: the division the wrong way round, and the difference
+ * — how many MORE, which is Sam's way.
  */
-export function tableCellResponse(
-  table: RatioTable,
-  columns: readonly (readonly number[])[],
-  move: TableMove,
-  made: readonly number[],
-  row: number,
-  typed: number,
-): { right: boolean; why: string; misconception: string } {
-  if (Math.abs(typed - made[row]) < 1e-6) return { right: true, why: '', misconception: '' }
-  const base = columns[move.from]
-  const { name } = table.rows[row]
-  const first = table.rows[0].name
-  const gap = made[0] - base[0]
-  if (Math.abs(typed - (base[row] + gap)) < 1e-6) {
+export function tableMultiplierResponse(table: RatioTable, typed: number): TableReply {
+  const [n] = table.start
+  const m = table.target
+  if (close(typed, m / n)) return RIGHT
+  const unit = table.rows[0].name
+  if (close(typed, n / m)) {
     return {
       right: false,
-      why: `${cell(typed)} ${gap > 0 ? 'adds' : 'takes off'} ${cell(Math.abs(gap))}, the change in ${first} — `
-        + `Sam's mistake. Do to the ${name} what you did to the ${first}.`,
+      why: `${cell(typed)} is ${cell(n)} ÷ ${cell(m)}, the old ${unit} over the new — the wrong way round. `
+        + `What do you multiply ${cell(n)} by to get ${cell(m)}?`,
+      misconception: 'divided_the_wrong_way_round',
+    }
+  }
+  if (close(typed, m - n)) {
+    return {
+      right: false,
+      why: `${cell(typed)} is how many MORE ${unit} there are — Sam's way. How many TIMES as many is ${cell(m)} as ${cell(n)}?`,
       misconception: 'added_instead_of_operating',
     }
   }
-  const sum = move.op === '+'
-    ? `${cell(base[row])} + ${cell(columns[move.by][row])}`
-    : `${cell(base[row])} ${move.op} ${move.by}`
-  return { right: false, why: `Do to the ${name} what you did to the ${first}: ${sum}.`, misconception: '' }
+  return {
+    right: false,
+    why: `${cell(n)} × ${cell(typed)} is ${cell(n * typed)}, not ${cell(m)}. What do you multiply ${cell(n)} by to get ${cell(m)}?`,
+    misconception: '',
+  }
+}
+
+/**
+ * Step 3: row `row` of the new column, the given value times the multiplier.
+ * Named: Sam's way (the change in the first row added on), and the multiplier
+ * used the wrong way round.
+ */
+export function tableCellResponse(table: RatioTable, row: number, typed: number): TableReply {
+  const [n] = table.start
+  const m = table.target
+  const was = table.start[row]
+  if (close(typed, (was * m) / n)) return RIGHT
+  const { name } = table.rows[row]
+  const first = table.rows[0].name
+  const gap = m - n
+  if (close(typed, was + gap)) {
+    return {
+      right: false,
+      why: `${cell(typed)} ${gap > 0 ? 'adds' : 'takes off'} ${cell(Math.abs(gap))}, the change in ${first} — `
+        + `Sam's mistake. Multiply the ${name} by the same number as the ${first}.`,
+      misconception: 'added_instead_of_operating',
+    }
+  }
+  if (close(typed, (was * n) / m)) {
+    return {
+      right: false,
+      why: `${cell(typed)} divides by the multiplier instead of multiplying. The new column is ${cell(m)} ${first}: `
+        + `multiply the ${name} the same way.`,
+      misconception: 'divided_the_wrong_way_round',
+    }
+  }
+  return {
+    right: false,
+    why: `Multiply the ${name} by the same number as the ${first}: ${cell(was)} × ${cell(m / n)}.`,
+    misconception: '',
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

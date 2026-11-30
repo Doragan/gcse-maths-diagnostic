@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, makeColumn, tableCellResponse,
+  allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
 } from './investigation'
 import { investigations } from '../../data/investigations'
 import { misconceptions } from '../../data/misconceptions'
@@ -77,18 +77,15 @@ function checkTable(b: Extract<Block, { kind: 'ratioTable' }>, where: string, pr
   if (b.rows.length < 2 || b.rows.length !== b.start.length) problems.push(`${where}: rows and the given column do not line up`)
   const [first] = b.start
   if (!Number.isInteger(first) || first < 2) problems.push(`${where}: the given column must start at a whole number from 2`)
-  if (!Number.isInteger(b.target) || b.target === first || b.target > b.max) problems.push(`${where}: target ${b.target}`)
-  // Every cell is the first row times one of it, so a value per one that stops
-  // keeps every column the student can build stopping too.
+  if (!Number.isInteger(b.target) || b.target === first) problems.push(`${where}: target ${b.target}`)
+  // The multiplier is typed, so it has to stop; and so does every amount it makes.
+  const k = b.target / first
+  if (Math.abs(k * 100 - Math.round(k * 100)) > 1e-9) problems.push(`${where}: the multiplier ${k} does not stop`)
   b.start.forEach((v, r) => {
-    if (Math.abs((v / first) * 100 - Math.round((v / first) * 100)) > 1e-9) problems.push(`${where}: one ${b.rows[0].name}'s ${b.rows[r].name} does not stop`)
+    const made = v * k
+    if (Math.abs(made * 100 - Math.round(made * 100)) > 1e-9) problems.push(`${where}: the new ${b.rows[r].name} ${made} does not stop`)
   })
-  // Reachable: through one, then up to the target.
-  const one = makeColumn(b, [b.start], { from: 0, op: '÷', by: first })
-  const there = 'values' in one ? makeColumn(b, [b.start, one.values], { from: 1, op: '×', by: b.target }) : one
-  if (!('values' in there)) problems.push(`${where}: the target cannot be reached through one`)
-  else if (there.values.some((v, r) => Math.abs(v - (b.start[r] * b.target) / first) > 1e-9)) problems.push(`${where}: the target column is wrong`)
-  if (b.after.length === 0) problems.push(`${where}: no other routes shown`)
+  if (b.after.length === 0) problems.push(`${where}: nothing shown after`)
 }
 
 function checkBlock(b: Block, where: string, problems: string[]) {
@@ -237,52 +234,47 @@ describe('a choose step and a typed one', () => {
   })
 })
 
-describe('a ratio table the student builds', () => {
+describe('a ratio table: people, then the multiplier, then the amounts (review, 2026-11-30)', () => {
   const table: Extract<Block, { kind: 'ratioTable' }> = {
     kind: 'ratioTable', label: 'l', intro: 'i',
     rows: [{ name: 'people', unit: '' }, { name: 'flour', unit: 'g' }, { name: 'eggs', unit: '' }],
-    start: [4, 300, 2], target: 10, max: 30, after: ['a'],
+    start: [8, 400, 2], target: 12, after: ['a'],
   }
-  const cols = [[4, 300, 2]]
 
-  it('makes a column by ×, ÷ or + and computes every row', () => {
-    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 2 })).toEqual({ values: [2, 150, 1], how: '÷ 2' })
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 3 })).toEqual({ values: [12, 900, 6], how: '× 3' })
-    expect(makeColumn(table, [...cols, [2, 150, 1]], { from: 0, op: '+', by: 1 }))
-      .toEqual({ values: [6, 450, 3], how: '4 people + 2 people' })
+  it('reads a number typed as a decimal or as a division', () => {
+    expect(readNumber('1.5')).toBe(1.5)
+    expect(readNumber('12 ÷ 8')).toBe(1.5)
+    expect(readNumber('12/8')).toBe(1.5)
+    expect(readNumber(' 3 / 2 ')).toBe(1.5)
+    expect(readNumber('−2')).toBe(-2)
+    expect(readNumber('')).toBeNull()
+    expect(readNumber('12 ÷ 0')).toBeNull()
+    expect(readNumber('twelve')).toBeNull()
   })
 
-  it('takes any number that keeps the people whole: × 1.5 straight there (review, 2026-11-30)', () => {
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1.5 })).toEqual({ values: [6, 450, 3], how: '× 1.5' })
-    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 0.5 })).toEqual({ values: [8, 600, 4], how: '÷ 0.5' })
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1.25 })).toEqual({ values: [5, 375, 2.5], how: '× 1.25' })
-    const part = makeColumn(table, cols, { from: 0, op: '×', by: 1.3 })
-    expect(part).toHaveProperty('refused')
-    expect((part as { refused: string }).refused).toMatch(/whole number of people/)
-    // And says how to get there, not only why not.
-    expect((part as { refused: string }).refused).toMatch(/Try dividing first, to a number of people that goes into 10\.$/)
-    const toTwelve = { ...table, target: 12 }
-    expect((makeColumn(toTwelve, cols, { from: 0, op: '×', by: 2.9 }) as { refused: string }).refused)
-      .toMatch(/12 ÷ 4 tells you what to multiply by\.$/)
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 0 })).toHaveProperty('refused')
+  it('asks for the number in the question first, and names the recipe\'s own number', () => {
+    expect(tableTargetResponse(table, 12).right).toBe(true)
+    expect(tableTargetResponse(table, 8).why).toMatch(/^8 people is the recipe you have/)
+    expect(tableTargetResponse(table, 4).right).toBe(false)
   })
 
-  it('refuses a split into part-people, a column past the limit, a repeat and a × 1', () => {
-    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 3 })).toHaveProperty('refused')
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 8 })).toHaveProperty('refused')
-    expect(makeColumn(table, [...cols, [2, 150, 1]], { from: 0, op: '÷', by: 2 })).toHaveProperty('refused')
-    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1 })).toHaveProperty('refused')
+  it('takes the multiplier as new ÷ old, and names the wrong way round and the difference', () => {
+    expect(tableMultiplierResponse(table, 1.5).right).toBe(true)
+    const wrongWay = tableMultiplierResponse(table, 8 / 12)
+    expect(wrongWay.misconception).toBe('divided_the_wrong_way_round')
+    const gap = tableMultiplierResponse(table, 4)
+    expect(gap.misconception).toBe('added_instead_of_operating')
+    expect(gap.why).toMatch(/^4 is how many MORE people/)
+    expect(tableMultiplierResponse(table, 2).why).toBe('8 × 2 is 16, not 12. What do you multiply 8 by to get 12?')
   })
 
-  it('marks a typed cell, and names adding the change in people as Sam\'s mistake', () => {
-    const move = { from: 0, op: '+' as const, by: 0 }
-    const made = [8, 600, 4]
-    expect(tableCellResponse(table, cols, move, made, 1, 600).right).toBe(true)
-    const added = tableCellResponse(table, cols, move, made, 2, 6)
-    expect(added.right).toBe(false)
-    expect(added.misconception).toBe('added_instead_of_operating')
-    expect(added.why).toMatch(/^6 adds 4, the change in people/)
-    expect(tableCellResponse(table, cols, move, made, 2, 5).why).toBe('Do to the eggs what you did to the people: 2 + 2.')
+  it('marks each amount, and names Sam\'s way and the multiplier used backwards', () => {
+    expect(tableCellResponse(table, 1, 600).right).toBe(true)
+    const sam = tableCellResponse(table, 2, 6)
+    expect(sam.misconception).toBe('added_instead_of_operating')
+    expect(sam.why).toMatch(/^6 adds 4, the change in people/)
+    expect(tableCellResponse(table, 1, 400 / 1.5).misconception).toBe('divided_the_wrong_way_round')
+    expect(tableCellResponse(table, 2, 5).why).toBe('Multiply the eggs by the same number as the people: 2 × 1.5.')
   })
 })
 

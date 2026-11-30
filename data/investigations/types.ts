@@ -529,32 +529,32 @@ export type Block =
       explain: readonly string[]
     }
   /**
-   * A ratio table the student builds, by a route of their own choosing.
+   * A ratio table with one new column, filled in a step at a time, each step
+   * marked before the next opens:
    *
-   * The first column is given. Each new column is made from one already there
-   * — times or divided by a whole number, or two columns added together — and
-   * the first row follows the move, computed; the student types every other
-   * row's value, which is marked. It is done when a column reaches `target`.
+   *   1. the first row of the new column — how many people it is for, the
+   *      number the question asks about;
+   *   2. the multiplier from the given column to the new one;
+   *   3. every other row's value.
    *
-   * There is no "add a number" move, on purpose: adding the same amount to
-   * every row is the additive mistake, and a column of a ratio table can only
-   * be scaled, or made of two others (proportion section 2, review 2026-11-30).
-   * Every value is the first row times what one of it is worth, so `start`
-   * values divisible by `start[0]` keep every cell a number that stops.
+   * The new column always comes from the given one (review, 2026-11-30). An
+   * earlier version let the student build columns by any route — × or ÷ from
+   * any column, or two added — and it was too open: which column to start
+   * from was a choice nobody needed, and "multiply by what?" was asked before
+   * the student had said where they were going. Now the target comes first,
+   * and the multiplier is theirs to find.
    */
   | {
       kind: 'ratioTable'
       label: string
       intro: string
-      /** One per row, the first being the one steered: 'people', 'flour'. */
+      /** One per row, the first being the one asked for first: 'people', 'flour'. */
       rows: readonly { name: string; unit: string }[]
       /** The given column, one value per row. */
       start: readonly number[]
-      /** The first row's value to reach. */
+      /** The first row of the new column: the number the question asks about. */
       target: number
-      /** The most the first row may become, so the table stays readable. */
-      max: number
-      /** Once the target is reached: other routes to the same column, one line each. */
+      /** Once the column is right: other ways to the same column, one line each. */
       after: readonly string[]
     }
 

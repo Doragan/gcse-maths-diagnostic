@@ -398,11 +398,11 @@ function stageOne(p: Params): Stage {
 //      amount, Ali multiplies. Whose cake tastes like the original? Only
 //      Ali's keeps the recipe's MIX — the flour to every egg — which is what
 //      "in proportion" means.
-//   2. The student builds a ratio table to the new number of people, by any
-//      route: halve, double, ×, ÷, or add two columns — but never add a
-//      number, which is Sam's mistake. They type every amount. The routes
-//      through one person and in one step are shown after, landing on the
-//      same column.
+//   2. The student fills in a ratio table: the recipe, and one new column, in
+//      three marked steps — how many people it is for, the multiplier from
+//      the recipe to it, then every amount. (It was a build-any-route table
+//      until review, 2026-11-30, which found that too open.) Going through
+//      one person is shown after, landing on the same column.
 //
 // Then the rule, and two checks: the recipe scaled, and — run backwards —
 // how many people an amount feeds (docs: the papers ask both).
@@ -421,8 +421,6 @@ function stageOne(p: Params): Stage {
  * stuck.
  */
 const S2 = [[4, 300, 200, 2, 10], [6, 360, 240, 3, 12], [8, 400, 200, 2, 12], [5, 400, 250, 2, 15]] as const
-/** The most people a column may be for, so the table stays readable. */
-const TABLE_MAX = 30
 
 function stageTwo(p: Params): Stage {
   const [n, flour, milk, eggs, m] = S2[p.s2]
@@ -489,16 +487,14 @@ function stageTwo(p: Params): Stage {
       },
       {
         kind: 'ratioTable',
-        label: 'Build it yourself',
-        // Steps, for a student who has never met a ratio table (review,
-        // 2026-11-30: "the instructions aren't clear").
-        // Starts from the recipe given, not from "pick a column" (review,
-        // 2026-11-30): there is only one column to begin with.
-        intro: `Start from the recipe, the column for ${n} people, and make a column for ${m} people.\n`
-          + '1. Multiply or divide the recipe by a number to make a new column.\n'
-          + '2. Fill in its flour, milk and eggs, and check them.\n'
-          + 'In one step or several: each new column can come from any column in the table, or from adding '
-          + 'two together.',
+        label: 'Your turn',
+        // One new column, always from the recipe, in three marked steps:
+        // the people first, then the multiplier, then the amounts (review,
+        // 2026-11-30). It used to let the student build columns by any route
+        // from any column, and the choice of starting column, and of what to
+        // multiply by before saying where they were going, made it unclear.
+        intro: `Make the recipe for ${m} people, in a ratio table. The recipe is the first column; fill in the `
+          + 'new one a step at a time.',
         rows: [
           { name: 'people', unit: '' },
           { name: 'flour', unit: 'g' },
@@ -507,20 +503,17 @@ function stageTwo(p: Params): Stage {
         ],
         start: [n, flour, milk, eggs],
         target: m,
-        max: TABLE_MAX,
         after: [
-          `Through one person: ${flour} ÷ ${n} = ${flour / n} g of flour each, then × ${m} = ${flour * k} g — `
-            + `with ${eggs} ÷ ${n} = ${eggs / n} of an egg each on the way.`,
-          `In one step: ${by}. ${flour} ${by} = ${flour * k} g, and the same for the milk and the eggs.`,
-          'Every route lands on the same column, because every move did the same to every row.',
+          `Going through one person works too: ${flour} ÷ ${n} = ${flour / n} g of flour each, and ${m} people `
+            + `need ${m} × ${flour / n} = ${flour * k} g — with ${eggs} ÷ ${n} = ${eggs / n} of an egg each on the way.`,
+          `Either way, every row is multiplied by the same number, ${dec(k)}, so the mix stays the same.`,
         ],
       },
     ],
     conclude: {
       sentence: [
         'To scale a recipe, ',
-        ' every amount by the same number. A ratio table can get there by halving, doubling or adding '
-          + 'columns, as long as each move changes ',
+        ' every amount by the same number: ',
         '.',
       ],
       slots: [
@@ -535,14 +528,14 @@ function stageTwo(p: Params): Stage {
           misconception: ['', 'added_instead_of_operating'],
         },
         {
-          options: ['every row at once', 'the people first, then the rest'],
+          options: ['the new number of people ÷ the old', 'the old number of people ÷ the new'],
           correct: 0,
           diagnosis: [
             '',
-            'A column is one recipe for one number of people: change the people alone, and for a moment '
-              + `${grams(flour)} of flour is feeding the wrong number of them. Every row moves together.`,
+            `${n} ÷ ${m} = ${dec(n / m)} would take ${n} people to ${dec((n * n) / m)}, not to ${m}. The multiplier `
+              + `takes the recipe's ${n} to the ${m} you want: ${m} ÷ ${n}.`,
           ],
-          misconception: ['', ''],
+          misconception: ['', 'divided_the_wrong_way_round'],
         },
       ],
       because: `A recipe is a mix — ${perEgg} g of flour to every egg, whoever it is for. Multiplying everything `
@@ -551,11 +544,11 @@ function stageTwo(p: Params): Stage {
     },
     naming: {
       term: 'a ratio table',
-      means: 'The table you just built: one recipe, written out for different numbers of people, every '
-        + 'column the same mix.',
+      means: 'The table you just filled in: one recipe, written out for two numbers of people, both columns '
+        + 'the same mix.',
       elsewhere: '*Ratio* is Latin for a reckoning, and the root of *ration*: a fixed share for each person.',
-      onThePaper: 'Papers print one with gaps and say "complete the table". Fill each gap by any route that '
-        + 'does the same to every row.',
+      onThePaper: 'Papers print one with gaps and say "complete the table". Find the multiplier from the row '
+        + 'you know, and use it on every other row.',
     },
     check: [
       {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { proportionInvestigation as inv, BUILD_START, BUILD_STEP } from '../../data/investigations/proportion'
-import { allDraws, controlValues, inputBase, joinInputs, splitInputs, makeColumn } from './investigation'
+import { allDraws, controlValues, inputBase, joinInputs, splitInputs, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
 import type { RenderedGrid } from '../questions/gridDraw'
@@ -217,10 +217,11 @@ describe('section 2: scaling a recipe (rebuilt at review, 2026-11-30)', () => {
       const cooks = stage.blocks![0]
       if (cooks.kind !== 'compare') throw new Error('expected the two cooks')
       expect(cooks.methods[1].name, stage.ask).toContain(`multiplies every amount by ${+k.toFixed(2)}`)
-      // And the table can be done in one step: × k lands on whole people.
+      // And the table takes the same multiplier, typed either way.
       const table = stage.blocks![1]
       if (table.kind !== 'ratioTable') throw new Error('expected the table')
-      expect(makeColumn(table, [table.start], { from: 0, op: '×', by: k }), stage.ask).toHaveProperty('values')
+      expect(tableMultiplierResponse(table, k).right, stage.ask).toBe(true)
+      expect(tableMultiplierResponse(table, readNumber(`${m} ÷ ${n}`)!).right, stage.ask).toBe(true)
     }
   })
 
@@ -235,21 +236,20 @@ describe('section 2: scaling a recipe (rebuilt at review, 2026-11-30)', () => {
     }
   })
 
-  it('lets every route a student might take reach the target, every cell a number that stops', () => {
-    // Halve-then-add, through one, and straight there — each reaches the same column.
+  it('marks the new column right only at the recipe × the multiplier, and names Sam\'s way in it', () => {
     const problems: string[] = []
     for (const stage of stages(1)) {
+      const [n, flour, milk, eggs, m] = recipe(stage.ask)
       const table = stage.blocks![1]
       if (table.kind !== 'ratioTable') continue
-      const [n] = table.start
-      const want = table.start.map(v => (v * table.target) / n)
-      const one = makeColumn(table, [table.start], { from: 0, op: '÷', by: n })
-      if (!('values' in one)) { problems.push(`${stage.ask}: cannot go through one`); continue }
-      const there = makeColumn(table, [table.start, one.values], { from: 1, op: '×', by: table.target })
-      if (!('values' in there) || there.values.some((v, r) => Math.abs(v - want[r]) > 1e-9)) problems.push(`${stage.ask}: through one`)
-      for (const v of [...one.values, ...want]) {
-        if (Math.abs(v * 100 - Math.round(v * 100)) > 1e-9) problems.push(`${stage.ask}: ${v} does not stop`)
-      }
+      if (!tableTargetResponse(table, m).right) problems.push(`${stage.ask}: ${m} people refused`)
+      ;[flour, milk, eggs].forEach((v, k) => {
+        const r = k + 1
+        if (!tableCellResponse(table, r, (v * m) / n).right) problems.push(`${stage.ask}: row ${r} right refused`)
+        if (tableCellResponse(table, r, v + m - n).misconception !== 'added_instead_of_operating') {
+          problems.push(`${stage.ask}: row ${r} Sam's way not named`)
+        }
+      })
     }
     expect(problems).toEqual([])
   })
