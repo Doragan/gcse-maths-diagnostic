@@ -40,9 +40,13 @@ import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation
  */
 const Q_PENS = 'f7e179b6-8dbe-4e55-9d08-d42bc35781be'
 /**
- * "A recipe for a people uses (ac) g of flour. How much flour for b people?"
- * (d2, numeric). Section 2's recipe, with the additive trap and the division
- * the wrong way round.
+ * "A recipe for a people uses x g of flour. How much flour for b people?"
+ * (d2, numeric). Section 2's recipe. Six authored sets since review
+ * (2026-11-30, scripts/rework-recipe-check.ts) — it drew random ranges and
+ * asked for 15 people from 106 g for 2 — with multipliers that stop, two of
+ * them below 1. Traps: the difference in people added as grams, the division
+ * the wrong way round, one person's share, the whole amount each, only the
+ * extra (or missing) people's flour, and the multiplier itself.
  */
 const Q_RECIPE = 'a653ffa7-038e-434e-90a5-d692e9fa8675'
 /**
