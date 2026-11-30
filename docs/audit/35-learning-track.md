@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6) added the same day. Nothing built.
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. Nothing built.
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -203,19 +203,56 @@ It is also the "delayed check" idea from the pedagogy list (2026-11-27).
   no pupil logins, which matters for the trust that takes two months to
   approve one (memory: `project_trust_conversation`).
 
-### D7 — Free and paid: **open, the reviewer's call**
+### D7 — Free and paid: free follows the path, paid goes anywhere
 
-A track is practice focused on one skill at a time, which is a paid mode
-today. Three options:
+Recommended 2026-11-30, and put in the plan at the reviewer's request; the
+reviewer's sign-off is still open (see the open questions).
 
-1. **Show the track to everyone, and gate practice as now.** Free students
-   see the track and the teaching, and pay to practise along it.
-2. **Free first stop in every unit.** Enough to feel the track working.
-3. **A number of free stops each week,** like the investigation-unlock idea
-   (memory: `project_investigation_targets`).
+**What is paid today** (`lib/studentPlans.ts`, `lib/entitlements.ts`):
+drilling any single skill or topic, weak-spot sessions, progress trends, and
+unlimited mini-exams (free students get one a month,
+`FREE_MINI_EXAMS_PER_MONTH`). Free students get adaptive practice, every
+briefing and investigation, and placement. The plans are £1.49 a month,
+£11.99 a year, or the Exam Season 2027 pass, £4.99 for the first 100
+founders and £9.99 after, running to 31 July 2027. A class whose school has
+a grant gets everything paid.
 
-Recommended: **option 1 for the first increments.** It changes no pricing,
-and the measurement in §5 should not be mixed up with a pricing change.
+**The split:**
+
+| | free | paid |
+|---|---|---|
+| The whole track, the map and "next stop" | ✓ | ✓ |
+| All teaching: investigations, briefings, worked examples | ✓ | ✓ |
+| Practice at the **recommended** next stop | ✓ | ✓ |
+| Practice at **any** stop, and skipping ahead | – | ✓ — today's "drill any skill" |
+| Quickfire rounds (D9) | one a day | unlimited |
+| Review stops built from the student's own weak and stale skills | – | ✓ — today's "weak spots" |
+| Unit checkpoints (D4) | one a month — today's mini-exam limit | unlimited |
+| Progress over time | – | ✓ |
+
+**Why this line:**
+- **The free tier must include what is being measured.** If the track were
+  locked, a change in day-2 return would say nothing about the track.
+- **The teaching stays free.** It is what brings outside traffic (the
+  Reddit day landed on an investigation; doc 32), and an explanation behind a
+  lock reads as mean.
+- **The paid features are what the paying student wants.** A Year 11 student
+  two months from the exam wants to go straight to their gaps and drill
+  them: any stop, their own weak spots, unlimited. The Exam Season pass
+  becomes "the whole track, in any order, until your exams".
+- **One free quickfire round a day** is the reason to come back tomorrow
+  that costs nothing. It is Duolingo's lever, without the lives.
+
+**One new free thing:** practice focused on one skill is paid today, and
+practice at the recommended next stop would be free. That is the one change
+to the paywall here, and it is narrow: free students follow the path, they
+do not choose their stops.
+
+**Not during the measurement.** January's four weeks (§4) run on **today's**
+rules. Free students see the track and every stop, and practise through
+adaptive practice; free practice at the next stop opens only after that.
+Otherwise a change in day-2 return could be the track or the price, and
+there would be no telling which.
 
 ### D8 — The game layer waits
 
@@ -292,6 +329,28 @@ and call a skill mastered too soon. Two ways:
    session.
 
 Writing carries on alongside, in the order §6 sets out.
+
+### The timeplan
+
+Set by the school year more than by the code: mocks in December and
+January, Year 11 revision peaking from February to May, the 2027 exams from
+mid-May, and new Year 10s from September. Anything live by January gets a
+whole revision season to be measured on. It assumes **about one
+investigation a week**, at the reviewer's pace of review.
+
+| when | what | why then |
+|---|---|---|
+| **December, weeks 1–3** | Draft the Foundation units and order, for the reviewer to edit (D2). Increments 1 and 2: "next stop" and the plain track page, with their events. | Live before the Christmas break, so January measures real use. |
+| **Christmas break** | Briefings for the eight top-mark skills with none (§6). | Traffic is thin and noisy: a window for writing, not for measuring. |
+| **January** | Four weeks of measurement (increment 3). Quickfire rounds and the first recall skills' questions (increment 4). | Mocks and the start of revision bring the students. |
+| **February–March** | The Ratio and Proportion path finished (reverse percentage, growth and decay, inverse proportion), with its checkpoint (5); review stops (6); then the algebra spine. Free practice at the next stop opens (D7). | Peak revision. Finished paths and short review rounds are what revising students use. |
+| **April–mid-May** | **No big changes to the interface.** Writing and fixes only. | Nothing should move under students in the weeks before their exams. |
+| **June–August** | The drawn map (7), a teacher pointing the path (8), Higher's order. | Ready for September's Year 10s, the track's from-the-beginning audience. |
+
+**The risk is the writing, not the building.** Each increment is days of
+work. The 18 investigations (§6) run to the summer at one a week, so by May
+the track will be complete on two or three paths and practice-only
+elsewhere. That is fine if the track page says so honestly.
 
 ## 5. How we will know
 
@@ -404,7 +463,8 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
 
 ## Open questions for the reviewer
 
-1. **D7:** which free/paid option?
+1. **D7:** sign off the split — free follows the path, paid goes anywhere —
+   and how many free quickfire rounds a day (one is suggested).
 2. **D2:** who settles the choices the graph leaves open: the order of
    skills that do not depend on each other, and the grouping into units? I
    can draft them from the graph for you to edit, Foundation first.
