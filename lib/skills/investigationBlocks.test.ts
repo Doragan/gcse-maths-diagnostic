@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
+  tableOwnTargetResponse, multiplierText,
 } from './investigation'
 import { investigations } from '../../data/investigations'
 import { misconceptions } from '../../data/misconceptions'
@@ -266,6 +267,29 @@ describe('a ratio table: people, then the multiplier, then the amounts (review, 
     expect(gap.misconception).toBe('added_instead_of_operating')
     expect(gap.why).toMatch(/^4 is how many MORE people/)
     expect(tableMultiplierResponse(table, 2).why).toBe('8 × 2 is 16, not 12. What do you multiply 8 by to get 12?')
+  })
+
+  it('lets the student choose their own column: a whole number not already in the table', () => {
+    const own = { ...table, own: { max: 30 } }
+    expect(tableOwnTargetResponse(own, 4).right).toBe(true)
+    expect(tableOwnTargetResponse(own, 8).why).toMatch(/already/)
+    expect(tableOwnTargetResponse(own, 12).why).toMatch(/already/)
+    expect(tableOwnTargetResponse(own, 31).why).toBe('Choose a whole number of people from 1 to 30.')
+    expect(tableOwnTargetResponse(own, 2.5).right).toBe(false)
+    // Its multiplier and amounts, for the number chosen.
+    expect(tableMultiplierResponse(own, 0.5, 4).right).toBe(true)
+    expect(tableCellResponse(own, 1, 200, 4).right).toBe(true)
+  })
+
+  it('asks for a multiplier that does not stop as a division, not a rounded decimal', () => {
+    const six = { ...table, start: [6, 360, 3], target: 12 }
+    const rounded = tableMultiplierResponse(six, 0.67, 4)
+    expect(rounded.right).toBe(false)
+    expect(rounded.why).toBe('0.67 is 4 ÷ 6 rounded, and it does not stop. Type it as a division, 4 ÷ 6, so the amounts come out exact.')
+    expect(tableMultiplierResponse(six, readNumber('4 ÷ 6')!, 4).right).toBe(true)
+    expect(tableCellResponse(six, 1, 241.2, 4).why).toBe('Multiply the flour by the same number as the people: 360 × 4 ÷ 6.')
+    expect(multiplierText(4, 6)).toBe('4 ÷ 6')
+    expect(multiplierText(12, 8)).toBe('1.5')
   })
 
   it('marks each amount, and names Sam\'s way and the multiplier used backwards', () => {

@@ -408,6 +408,27 @@ export function readNumber(raw: string): number | null {
 export type TableReply = { right: boolean; why: string; misconception: string }
 const RIGHT: TableReply = { right: true, why: '', misconception: '' }
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-6
+/** Whether a number stops within two decimal places. */
+const stops = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
+/** The multiplier from n to m as it should be read: 1.5, or "4 ÷ 6" where it never stops. */
+export const multiplierText = (m: number, n: number) => (stops(m / n) ? cell(m / n) : `${cell(m)} ÷ ${cell(n)}`)
+
+/**
+ * The student's own column: any whole number of the first row from 1 to
+ * `own.max`, other than the recipe's and the question's (those columns are
+ * already there).
+ */
+export function tableOwnTargetResponse(table: RatioTable, typed: number): TableReply {
+  const unit = table.rows[0].name
+  const max = table.own?.max ?? 0
+  if (!Number.isInteger(typed) || typed < 1 || typed > max) {
+    return { right: false, why: `Choose a whole number of ${unit} from 1 to ${max}.`, misconception: '' }
+  }
+  if (typed === table.start[0] || typed === table.target) {
+    return { right: false, why: `There is a column for ${typed} ${unit} already. Choose a different number.`, misconception: '' }
+  }
+  return RIGHT
+}
 
 /** Step 1: the first row of the new column — the number the question asks about. */
 export function tableTargetResponse(table: RatioTable, typed: number): TableReply {
@@ -428,11 +449,20 @@ export function tableTargetResponse(table: RatioTable, typed: number): TableRepl
  * row ÷ the old. Named: the division the wrong way round, and the difference
  * — how many MORE, which is Sam's way.
  */
-export function tableMultiplierResponse(table: RatioTable, typed: number): TableReply {
+export function tableMultiplierResponse(table: RatioTable, typed: number, m: number = table.target): TableReply {
   const [n] = table.start
-  const m = table.target
   if (close(typed, m / n)) return RIGHT
   const unit = table.rows[0].name
+  // A multiplier that does not stop, rounded: right in spirit, but the amounts
+  // need it exact. Said, not marked as a mistake.
+  if (!stops(m / n) && Math.abs(typed - m / n) < 0.01) {
+    return {
+      right: false,
+      why: `${cell(typed)} is ${cell(m)} ÷ ${cell(n)} rounded, and it does not stop. Type it as a division, `
+        + `${cell(m)} ÷ ${cell(n)}, so the amounts come out exact.`,
+      misconception: '',
+    }
+  }
   if (close(typed, n / m)) {
     return {
       right: false,
@@ -460,9 +490,8 @@ export function tableMultiplierResponse(table: RatioTable, typed: number): Table
  * Named: Sam's way (the change in the first row added on), and the multiplier
  * used the wrong way round.
  */
-export function tableCellResponse(table: RatioTable, row: number, typed: number): TableReply {
+export function tableCellResponse(table: RatioTable, row: number, typed: number, m: number = table.target): TableReply {
   const [n] = table.start
-  const m = table.target
   const was = table.start[row]
   if (close(typed, (was * m) / n)) return RIGHT
   const { name } = table.rows[row]
@@ -486,7 +515,7 @@ export function tableCellResponse(table: RatioTable, row: number, typed: number)
   }
   return {
     right: false,
-    why: `Multiply the ${name} by the same number as the ${first}: ${cell(was)} × ${cell(m / n)}.`,
+    why: `Multiply the ${name} by the same number as the ${first}: ${cell(was)} × ${multiplierText(m, n)}.`,
     misconception: '',
   }
 }

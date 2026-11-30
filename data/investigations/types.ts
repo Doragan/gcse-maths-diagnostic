@@ -554,6 +554,12 @@ export type Block =
       start: readonly number[]
       /** The first row of the new column: the number the question asks about. */
       target: number
+      /**
+       * Then a column of the student's own: they choose the first row (any
+       * whole number up to `max`, not one already in the table), and find the
+       * multiplier and the other rows the same way (review, 2026-11-30).
+       */
+      own?: { max: number }
       /** Once the column is right: other ways to the same column, one line each. */
       after: readonly string[]
     }
