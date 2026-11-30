@@ -43,14 +43,23 @@ order: there was a petition to bring the tree back. **So a single path
 answers "what do I do next?", and taking choice away has a cost.** Section 3
 keeps both: one stop is recommended, and every stop stays open.
 
-### Our skill graph is a teaching order, not a set of dependencies
+### The skill graph is a dependency graph
 
-`data/skills.ts` has **164 skills and 237 prerequisite links**. Those links
-say what a school usually teaches first (memory:
-`project_prereq_graph_is_teaching_order`), not what a student strictly needs
-first. A tech tree that **locked** skills behind them would lock things that
-are not really locked. And 164 nodes with 237 links cannot be read on a
-phone screen as a tree.
+`data/skills.ts` has **164 skills and 237 prerequisite links**, written as
+true dependencies: what a student needs before a skill, as far as the
+reviewer could make it so. **That makes a tech tree the right model**, because
+a tech tree *is* a dependency graph.
+
+(An earlier draft of this doc said the opposite: that the links were only a
+teaching order. That came from a note I had generalised from three edges
+flagged during the iGCSE work, `substitution ← function_machines`,
+`translations ← vectors` and the data skills resting on `sampling`. The
+reviewer chose to leave those three as they are (2026-10-09). They are worth a
+look before the track leans on them, and they say nothing about the other 234.
+Corrected 2026-11-30.)
+
+What the graph cannot do is fit on a phone: 164 nodes and 237 links is too
+many to draw at the level of skills (D1).
 
 ### The teaching content is thin by count, much less so by marks
 
@@ -113,23 +122,34 @@ measure this plan is judged by** (§5), not stops completed.
   ("Ratio & proportion", "Linear equations", "Angles"). They are linked as a
   small tech tree that fits on one screen. Each unit shows how much of it is
   mastered.
-- **Inside a unit is a path:** five to eight skill stops in teaching order,
-  with **one stop glowing as next**.
+- **Inside a unit is a path:** five to eight skill stops, each after the
+  skills it depends on, with **one stop glowing as next**.
 - The map is for seeing where you are. The path is for doing.
 
-A tech tree drawn at the level of skills was considered and rejected. It is
-too big for a phone, and its links would claim dependencies the graph does
-not have.
+A tech tree drawn at the level of skills was considered and rejected only
+for its size: 164 nodes do not fit a phone. The map keeps the graph's shape
+one level up: one unit leads to another when its skills depend on the
+other's.
 
-### D2 — The order is written down, not worked out
+### D2 — The order comes from the graph; the choices it leaves are written down
 
-Each course gets an **authored sequence**: its units in order, and the skills
-in each unit in order. It is seeded from the prerequisite links, then edited
-by hand. Working the order out from the graph every time would make an
-authoring decision silently, and nobody could see or change it.
+Within a course, any order that puts every skill after its prerequisites is
+a valid order. The graph decides the most important part: nothing comes
+before what it depends on.
 
-**No hard gates.** Every stop is open and only one is recommended. A Year 11
-student revising has to be able to go straight to a gap.
+Where two skills do not depend on each other, the graph leaves a choice, and
+so does grouping skills into units. **Those choices are written down per
+course**, so the reviewer can see and change them, and are not left to
+whatever order a sort happens to produce. A test holds every course's
+sequence to the graph: no skill before its prerequisites.
+
+**Soft gates, using the graph.** Every stop is open, and only one is
+recommended. A Year 11 student revising has to be able to go straight to a
+gap. But when a student opens a stop whose prerequisites are not yet
+mastered, the stop says which, and offers them first. That is the advice a
+tech tree gives by locking, without the lock. It is not a lock, because
+mastery is an estimate: a student may well know a skill the app has never
+seen them answer.
 
 ### D3 — What happens at a stop
 
@@ -152,6 +172,12 @@ completes the unit.
 
 The same checkpoint at the **start** of a unit lets a strong student skip
 it. Unlike in §1, this idea is ours, not Duolingo's.
+
+Because the links are dependencies, a checkpoint can also **point back**.
+A slip on one skill sends the student to the prerequisites the graph says
+that skill rests on, with any not yet mastered offered first. The mastery
+engine already reads the graph the other way: a correct answer gives the
+skill's prerequisites some credit (`applyPrerequisiteCredit`).
 
 ### D5 — Review stops
 
@@ -231,8 +257,9 @@ track shows: the earliest thin stretch of the most-used course comes first.
 ## Open questions for the reviewer
 
 1. **D7:** which free/paid option?
-2. **D2:** who writes the first sequence for each course? I can draft one
-   from the prerequisite links for you to edit, Foundation first.
+2. **D2:** who settles the choices the graph leaves open: the order of
+   skills that do not depend on each other, and the grouping into units? I
+   can draft them from the graph for you to edit, Foundation first.
 3. **D1:** around 25 units across a course, or fewer and larger ones?
 
 ## Pointers

@@ -551,10 +551,12 @@ Zero-evidence skills in the iGCSE pool: 40 → **29**. GCSE courses untouched at
 
 **The recurring theme, now seen three times.** `translations ← vectors`,
 `substitution ← function_machines`, `gathering_and_organising_data ← sampling`:
-the prerequisite graph encodes a GCSE *teaching order*, not mathematical
-dependency, and that is what keeps forcing compromises in a second
-qualification. Revisiting those edges is the real fix, it would improve GCSE too,
-and it is a separate piece of work.
+these three edges look closer to a GCSE *teaching order* than to a
+mathematical dependency, and they are what kept forcing compromises in a
+second qualification. (Corrected 2026-11-30: this paragraph once said the
+whole graph was a teaching order. It is not: the links are written as
+dependencies. Only these three were in question, and the reviewer chose to
+leave them on 2026-10-09.)
 
 ### Prerequisites scoped per course, 2026-10-09 — the compromises removed
 
@@ -604,9 +606,10 @@ GCSE and not survivable for one several steps away: an A-level or Further Maths
 course would have dragged the entire GCSE graph behind it. The constraint was
 structural, not a 4MA1 quirk.
 
-The underlying edges are still wrong — `substitution ← function_machines`,
-`gathering_and_organising_data ← sampling`, `translations ← vectors` encode a
-GCSE teaching order rather than a mathematical dependency. Measured rather than
+Three edges were flagged as questionable — `substitution ← function_machines`,
+`gathering_and_organising_data ← sampling`, `translations ← vectors` look
+closer to a GCSE teaching order than to a dependency — and the reviewer chose
+to leave them. Measured rather than
 assumed (2026-10-09): a correct answer gives each transitive prerequisite two
 synthetic credits, so an UNTESTED prerequisite caps at `in_progress` and can
 never reach `mastered` by inference alone — one correct `reflections` answer

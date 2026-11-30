@@ -158,7 +158,7 @@ this plan; there is no better use of the time.
 to read — **how often students get that skill wrong in practice**: the
 wrong-answer prompt is the door, so the skills that send most students through
 it are where a new investigation earns its week. And with D7 in view, prefer
-skills that sit next to one another in the teaching order, so that a stretch
+skills that sit next to one another in the prerequisite graph, so that a stretch
 of a track gets investigations rather than scattered single skills.
 
 ### D7 — The long term: a progress track
@@ -169,9 +169,10 @@ written first — but it is where these pieces are heading, so the increments
 should not close it off.
 
 What already exists for it:
-- **The order.** `data/skills.ts` prerequisites encode the GCSE teaching order
-  (`project_prereq_graph_is_teaching_order`), and `prerequisiteTreeWithin`
-  already contains it per course — Foundation and Higher are each a track.
+- **The order.** `data/skills.ts` prerequisites are the skills' dependencies
+  (corrected 2026-11-30: this line once called them a teaching order; see
+  doc 35), and `prerequisiteTreeWithin` already contains them per course —
+  Foundation and Higher are each a track.
 - **Where a student is.** Mastery per skill, which the track reads to say
   "done" and "next".
 - **What to do at a stop.** Practice exists for every skill. Teaching does
