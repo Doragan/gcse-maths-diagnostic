@@ -1,0 +1,247 @@
+# 35 — A learning track
+
+**Status:** plan, 2026-11-30. Nothing built.
+**Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
+("the long term: a progress track"), which said the increments should not
+close this off.
+**Asked for by the reviewer**, who pictured it as a video-game tech tree, with
+Duolingo as the example from elsewhere.
+
+## The idea
+
+A student picks a course and works along a **track**: one skill, then the
+next. Each stop teaches the skill (the investigation, then the briefing) and
+then practises it until it is mastered.
+
+The recommendation in one line: **a map to see where you are, a path to
+decide what to do next.** The map has the tech-tree look, at the level of
+topics. The path is Duolingo's single glowing "next" button.
+
+## 1. What the evidence says
+
+Measured 2026-11-30 unless stated.
+
+### Duolingo moved from a tree to a path
+
+Duolingo replaced its skill tree with a single path for every learner on
+1 November 2022 ([their post](https://blog.duolingo.com/new-duolingo-home-screen-design/)).
+What the post actually says, which corrects what I first told the reviewer
+from memory:
+
+- **The reason given** was that learners were often unsure whether they were
+  using the app the "best" way. The post does not claim the tree caused
+  cherry-picking or skipped review.
+- **The path interleaves** levels from different skills, so new material is
+  mixed with older material, and ties this to spaced repetition.
+- **Practice is built into the path**, not kept in a separate place.
+- **Lessons sit in small units**, each with a guidebook.
+- The post does not mention tests for skipping ahead, so this plan does not
+  rely on Duolingo for that idea.
+
+The change was unpopular with a vocal group, who wanted to choose their own
+order: there was a petition to bring the tree back. **So a single path
+answers "what do I do next?", and taking choice away has a cost.** Section 3
+keeps both: one stop is recommended, and every stop stays open.
+
+### Our skill graph is a teaching order, not a set of dependencies
+
+`data/skills.ts` has **164 skills and 237 prerequisite links**. Those links
+say what a school usually teaches first (memory:
+`project_prereq_graph_is_teaching_order`), not what a student strictly needs
+first. A tech tree that **locked** skills behind them would lock things that
+are not really locked. And 164 nodes with 237 links cannot be read on a
+phone screen as a tree.
+
+### The teaching content is thin by count, much less so by marks
+
+| course | skills | briefed | investigated |
+|---|---|---|---|
+| GCSE Foundation | 118 | 25 | 6 |
+| GCSE Higher | 159 | 25 | 6 |
+| iGCSE Foundation | 110 | 25 | 6 |
+| iGCSE Higher | 149 | 25 | 6 |
+
+By exam marks, over the coded GCSE papers (`data/skillExamProfiles.json`):
+
+| tier | marks | on a briefed skill | on an investigated skill |
+|---|---|---|---|
+| Foundation | 3,829 | 42% | 19% |
+| Higher | 4,502 | 33% | 15% |
+
+So most stops would be **practice only**, but the stops that carry the most
+marks are the ones with teaching. That is because content was always chosen
+by marks. A track makes the gaps visible, and the order of the track times
+the marks becomes the obvious list of what to write next.
+
+### The problem a track should solve is coming back
+
+Most students do not come back on a second day: **17 of 103 ever had** a
+second active day, and the median is one day (memory:
+`project_retention_baseline`, measured 2026-10-18). All the paying students
+were in the group that came back.
+
+A track gives a reason to return: a named next stop. **Day-2 return is the
+measure this plan is judged by** (§5), not stops completed.
+
+## 2. What exists today
+
+- **The order:** the prerequisite links in `data/skills.ts`, and
+  `prerequisiteTreeWithin` in `lib/skills/skillGraph.ts`, which keeps them
+  inside one course.
+- **The courses:** `data/courses.ts`, four of them, each a list of skills.
+- **Topics:** every skill has one of five (Number, Algebra, Ratio and
+  Proportion, Shape and Space, Probability and Data). These are too coarse
+  for units. Algebra alone is 42 skills.
+- **Where a student is:** mastery per skill (`lib/skills/masteryProgress.ts`),
+  and `investigation_completions` for finished investigations (doc 32, D3).
+- **Where to start:** the placement test (doc 17). Course setup asks for a
+  **target grade** and works out the tier from it (`lib/skills/courseSetup.ts`).
+  That is the goal a track points at.
+- **A reason to come back each week:** the weekly goal (10 questions across
+  2 days) and the re-engagement email.
+- **Teachers:** class sessions with no pupil logins (doc 29), and board mode
+  for a section (doc 34).
+- **The paywall:** practice focused on one skill is a **paid** mode. A free
+  student who tries it is sent to the upgrade page, and a signed-out one to
+  log in (`app/practice/page.tsx`).
+
+## 3. The decisions
+
+### D1 — A map of units, a path of skills
+
+- **The map** shows about 25 **units**, each a short run of related skills
+  ("Ratio & proportion", "Linear equations", "Angles"). They are linked as a
+  small tech tree that fits on one screen. Each unit shows how much of it is
+  mastered.
+- **Inside a unit is a path:** five to eight skill stops in teaching order,
+  with **one stop glowing as next**.
+- The map is for seeing where you are. The path is for doing.
+
+A tech tree drawn at the level of skills was considered and rejected. It is
+too big for a phone, and its links would claim dependencies the graph does
+not have.
+
+### D2 — The order is written down, not worked out
+
+Each course gets an **authored sequence**: its units in order, and the skills
+in each unit in order. It is seeded from the prerequisite links, then edited
+by hand. Working the order out from the graph every time would make an
+authoring decision silently, and nobody could see or change it.
+
+**No hard gates.** Every stop is open and only one is recommended. A Year 11
+student revising has to be able to go straight to a gap.
+
+### D3 — What happens at a stop
+
+The same steps at every stop, using whatever exists for that skill:
+
+1. **The investigation**, if the skill has one: build the idea.
+2. **The briefing**, if it has one: shape the idea for the exam.
+3. **Practice** until mastered, which every skill has.
+
+A stop with only practice is a real stop, not a broken one. It shows fewer
+steps and does not apologise. A skill counts as done by the same mastery rule
+used everywhere else, so the track never invents its own idea of "done".
+
+### D4 — Units end in a checkpoint
+
+At the end of each unit there is a short set of mixed, exam-style questions,
+including synthesis questions that need two skills at once (about a fifth of
+the marks on a paper; memory: `project_synthesis_share_recount`). Passing it
+completes the unit.
+
+The same checkpoint at the **start** of a unit lets a strong student skip
+it. Unlike in §1, this idea is ours, not Duolingo's.
+
+### D5 — Review stops
+
+Every few stops, the path adds a **review stop**: a short mixed set from
+earlier units, weighted towards skills whose mastery has gone stale. This
+does in a GCSE course what Duolingo's interleaving does in a language one.
+It is also the "delayed check" idea from the pedagogy list (2026-11-27).
+
+### D6 — Where a student starts, and who steers
+
+- **A student on their own** starts where the placement test puts them, on
+  the course and tier their target grade gives.
+- **A teacher can point the path.** "My class is on ratio this week" moves
+  the glowing stop for the whole class. This fits class sessions, and needs
+  no pupil logins, which matters for the trust that takes two months to
+  approve one (memory: `project_trust_conversation`).
+
+### D7 — Free and paid: **open, the reviewer's call**
+
+A track is practice focused on one skill at a time, which is a paid mode
+today. Three options:
+
+1. **Show the track to everyone, and gate practice as now.** Free students
+   see the track and the teaching, and pay to practise along it.
+2. **Free first stop in every unit.** Enough to feel the track working.
+3. **A number of free stops each week,** like the investigation-unlock idea
+   (memory: `project_investigation_targets`).
+
+Recommended: **option 1 for the first increments.** It changes no pricing,
+and the measurement in §5 should not be mixed up with a pricing change.
+
+### D8 — The game layer waits
+
+The weekly goal already exists. Leagues, gems and lives wait until the track
+itself has been measured. They are expensive, and the evidence that they
+help 14 to 16-year-olds revising for an exam is weaker than the evidence for
+"there is one obvious next thing".
+
+## 4. Increments, in order
+
+1. **"Next stop."** At the end of every investigation, briefing and practice
+   set, offer the next skill in the course's order, by name. This needs only
+   a first sequence per course (D2), and nothing in the database.
+2. **A plain track page per course.** Units and their stops, each shown as
+   not started, in progress or mastered from existing data, with one stop
+   glowing as next. It starts where placement puts the student. Text and
+   ticks, no drawn map.
+3. **Measure** (§5) for about four weeks before going further.
+4. **Checkpoints** at the end and start of each unit (D4).
+5. **Review stops** (D5).
+6. **The drawn map** (D1): units as a small tech tree.
+7. **A teacher pointing the path** (D6), once a real class has used a class
+   session.
+
+Authoring carries on alongside, as it does now, steered by the gaps the
+track shows: the earliest thin stretch of the most-used course comes first.
+
+## 5. How we will know
+
+- **Day-2 return**, before and after increment 1, by the same method as
+  `project_retention_baseline`, so the series stays comparable.
+- **"Next stop" clicked**, as a share of the times it was shown.
+- **Stops started per active student per week.**
+- **Caveat:** outside traffic is thin and lumpy: one Reddit day (7 November)
+  brought 29 of the 44 outside investigation visits in eight weeks (doc 32).
+  Read changes over weeks, not days, and say how few students are behind
+  each figure.
+
+## Not in scope
+
+- Locking content behind earlier stops (D2).
+- Changing prices (D7 is a decision to take, not something to build).
+- Writing a briefing or investigation for every skill first. The track ships
+  with practice-only stops and shows them honestly.
+- Leagues, gems, lives (D8).
+
+## Open questions for the reviewer
+
+1. **D7:** which free/paid option?
+2. **D2:** who writes the first sequence for each course? I can draft one
+   from the prerequisite links for you to edit, Foundation first.
+3. **D1:** around 25 units across a course, or fewer and larger ones?
+
+## Pointers
+
+- Duolingo's post on the path:
+  https://blog.duolingo.com/new-duolingo-home-screen-design/
+- The direction this follows: doc 32, D7.
+- Placement: doc 17. Class sessions: doc 29. Board mode: doc 34.
+- Code: `data/skills.ts`, `data/courses.ts`, `lib/skills/skillGraph.ts`,
+  `lib/skills/masteryProgress.ts`, `lib/skills/courseSetup.ts`,
+  `lib/skills/skillEntry.ts` (which already chooses between investigation,
+  briefing and practice for a skill).
