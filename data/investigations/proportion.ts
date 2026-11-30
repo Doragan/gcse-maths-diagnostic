@@ -40,9 +40,13 @@ import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation
  */
 const Q_PENS = 'f7e179b6-8dbe-4e55-9d08-d42bc35781be'
 /**
- * "A recipe for a people uses (ac) g of flour. How much flour for b people?"
- * (d2, numeric). Section 2's recipe, with the additive trap and the division
- * the wrong way round.
+ * "A recipe for a people uses x g of flour. How much flour for b people?"
+ * (d2, numeric). Section 2's recipe. Six authored sets since review
+ * (2026-11-30, scripts/rework-recipe-check.ts) — it drew random ranges and
+ * asked for 15 people from 106 g for 2 — with multipliers that stop, two of
+ * them below 1. Traps: the difference in people added as grams, the division
+ * the wrong way round, one person's share, the whole amount each, only the
+ * extra (or missing) people's flour, and the multiplier itself.
  */
 const Q_RECIPE = 'a653ffa7-038e-434e-90a5-d692e9fa8675'
 /**
@@ -395,6 +399,75 @@ const S2 = [[4, 6, 10], [2, 3, 8], [5, 2, 10], [4, 2, 10]] as const
 const FLOUR = 75
 const MILK = 50
 
+// ─── The recipe, scaled ──────────────────────────────────────────────────────
+//
+// The section was a table and nothing else (review, 2026-11-30). This is its
+// picture: a bar for the people and one for each ingredient, every one drawn
+// the SAME length for the recipe — each is its own amount — so that scaling
+// stretches them all to the same new length. One multiplier, seen: the bars
+// end together, on one dashed line, whatever their units. It is the double
+// number line a teacher draws for a recipe, a bar per quantity.
+//
+// Stepped, like section 1: the recipe; the people stretched to the new number,
+// with the multiplier; then every ingredient stretched by it.
+
+const SCALE_AY: RenderedAxis = { min: 0, max: 36, step: 6, label: '' }
+const SCALE_H = 3.5
+/** Bottom edge of each row: people, flour, milk, eggs. */
+const SCALE_Y = [28, 20, 12, 4] as const
+/** When a stretching bar starts and finishes, in seconds. */
+export const STRETCH_START = 0.3
+export const STRETCH_END = 1.3
+
+function scaledRecipe(n: number, eggs: number, v: number, step: number): RenderedGrid {
+  const k = v / n
+  // As long as this try lets it be: the recipe's bars fill the figure when the
+  // group shrinks, and leave room to stretch when it grows. Fixed at the
+  // longest stretch the control allows, a recipe for 2 was a sliver, and
+  // halving it crammed the names together (seen live, 2026-11-30).
+  const recipe = (AX.max - 12) / Math.max(1, k)
+  const rows = [
+    { name: 'people', was: String(n), now: String(v), stretched: step >= 1 },
+    { name: 'flour', was: grams(FLOUR * n), now: grams(FLOUR * v), stretched: step >= 2 },
+    { name: 'milk', was: `${MILK * n} ml`, now: `${MILK * v} ml`, stretched: step >= 2 },
+    { name: 'eggs', was: String(eggs), now: dec((eggs * v) / n), stretched: step >= 2 },
+  ]
+  // Only the step that stretches them animates: going back to step 3 replays
+  // the ingredients, but the people are already where step 2 left them.
+  const moving = (r: number) => (r === 0 ? step === 1 : step === 2)
+  const bars: BarModel[] = rows.map((row, r) => ({
+    y: SCALE_Y[r],
+    height: SCALE_H,
+    pieces: row.stretched
+      ? [
+          {
+            from: 0, to: recipe * k, fill: 'shaded' as const,
+            ...(moving(r) ? { grow: { from: recipe, start: STRETCH_START, end: STRETCH_END } } : {}),
+          },
+          // Fewer people: what the recipe loses, outlined where it was.
+          ...(k < 1 ? [{
+            from: recipe * k, to: recipe, fill: 'removed' as const,
+            ...(moving(r) ? { appear: STRETCH_END } : {}),
+          }] : []),
+        ]
+      : [{ from: 0, to: recipe, fill: 'light' as const }],
+  }))
+  const labels: GridLabel[] = rows.map((row, r) => {
+    const text = row.stretched
+      ? `${row.name}: ${row.was} → ${row.now}${r === 0 ? `, × ${dec(k)}` : ''}`
+      : `${row.name}: ${row.was}`
+    // Over the bar as it is drawn at this step, not as it will be.
+    const width = row.stretched ? Math.max(recipe, recipe * k) : recipe
+    return { x: fitLabel(width / 2, text, AX), y: SCALE_Y[r] + SCALE_H, text, dy: -5 }
+  })
+  // Where every bar started, and — once the multiplier is known — where every
+  // bar ends. A short guide through each bar rather than one the full height,
+  // which would cut through the names between them (as it did on ratio's bars).
+  const xs = step >= 1 && v !== n ? [recipe, recipe * k] : [recipe]
+  const guides = xs.flatMap(x => SCALE_Y.map(y => ({ x, from: y - 1, to: y + SCALE_H + 1 })))
+  return barModelGrid({ x: AX, y: SCALE_AY, bars, guides, labels })
+}
+
 function stageTwo(p: Params): Stage {
   const [n, eggs, m] = S2[p.s2]
   const times = m / n
@@ -429,11 +502,19 @@ function stageTwo(p: Params): Stage {
           + 'scales them all at once.',
       ],
     },
+    axes: { x: AX, y: SCALE_AY },
     control: {
       name: 'people',
-      prompt: `Keep the recipe for ${n}, and change how many people it has to feed. Watch the `
-        + 'multiplier, and what it does to every ingredient at once — with more people, and '
-        + `with fewer than ${n}.`,
+      verb: 'try',
+      prompt: `Keep the recipe for ${n}, and change how many people it has to feed. Step through `
+        + 'the picture: every bar starts as the recipe, the people stretch to the new number, and '
+        + `then every ingredient stretches by the same amount. Try more people, and fewer than ${n}.`,
+      steps: [
+        `The recipe, for ${n} people: each bar is one amount`,
+        'How many times as many people?',
+        'Every ingredient, times the same number',
+      ],
+      render: (drawn, current, _before, step = 2) => scaledRecipe(n, eggs, drawn[current] ?? m, step),
       hint: 'Any whole number from 1 to 12.',
       domain: { min: 1, max: 12, step: 1 },
       suggest: [12, 1],

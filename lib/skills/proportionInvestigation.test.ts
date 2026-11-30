@@ -192,6 +192,28 @@ describe('section 2: scaling a recipe', () => {
     }
   })
 
+  it('stretches every bar to the same length — one multiplier — and names each new amount', () => {
+    // The picture's whole claim (review, 2026-11-30): each bar starts as its
+    // own amount in the recipe, so all four end together whatever the units.
+    const problems: string[] = []
+    for (const stage of stages(1)) {
+      const [, n, flour, milk, eggs] = stage.ask
+        .match(/recipe for (\d+) people uses (\d+) g of flour, (\d+) ml of milk and (\d+) eggs/)!.map(Number)
+      const c = stage.control!
+      for (const v of controlValues(c)) {
+        const g = c.render!([v], 0, undefined, 2)
+        const widths = [...g.background.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)"[^>]*fill-opacity="0\.5"/g)]
+          .map(m => Number(m[1]))
+        if (widths.length !== 4 || new Set(widths).size !== 1) problems.push(`${stage.ask} ${v}: bars ${widths.join(', ')}`)
+        const want = [`people: ${n} → ${v}`, `flour: ${flour} g → `, `milk: ${milk} ml → ${(milk * v) / n} ml`, `eggs: ${eggs} → `]
+        for (const w of want) if (!words(g).some(t => t.startsWith(w))) problems.push(`${stage.ask} ${v}: no "${w}"`)
+        // Before the stretch, nothing has moved: every bar is the recipe.
+        if (/fill-opacity="0\.5"/.test(c.render!([v], 0, undefined, 0).background)) problems.push(`${stage.ask} ${v}: step 1 stretched`)
+      }
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
   it('opens the rule only once the recipe has grown AND shrunk', () => {
     for (const stage of stages(1)) {
       const n = Number(stage.ask.match(/recipe for (\d+) people/)![1])
