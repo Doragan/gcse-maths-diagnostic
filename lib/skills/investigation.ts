@@ -411,12 +411,20 @@ export function makeColumn(
     values = base.map((v, r) => v + other[r])
     how = `${cell(base[0])} ${unit} + ${cell(other[0])} ${unit}`
   } else {
-    if (!Number.isInteger(move.by) || move.by < 2) return { refused: 'Use a whole number from 2 up.' }
-    if (move.op === '÷' && base[0] % move.by !== 0) {
-      return { refused: `${cell(base[0])} ${unit} do not split into ${move.by} equal groups of whole ${unit}.` }
-    }
+    // Any number, not only whole ones: 8 people × 1.5 is 12 people, the one
+    // step a student who has spotted the multiplier should be able to take
+    // (review, 2026-11-30). What matters is that the people stay whole.
+    if (!Number.isFinite(move.by) || move.by <= 0) return { refused: 'Use a number bigger than 0.' }
+    if (Math.abs(move.by - 1) < 1e-9) return { refused: `${move.op} 1 makes the same column again.` }
     values = base.map(v => (move.op === '×' ? v * move.by : v / move.by))
-    how = `${move.op} ${move.by}`
+    if (Math.abs(values[0] - Math.round(values[0])) > 1e-9) {
+      return {
+        refused: `${cell(base[0])} ${unit} ${move.op} ${cell(move.by)} is ${+values[0].toFixed(3)} ${unit}. `
+          + `A column needs a whole number of ${unit}.`,
+      }
+    }
+    values[0] = Math.round(values[0])
+    how = `${move.op} ${cell(move.by)}`
   }
   if (values[0] > table.max) return { refused: `Keep to ${table.max} ${unit} or fewer, so the table fits.` }
   if (columns.some(c => Math.abs(c[0] - values[0]) < 1e-9)) {

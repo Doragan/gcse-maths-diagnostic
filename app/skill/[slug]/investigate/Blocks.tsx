@@ -39,7 +39,15 @@ export type BlockState = {
 }
 
 /** One column of a ratio table: every row's value, how it was made, and what the student typed. */
-export type TableColumn = { values: number[]; how: string; move?: TableMove; typed: string[]; locked: boolean }
+export type TableColumn = {
+  values: number[]
+  how: string
+  move?: TableMove
+  typed: string[]
+  locked: boolean
+  /** Per row, from the last check: right, wrong, or not checked since it was typed. */
+  marks?: (boolean | null)[]
+}
 
 /**
  * A block before the student has done anything. A faded example opens with its
@@ -76,7 +84,8 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
   return (
     <>
       <p style={styles.phase}>{n} · {block.label}</p>
-      <p style={styles.prompt}>{prose(block.intro)}</p>
+      {/* pre-line: an intro may set out steps a line each (the ratio table's). */}
+      <p style={{ ...styles.prompt, whiteSpace: 'pre-line' }}>{prose(block.intro)}</p>
       {block.kind === 'solve' && <Solve {...{ block, state, seed, update, onMove, prose, styles }} />}
       {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
@@ -97,7 +106,10 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
 
   function make() {
     const by = Number(state.move.by)
-    if (state.move.op !== '+' && state.move.by.trim() === '') { update({ said: 'Type the number to multiply or divide by.' }); return }
+    if (state.move.op !== '+' && state.move.by.trim() === '') {
+      update({ said: `Type the number to ${state.move.op === '×' ? 'multiply' : 'divide'} by.` })
+      return
+    }
     const move: TableMove = { from: state.move.from, op: state.move.op, by }
     const made = makeColumn(block, values, move)
     if ('refused' in made) { update({ said: made.refused }); return }
@@ -116,13 +128,33 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     const replies = rows.map(x => tableCellResponse(block, values.slice(0, pending), col.move!, col.values, x.r, Number(x.t)))
     const wrong = replies.find(r => !r.right)
     onMove({ step: pending, correct: !wrong, misconception: wrong?.misconception || null })
-    if (wrong) { update({ said: wrong.why }); return }
-    const reached = Math.abs(col.values[0] - block.target) < 1e-9
-    update({ said: '', reached: state.reached || reached, columns: cols.map((c, k) => (k === pending ? { ...c, locked: true } : c)) })
+    // Every box marked, right and wrong, so the student sees which to fix
+    // (review, 2026-11-30); the first wrong one's reason is said below.
+    const marks = col.values.map((_, r) => (r === 0 ? null : replies[r - 1].right))
+    const reached = !wrong && Math.abs(col.values[0] - block.target) < 1e-9
+    update({
+      said: wrong ? `${wrong.why}${replies.filter(r => !r.right).length > 1 ? ' Then look again at the other red boxes.' : ''}` : '',
+      reached: state.reached || reached,
+      columns: cols.map((c, k) => (k === pending ? { ...c, marks, locked: !wrong } : c)),
+    })
   }
 
+  // Typing in a box clears its mark: it has not been checked since.
   const typeIn = (r: number, v: string) => update({
-    columns: cols.map((c, k) => (k === pending ? { ...c, typed: c.typed.map((t, j) => (j === r ? v : t)) } : c)),
+    columns: cols.map((c, k) => (k === pending
+      ? { ...c, typed: c.typed.map((t, j) => (j === r ? v : t)), marks: c.marks?.map((m, j) => (j === r ? null : m)) }
+      : c)),
+  })
+  /**
+   * A box's colours from its mark: green right, red wrong, plain unchecked.
+   * Always a full set, in longhand: the box's style is a `border` shorthand,
+   * and a colour that comes and goes on top of one makes React warn.
+   */
+  const marked = (m: boolean | null | undefined): CSSProperties => ({
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: m === true ? colors.successBorder : m === false ? colors.danger : colors.primary,
+    background: m === true ? colors.successLight : m === false ? colors.dangerLight : colors.card,
   })
 
   return (
@@ -140,17 +172,20 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
                   <td key={k} style={{
                     ...styles.td,
                     fontWeight: r === 0 ? 700 : 400,
-                    background: Math.abs(c.values[0] - block.target) < 1e-9 && c.locked ? colors.successLight : undefined,
+                    // The student's own boxes stay green once a column is right.
+                    background: c.locked && (c.marks?.[r] === true || Math.abs(c.values[0] - block.target) < 1e-9)
+                      ? colors.successLight : undefined,
                   }}>
                     {c.locked || r === 0 ? show(c.values[r]) : (
                       <input
                         aria-label={`${row.name} for ${show(c.values[0])} ${first}`}
+                        aria-invalid={c.marks?.[r] === false || undefined}
                         type="number"
                         inputMode="decimal"
                         value={c.typed[r]}
                         onChange={e => typeIn(r, e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); check() } }}
-                        style={{ ...styles.numberInput, width: '84px' }}
+                        style={{ ...styles.numberInput, border: undefined, width: '84px', ...marked(c.marks?.[r]) }}
                       />
                     )}
                   </td>
@@ -172,8 +207,12 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
       )}
 
       {pending === -1 && !state.reached && (
+        // A sentence the student completes, not a row of bare controls: "New
+        // column from [8 people] [×] [1.5]" was not clear, especially to a
+        // child (review, 2026-11-30).
         <div style={own.movePanel}>
-          <span style={styles.prompt}>New column from</span>
+          <p style={{ ...styles.prompt, margin: 0, fontWeight: 600, width: '100%' }}>Make a new column:</p>
+          <span style={styles.prompt}>Take the column for</span>
           <select
             aria-label="The column to start from"
             value={state.move.from}
@@ -182,15 +221,16 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
           >
             {cols.map((_, k) => <option key={k} value={k}>{label(k)}</option>)}
           </select>
+          <span style={styles.prompt}>and</span>
           <select
             aria-label="What to do to it"
             value={state.move.op}
             onChange={e => update({ move: { ...state.move, op: e.target.value as TableMove['op'], by: e.target.value === '+' ? '0' : '' } })}
             style={styles.select}
           >
-            <option value="÷">÷</option>
-            <option value="×">×</option>
-            {cols.length > 1 && <option value="+">+ another column</option>}
+            <option value="×">multiply it by</option>
+            <option value="÷">divide it by</option>
+            {cols.length > 1 && <option value="+">add the column for</option>}
           </select>
           {state.move.op === '+' ? (
             <select
@@ -203,16 +243,17 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
             </select>
           ) : (
             <input
-              aria-label="The number to multiply or divide by"
+              aria-label={state.move.op === '×' ? 'The number to multiply by' : 'The number to divide by'}
               type="number"
-              inputMode="numeric"
+              inputMode="decimal"
+              step="any"
               value={state.move.by}
               onChange={e => update({ move: { ...state.move, by: e.target.value } })}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); make() } }}
               style={{ ...styles.numberInput, width: '72px' }}
             />
           )}
-          <button style={{ ...primaryButton, width: 'auto' }} onClick={make}>Make it</button>
+          <button style={{ ...primaryButton, width: 'auto' }} onClick={make}>Add this column</button>
         </div>
       )}
 
