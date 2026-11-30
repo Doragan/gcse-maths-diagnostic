@@ -528,6 +528,35 @@ export type Block =
       /** Shown once answered, right or wrong, one line each. */
       explain: readonly string[]
     }
+  /**
+   * A ratio table the student builds, by a route of their own choosing.
+   *
+   * The first column is given. Each new column is made from one already there
+   * — times or divided by a whole number, or two columns added together — and
+   * the first row follows the move, computed; the student types every other
+   * row's value, which is marked. It is done when a column reaches `target`.
+   *
+   * There is no "add a number" move, on purpose: adding the same amount to
+   * every row is the additive mistake, and a column of a ratio table can only
+   * be scaled, or made of two others (proportion section 2, review 2026-11-30).
+   * Every value is the first row times what one of it is worth, so `start`
+   * values divisible by `start[0]` keep every cell a number that stops.
+   */
+  | {
+      kind: 'ratioTable'
+      label: string
+      intro: string
+      /** One per row, the first being the one steered: 'people', 'flour'. */
+      rows: readonly { name: string; unit: string }[]
+      /** The given column, one value per row. */
+      start: readonly number[]
+      /** The first row's value to reach. */
+      target: number
+      /** The most the first row may become, so the table stays readable. */
+      max: number
+      /** Once the target is reached: other routes to the same column, one line each. */
+      after: readonly string[]
+    }
 
 export type Investigation = {
   /** Must exist in data/skills.ts. */

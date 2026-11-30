@@ -14,6 +14,10 @@ const draws = allDraws(inv.parameters)
 const each = (fn: (stages: readonly Stage[], where: string) => void) => {
   for (const p of draws) fn(inv.build(p), JSON.stringify(p))
 }
+/** A section's blocks that start from an equation — all of them here; a ratio table has none. */
+const equationBlocks = (stage: Stage) =>
+  (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' }> => b.kind !== 'ratioTable')
+
 /** The x a last line names: "x = 5" or "5 = x". */
 const named = (line: string): number | null => {
   const m = /^x = (−?\d+(?:\.\d+)?)$/.exec(line) ?? /^(−?\d+(?:\.\d+)?) = x$/.exec(line)
@@ -74,7 +78,7 @@ describe('every block\'s lines', () => {
   it('hold at the solution, and every wrong line or number offered fails', () => {
     const problems: string[] = []
     each((stages, where) => {
-      stages.forEach((stage, i) => stage.blocks?.forEach((b: Block, k) => {
+      stages.forEach((stage, i) => equationBlocks(stage).forEach((b, k) => {
         const at = `${where} section ${i + 1} block ${k + 1}`
         const x = solutionOf(b.start, 'x')
         if (x === null) { problems.push(`${at}: "${b.start}" has no solution`); return }
@@ -133,7 +137,7 @@ describe('every block\'s lines', () => {
   it('ends every solution a student types on a whole number', () => {
     each((stages, where) => {
       for (const stage of stages) {
-        for (const b of stage.blocks ?? []) {
+        for (const b of equationBlocks(stage)) {
           const x = solutionOf(b.start, 'x')!
           expect(Number.isInteger(x), `${where}: ${b.start}`).toBe(true)
         }
@@ -150,7 +154,7 @@ describe('no two slips read alike', () => {
     const problems: string[] = []
     each((stages, where) => {
       for (const stage of stages) {
-        for (const b of [stage.ask.split('\n')[0], ...(stage.blocks ?? []).map(b => b.start)]) {
+        for (const b of [stage.ask.split('\n')[0], ...equationBlocks(stage).map(b => b.start)]) {
           if (!b.includes('=')) continue
           const nums = b.match(/\d+/g) ?? []
           if (new Set(nums).size !== nums.length) problems.push(`${where}: ${b}`)
