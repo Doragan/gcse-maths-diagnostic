@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
   lineOptions, typedResponse, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
+  tableOwnTargetResponse, multiplierText,
 } from '../../../../lib/skills/investigation'
 import { colors, font, radius, primaryButton } from '../../../../lib/styles'
 
@@ -34,6 +35,8 @@ export type BlockState = {
   answer: number | null
   /** Ratio table: the new column, a step at a time. */
   table: TableState
+  /** Ratio table: the student's own column, where the block has one. */
+  table2: TableState
   /** Ratio table: the new column is right, every row of it. */
   reached: boolean
 }
@@ -53,6 +56,13 @@ export type TableState = {
   marks: (boolean | null)[]
 }
 
+/** A ratio table's new column before anything is typed in it. */
+const blankColumn = (block: Block): TableState => ({
+  phase: 0, target: '', targetMark: null, k: '', kMark: null,
+  cells: block.kind === 'ratioTable' ? block.start.map(() => '') : [],
+  marks: block.kind === 'ratioTable' ? block.start.map(() => null) : [],
+})
+
 /**
  * A block before the student has done anything. A faded example opens with its
  * given lines already in — "the first line is done for you" — and only a worked
@@ -61,11 +71,8 @@ export type TableState = {
 export const blankBlock = (block: Block): BlockState => ({
   at: block.kind === 'solve' && block.steps.some(s => s.ask) ? block.steps.findIndex(s => s.ask) : 0,
   tried: [], said: '', typed: '', found: false, reasoned: false, answer: null,
-  table: {
-    phase: 0, target: '', targetMark: null, k: '', kMark: null,
-    cells: block.kind === 'ratioTable' ? block.start.map(() => '') : [],
-    marks: block.kind === 'ratioTable' ? block.start.map(() => null) : [],
-  },
+  table: blankColumn(block),
+  table2: blankColumn(block),
   reached: false,
 })
 
@@ -103,45 +110,58 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
 const show = (v: number) => String(+v.toFixed(6))
 
 /**
- * The ratio table: the given column, and one new column filled in a step at a
- * time — how many people it is for, the multiplier, then every other row —
- * each step marked green or red before the next one opens.
+ * The ratio table: the given column, then a new column for the number the
+ * question asks about, then — where the block has `own` — a column for a
+ * number the student chooses. Each new column is filled in the same three
+ * steps: how many people, the multiplier, every other row, each marked green
+ * or red before the next opens.
  */
 function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'ratioTable' }> }) {
-  const t = state.table
   const [n] = block.start
   const first = block.rows[0].name
-  const k = block.target / n
-  const set = (patch: Partial<TableState>) => update({ table: { ...t, ...patch } })
+  /** The two new columns: the question's, then the student's own. */
+  const cols: { key: 'table' | 'table2'; st: TableState; own: boolean }[] = [
+    { key: 'table', st: state.table, own: false },
+    ...(block.own ? [{ key: 'table2' as const, st: state.table2, own: true }] : []),
+  ]
+  /** The column being filled in now: the first not finished. */
+  const live = cols.find(c => c.st.phase < 3) ?? null
+  /** The first row a column is for, once that step is right. */
+  const forOf = (c: { st: TableState; own: boolean }) => (c.own ? Number(readNumber(c.st.target)) : block.target)
+  const setCol = (key: 'table' | 'table2', patch: Partial<TableState>, more: Partial<BlockState> = {}) =>
+    update({ ...more, [key]: { ...state[key], ...patch } })
+  /** Steps are numbered on from the question's column: 1–3, then 4–6. */
+  const stepBase = (c: { own: boolean }) => (c.own ? 3 : 0)
 
-  function checkTarget() {
-    const v = readNumber(t.target)
+  function checkTarget(c: (typeof cols)[number]) {
+    const v = readNumber(c.st.target)
     if (v === null) { update({ said: `Type a number of ${first}.` }); return }
-    const r = tableTargetResponse(block, v)
-    onMove({ step: 1, correct: r.right, misconception: r.misconception || null })
-    update({ said: r.why, table: { ...t, targetMark: r.right, phase: r.right ? 1 : 0 } })
+    const r = c.own ? tableOwnTargetResponse(block, v) : tableTargetResponse(block, v)
+    onMove({ step: stepBase(c) + 1, correct: r.right, misconception: r.misconception || null })
+    setCol(c.key, { targetMark: r.right, phase: r.right ? 1 : 0 }, { said: r.why })
   }
 
-  function checkMultiplier() {
-    const v = readNumber(t.k)
+  function checkMultiplier(c: (typeof cols)[number]) {
+    const v = readNumber(c.st.k)
     // No example numbers: "like 12 ÷ 8" is the answer on one of the recipes.
     if (v === null) { update({ said: 'Type a number: a decimal, or a division with ÷ or /.' }); return }
-    const r = tableMultiplierResponse(block, v)
-    onMove({ step: 2, correct: r.right, misconception: r.misconception || null })
-    update({ said: r.why, table: { ...t, kMark: r.right, phase: r.right ? 2 : 1 } })
+    const r = tableMultiplierResponse(block, v, forOf(c))
+    onMove({ step: stepBase(c) + 2, correct: r.right, misconception: r.misconception || null })
+    setCol(c.key, { kMark: r.right, phase: r.right ? 2 : 1 }, { said: r.why })
   }
 
-  function checkCells() {
-    const values = t.cells.map(readNumber)
+  function checkCells(c: (typeof cols)[number]) {
+    const values = c.st.cells.map(readNumber)
     if (values.some((v, r) => r > 0 && v === null)) { update({ said: 'Type a number in every box of the new column.' }); return }
-    const replies = values.map((v, r) => (r === 0 ? null : tableCellResponse(block, r, v!)))
+    const replies = values.map((v, r) => (r === 0 ? null : tableCellResponse(block, r, v!, forOf(c))))
     const wrong = replies.find(r => r && !r.right) ?? null
-    onMove({ step: 3, correct: !wrong, misconception: wrong?.misconception || null })
+    onMove({ step: stepBase(c) + 3, correct: !wrong, misconception: wrong?.misconception || null })
     const others = replies.filter(r => r && !r.right).length > 1 ? ' Then look again at the other red boxes.' : ''
-    update({
+    // The block is done when its last column is.
+    const last = c === cols[cols.length - 1]
+    setCol(c.key, { marks: replies.map(r => (r ? r.right : null)), phase: wrong ? 2 : 3 }, {
       said: wrong ? `${wrong.why}${others}` : '',
-      reached: state.reached || !wrong,
-      table: { ...t, marks: replies.map(r => (r ? r.right : null)), phase: wrong ? 2 : 3 },
+      reached: state.reached || (!wrong && last),
     })
   }
 
@@ -164,6 +184,44 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     />
   )
   const right = { background: colors.successLight }
+  const head = { ...styles.th, textTransform: 'none' as const, letterSpacing: 0 }
+  // A column shows once the one before it is finished.
+  const shown = cols.filter((c, j) => j === 0 || cols[j - 1].st.phase === 3)
+
+  /** One new column's cell in row `r` (or the multiplier row, r = -1). */
+  function cellOf(c: (typeof cols)[number], r: number) {
+    const st = c.st
+    const m = forOf(c)
+    const label = c.own ? 'your column' : 'the new column'
+    if (r === -1) {
+      return st.phase === 1
+        ? <span style={styles.row}>× {box(st.k, v => setCol(c.key, { k: v, kMark: null }), () => checkMultiplier(c), `The multiplier for ${label}`, st.kMark, '96px')}</span>
+        : st.phase > 1 ? `× ${multiplierText(m, n)}` : ''
+    }
+    if (r === 0) {
+      return st.phase === 0
+        ? box(st.target, v => setCol(c.key, { target: v, targetMark: null }), () => checkTarget(c), `${first} for ${label}`, st.targetMark)
+        : show(m)
+    }
+    if (st.phase < 2) return ''
+    if (st.phase === 3) return show((block.start[r] * m) / n)
+    return box(st.cells[r], v => setCol(c.key, { cells: st.cells.map((x, j) => (j === r ? v : x)), marks: st.marks.map((x, j) => (j === r ? null : x)) }),
+      () => checkCells(c), `${block.rows[r].name} for ${label}`, st.marks[r])
+  }
+  const doneStyle = (c: (typeof cols)[number], r: number) => (r === 0 ? (c.st.phase > 0 ? right : {}) : r === -1 ? (c.st.phase > 1 ? right : {}) : (c.st.phase > 2 ? right : {}))
+
+  /** What to do now, for the live column. */
+  function prompt(c: (typeof cols)[number]): string {
+    const b = stepBase(c)
+    const m = forOf(c)
+    if (c.st.phase === 0) {
+      return c.own
+        ? `${b + 1}. Now a column of your own: choose any number of ${first} from 1 to ${block.own!.max}.`
+        : `${b + 1}. How many ${first} is the new column for?`
+    }
+    if (c.st.phase === 1) return `${b + 2}. What do you multiply the recipe by, to get from ${show(n)} ${first} to ${show(m)}?`
+    return `${b + 3}. Multiply each amount in the recipe by ${multiplierText(m, n)}, and fill in ${c.own ? 'your' : 'the new'} column.`
+  }
 
   return (
     <>
@@ -171,59 +229,41 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
         <table style={styles.table}>
           <thead>
             <tr>
-              <th style={{ ...styles.th, textTransform: 'none', letterSpacing: 0 }} />
-              <th style={{ ...styles.th, textTransform: 'none', letterSpacing: 0 }}>the recipe</th>
-              <th style={{ ...styles.th, textTransform: 'none', letterSpacing: 0 }}>the new column</th>
+              <th style={head} />
+              <th style={head}>the recipe</th>
+              {shown.map(c => <th key={c.key} style={head}>{c.own ? 'your column' : 'the new column'}</th>)}
             </tr>
           </thead>
           <tbody>
             {block.rows.map((row, r) => (
               <tr key={r}>
                 {/* Not uppercased like a column header: "FLOUR (G)" reads as grams written wrong. */}
-                <th scope="row" style={{ ...styles.th, textAlign: 'left', whiteSpace: 'nowrap', textTransform: 'none', letterSpacing: 0 }}>
+                <th scope="row" style={{ ...head, textAlign: 'left', whiteSpace: 'nowrap' }}>
                   {row.name}{row.unit ? ` (${row.unit})` : ''}
                 </th>
                 <td style={{ ...styles.td, fontWeight: r === 0 ? 700 : 400 }}>{show(block.start[r])}</td>
-                <td style={{ ...styles.td, fontWeight: r === 0 ? 700 : 400, ...(r === 0 ? (t.phase > 0 ? right : {}) : (t.phase > 2 ? right : {})) }}>
-                  {r === 0
-                    ? (t.phase === 0
-                      ? box(t.target, v => set({ target: v, targetMark: null }), checkTarget, `${first} for the new column`, t.targetMark)
-                      : show(block.target))
-                    : t.phase < 2
-                      ? ''
-                      : t.phase === 3
-                        ? show((block.start[r] * block.target) / n)
-                        : box(t.cells[r], v => set({ cells: t.cells.map((c, j) => (j === r ? v : c)), marks: t.marks.map((m, j) => (j === r ? null : m)) }),
-                          checkCells, `${row.name} for ${show(block.target)} ${first}`, t.marks[r])}
-                </td>
+                {shown.map(c => (
+                  <td key={c.key} style={{ ...styles.td, fontWeight: r === 0 ? 700 : 400, ...doneStyle(c, r) }}>{cellOf(c, r)}</td>
+                ))}
               </tr>
             ))}
             <tr>
-              <th scope="row" style={{ ...styles.th, textAlign: 'left', textTransform: 'none', letterSpacing: 0 }}>multiplied by</th>
-              <td style={{ ...styles.td, color: colors.textSecondary }} />
-              <td style={{ ...styles.td, ...(t.phase > 1 ? right : {}) }}>
-                {t.phase === 1
-                  ? <span style={styles.row}>× {box(t.k, v => set({ k: v, kMark: null }), checkMultiplier, 'The multiplier', t.kMark, '96px')}</span>
-                  : t.phase > 1 ? `× ${show(k)}` : ''}
-              </td>
+              <th scope="row" style={{ ...head, textAlign: 'left' }}>multiplied by</th>
+              <td style={styles.td} />
+              {shown.map(c => <td key={c.key} style={{ ...styles.td, ...doneStyle(c, -1) }}>{cellOf(c, -1)}</td>)}
             </tr>
           </tbody>
         </table>
       </div>
 
-      {t.phase < 3 && (
+      {live && (
         <>
-          <p style={{ ...styles.prompt, fontWeight: 600 }}>
-            {t.phase === 0 && `1. How many ${first} is the new column for?`}
-            {t.phase === 1 && `2. What do you multiply the recipe by, to get from ${show(n)} ${first} to ${show(block.target)}?`}
-            {t.phase === 2 && `3. Multiply each amount in the recipe by ${show(k)}, and fill in the new column.`}
-          </p>
-          {/* Never an example in this table's numbers: "like 15 ÷ 5" was the answer (seen live). */}
-          {t.phase === 1 && <p style={styles.hint}>A decimal, or a division typed with ÷ or /.</p>}
+          <p style={{ ...styles.prompt, fontWeight: 600 }}>{prompt(live)}</p>
+          {live.st.phase === 1 && <p style={styles.hint}>A decimal, or a division typed with ÷ or /.</p>}
           <div style={styles.row}>
             <button
               style={{ ...primaryButton, width: 'auto' }}
-              onClick={t.phase === 0 ? checkTarget : t.phase === 1 ? checkMultiplier : checkCells}
+              onClick={() => (live.st.phase === 0 ? checkTarget(live) : live.st.phase === 1 ? checkMultiplier(live) : checkCells(live))}
             >
               Check
             </button>

@@ -494,7 +494,7 @@ function stageTwo(p: Params): Stage {
         // from any column, and the choice of starting column, and of what to
         // multiply by before saying where they were going, made it unclear.
         intro: `Make the recipe for ${m} people, in a ratio table. The recipe is the first column; fill in the `
-          + 'new one a step at a time.',
+          + 'new one a step at a time. Then make a column for a number of people you choose.',
         rows: [
           { name: 'people', unit: '' },
           { name: 'flour', unit: 'g' },
@@ -503,6 +503,10 @@ function stageTwo(p: Params): Stage {
         ],
         start: [n, flour, milk, eggs],
         target: m,
+        // Then the student's own number (review, 2026-11-30): the same three
+        // steps, for a group they chose, so the method is theirs, not the
+        // question's. A multiplier that does not stop is typed as a division.
+        own: { max: 30 },
         after: [
           `Going through one person works too: ${flour} ÷ ${n} = ${flour / n} g of flour each, and ${m} people `
             + `need ${m} × ${flour / n} = ${flour * k} g — with ${eggs} ÷ ${n} = ${eggs / n} of an egg each on the way.`,
@@ -575,7 +579,11 @@ function stageTwo(p: Params): Stage {
 // a pack cannot be what decides it.
 
 /** [rolls in A, A's price in pence, rolls in B, B's price in pence]. */
-const S3 = [[4, 300, 6, 420], [5, 400, 7, 595], [3, 240, 5, 400], [6, 450, 4, 280]] as const
+// Never a tie (review, 2026-11-30): 3 rolls for £2.40 against 5 for £4.00 was
+// 80p a roll in both, so the section's first question had "the same" as its
+// answer — an exception that muddied everything after it. Now 5 for £4.20.
+// No size of pack B the student can try ties either; a test holds both.
+const S3 = [[4, 300, 6, 420], [5, 400, 7, 595], [3, 240, 5, 420], [6, 450, 4, 280]] as const
 
 /** Which pack is better value, from the price of one in each. */
 function better(a: number, pa: number, b: number, pb: number): 'A' | 'B' | null {
@@ -755,6 +763,16 @@ function stageFour(p: Params): Stage {
   const other = Math.floor(Math.max(F / fl, B / bu))
   const runsOut = short(F, B)
   const lasts = runsOut === 'butter' ? 'flour' : 'butter'
+  // Stocks where the ingredient Sam has LESS of is not the one that runs out:
+  // enough of the lighter-per-batch one for 6 batches, which is less in grams
+  // than 5 batches of the other. The rule's wrong option is "the ingredient
+  // you have least of" (review, 2026-11-30), and in three of the four
+  // scenarios the question's own numbers agree with it — so the section has
+  // to show a case where it is wrong, as a suggestion and in the diagnosis.
+  const light: 'flour' | 'butter' = fl < bu ? 'flour' : 'butter'
+  const heavy = light === 'flour' ? 'butter' : 'flour'
+  const per = { flour: fl, butter: bu }
+  const lessStock = { [light]: per[light] * 6, [heavy]: per[heavy] * 5 } as Record<'flour' | 'butter', number>
   return {
     title: 'The most you can make',
     ask: `One batch of biscuits uses ${grams(fl)} of flour and ${grams(bu)} of butter. Sam has `
@@ -795,7 +813,12 @@ function stageFour(p: Params): Stage {
       // every scenario, and at least one batch from each: 1,500 g of flour
       // against 300 g of butter, and 300 g of flour against 1,500 g of butter.
       // (100 g of butter made 0 batches where a batch takes 125 g — seen live.)
-      suggest: [joinInputs([1500, 300], STOCK_BASE), joinInputs([300, 1500], STOCK_BASE)],
+      // And a third: less of one ingredient that still is NOT the one to run out.
+      suggest: [
+        joinInputs([1500, 300], STOCK_BASE),
+        joinInputs([300, 1500], STOCK_BASE),
+        joinInputs([lessStock.flour, lessStock.butter], STOCK_BASE),
+      ],
       label: v => {
         const [f, b] = stocks(v)
         return `${grams(f)} flour, ${grams(b)} butter`
@@ -821,14 +844,22 @@ function stageFour(p: Params): Stage {
       sentence: ['The most you can make is decided by ', ', and you can only make ', '.'],
       slots: [
         {
-          options: ['the ingredient that runs out first', 'the ingredient you have most of'],
+          // "least of", not "most of" (review, 2026-11-30): the tempting
+          // wrong idea, and often true of the numbers — which is why the
+          // diagnosis has to show it failing, in this recipe's amounts.
+          options: ['the ingredient that runs out first', 'the ingredient you have least of'],
           correct: 0,
           diagnosis: [
             '',
-            'Every batch needs some of each. Once one ingredient is used up you stop, however much '
-            + 'of the other is left — so it is the SMALLER number of batches that counts.',
+            'Having less of an ingredient does not make it run out first: it depends on how much each '
+              + `batch takes. With ${grams(lessStock.flour)} of flour and ${grams(lessStock.butter)} of `
+              + `butter, there is less ${light} — but it makes 6 batches, and the ${heavy} only 5. The `
+              + `${heavy} runs out first.`,
           ],
-          misconception: ['', 'answered_a_different_quantity'],
+          // Untagged: compared_unlike_quantities would fit, but it is what
+          // routes a best-buy mistake to section 3, and only because no other
+          // section claims it (docs/audit/33).
+          misconception: ['', ''],
         },
         {
           options: ['whole batches, so round down', 'the nearest whole batch, so round as usual'],

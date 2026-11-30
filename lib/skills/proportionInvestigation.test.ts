@@ -276,6 +276,48 @@ describe('section 2: scaling a recipe (rebuilt at review, 2026-11-30)', () => {
   })
 })
 
+describe('round of review, 2026-11-30', () => {
+  it('never makes the best-buy question, or any size of pack B tried, a tie', () => {
+    const problems: string[] = []
+    for (const stage of stages(2)) {
+      const on = stage.predict!.on
+      if (on.kind === 'choice' && on.options[on.correct] === 'They are the same value') problems.push(`${stage.ask}: a tie`)
+      for (const v of controlValues(stage.control!)) {
+        if (stage.control!.row!(v)[3] === 'the same') problems.push(`${stage.ask}: ${v} rolls ties`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('gives section 2\'s table a column of the student\'s own', () => {
+    for (const stage of stages(1)) {
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') throw new Error('expected the table')
+      expect(table.own?.max, stage.ask).toBe(30)
+    }
+  })
+
+  it('shows, in section 4, stocks where the ingredient you have least of is NOT the one to run out', () => {
+    const problems: string[] = []
+    for (const stage of stages(3)) {
+      const [, fl, bu] = stage.ask.match(/uses ([\d,]+) g of flour and ([\d,]+) g of butter/)!.map(x => Number(x.replace(/,/g, '')))
+      const slot = stage.conclude!.slots[0]
+      expect(slot.options).toContain('the ingredient you have least of')
+      const diag = slot.diagnosis[slot.options.indexOf('the ingredient you have least of')]
+      const [, f, b] = diag.match(/With ([\d,]+) g of flour and ([\d,]+) g of butter/)!.map(x => Number(x.replace(/,/g, '')))
+      const less = f < b ? 'flour' : 'butter'
+      const first = b / bu < f / fl ? 'butter' : 'flour'
+      if (less === first) problems.push(`${stage.ask}: less of ${less}, and it does run out first`)
+      if (!diag.includes(`there is less ${less}`) || !diag.includes(`The ${first} runs out first`)) problems.push(`${stage.ask}: ${diag}`)
+      // A suggestion takes the student to the same stocks, inside the domain.
+      const c = stage.control!
+      if (!c.suggest!.some(v => splitInputs(v, 2, inputBase(c)).join(',') === `${f},${b}`)) problems.push(`${stage.ask}: not suggested`)
+      if (![f, b].every(x => x >= 10 && x <= 1500 && x % 10 === 0)) problems.push(`${stage.ask}: ${f}, ${b} outside the domain`)
+    }
+    expect(problems).toEqual([])
+  })
+})
+
 describe('section 3: best buys', () => {
   it('decides from the price of one, and shows two different prices whenever one pack wins', () => {
     let checked = 0
