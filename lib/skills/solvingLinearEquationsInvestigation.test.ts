@@ -1,0 +1,200 @@
+import { describe, it, expect } from 'vitest'
+import { allDraws, controlValues, concludeGate } from './investigation'
+import { holdsAt, solutionOf, evaluateSide } from './equationLines'
+import { solvingLinearEquationsInvestigation as inv } from '../../data/investigations/solvingLinearEquations'
+import type { Block, Stage } from '../../data/investigations/types'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The maths of every line of working, on every draw: read back as an equation
+// and checked with the solution put in. The author's arithmetic is trusted
+// nowhere — a worked example with a slip in it would teach the slip.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const draws = allDraws(inv.parameters)
+const each = (fn: (stages: readonly Stage[], where: string) => void) => {
+  for (const p of draws) fn(inv.build(p), JSON.stringify(p))
+}
+/** The x a last line names: "x = 5" or "5 = x". */
+const named = (line: string): number | null => {
+  const m = /^x = (−?\d+(?:\.\d+)?)$/.exec(line) ?? /^(−?\d+(?:\.\d+)?) = x$/.exec(line)
+  return m ? Number(m[1].replace('−', '-')) : null
+}
+
+describe('reading a line of working', () => {
+  it('reads the page\'s own notation', () => {
+    expect(evaluateSide('3x + 5', 'x', 4)).toBe(17)
+    expect(evaluateSide('−3x + 18', 'x', 5)).toBe(3)
+    expect(evaluateSide('{x/4} + 3', 'x', 20)).toBe(8)
+    expect(evaluateSide('{5/3}', 'x', 0)).toBeCloseTo(5 / 3)
+    expect(evaluateSide('2(x − 1)', 'x', 4)).toBe(6)
+    expect(holdsAt('5x + 4 = 2x + 22', 'x', 6)).toBe(true)
+    expect(solutionOf('4x − 6 = 18', 'x')).toBe(6)
+  })
+
+  it('refuses what it cannot read, rather than passing it', () => {
+    expect(() => evaluateSide('3y + 1', 'x', 1)).toThrow()
+    expect(() => holdsAt('x = 2 = 2', 'x', 2)).toThrow()
+  })
+})
+
+describe('section 1: the bars', () => {
+  it('writes a true equation in every row, for every amount taken off', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      const c = stages[0].control!
+      const x = solutionOf(stages[0].ask.split('\n')[0], 'x')!
+      for (const v of controlValues(c)) {
+        const eq = c.row!(v)[1]
+        if (!holdsAt(eq, 'x', x)) problems.push(`${where}: "${eq}" is false at x = ${x}`)
+      }
+    })
+    expect(problems).toEqual([])
+  })
+
+  it('leaves the x terms alone at exactly one amount, and only opens the rule once it is tried', () => {
+    each((stages, where) => {
+      const c = stages[0].control!
+      const alone = controlValues(c).filter(v => /^\d*x = \d+$/.test(c.row!(v)[1]))
+      expect(alone, where).toHaveLength(1)
+      expect(concludeGate(stages[0], [alone[0]]), where).toBeTruthy()
+      const other = controlValues(c).find(v => v !== alone[0])!
+      expect(concludeGate(stages[0], [other]), where).toBeTruthy()
+      expect(concludeGate(stages[0], [other, alone[0]]), where).toBeNull()
+    })
+  })
+
+  it('takes 2 off and still leaves something beside the x terms', () => {
+    each((stages, where) => {
+      expect(controlValues(stages[0].control!).length, where).toBeGreaterThanOrEqual(3)
+    })
+  })
+})
+
+describe('every block\'s lines', () => {
+  it('hold at the solution, and every wrong line or number offered fails', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      stages.forEach((stage, i) => stage.blocks?.forEach((b: Block, k) => {
+        const at = `${where} section ${i + 1} block ${k + 1}`
+        const x = solutionOf(b.start, 'x')
+        if (x === null) { problems.push(`${at}: "${b.start}" has no solution`); return }
+        if (b.kind === 'solve') {
+          b.steps.forEach((s, j) => {
+            if (!holdsAt(s.line, 'x', x)) problems.push(`${at} step ${j + 1}: "${s.line}" is false at x = ${x}`)
+            if (s.ask?.kind === 'choose') {
+              for (const w of s.ask.wrong) {
+                if (holdsAt(w.line, 'x', x)) problems.push(`${at} step ${j + 1}: "${w.line}" is offered as wrong but is TRUE`)
+              }
+            }
+            if (s.ask?.kind === 'type') {
+              for (const w of s.ask.wrong ?? []) {
+                const line = `${s.ask.before}${w.value < 0 ? `−${-w.value}` : w.value}${s.ask.after}`
+                if (holdsAt(line, 'x', x)) problems.push(`${at} step ${j + 1}: ${w.value} is offered as wrong but is TRUE`)
+              }
+            }
+          })
+          if (named(b.steps.at(-1)!.line) !== x) problems.push(`${at}: does not end on x = ${x}`)
+        }
+        if (b.kind === 'compare') {
+          for (const m of b.methods) {
+            m.lines.forEach((l, j) => {
+              if (!holdsAt(l.line, 'x', x)) problems.push(`${at} ${m.name} line ${j + 1}: "${l.line}" is false`)
+            })
+            if (named(m.lines.at(-1)!.line) !== x) problems.push(`${at} ${m.name}: does not end on x = ${x}`)
+          }
+        }
+      }))
+    })
+    expect(problems.slice(0, 40)).toEqual([])
+  })
+
+  it('puts each slip exactly where it is said to be, with every later line following from it', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      stages.forEach((stage, i) => stage.blocks?.forEach((b, k) => {
+        if (b.kind !== 'mistake') return
+        const at = `${where} section ${i + 1} block ${k + 1}`
+        const x = solutionOf(b.start, 'x')!
+        const slipped = named(b.lines.at(-1)!.line)
+        if (slipped === null || slipped === x) { problems.push(`${at}: the wrong answer is not wrong`); return }
+        b.lines.forEach((l, j) => {
+          if (j < b.wrongAt && !holdsAt(l.line, 'x', x)) problems.push(`${at} line ${j + 1} is wrong before the slip`)
+          if (j === b.wrongAt && holdsAt(l.line, 'x', x)) problems.push(`${at} line ${j + 1} is not a slip`)
+          // From the slip on, the working is right — about the wrong equation.
+          if (j >= b.wrongAt && !holdsAt(l.line, 'x', slipped)) problems.push(`${at} line ${j + 1} does not follow`)
+        })
+        // Put right, it reaches the real answer.
+        if (!b.fix.some(f => f.includes(`x = ${x}`))) problems.push(`${at}: the fix never reaches x = ${x}`)
+      }))
+    })
+    expect(problems).toEqual([])
+  })
+
+  it('ends every solution a student types on a whole number', () => {
+    each((stages, where) => {
+      for (const stage of stages) {
+        for (const b of stage.blocks ?? []) {
+          const x = solutionOf(b.start, 'x')!
+          expect(Number.isInteger(x), `${where}: ${b.start}`).toBe(true)
+        }
+      }
+    })
+  })
+})
+
+describe('no two slips read alike', () => {
+  it('never repeats a number in an equation a block starts from', () => {
+    // "5x − 5 = 15" made Jo's slip "the 5 was taken from 15" against "divide by
+    // 5", and "6x + 2 = 2x + 22" put "subtract 2x" beside "subtract 2" (review
+    // lessons, 2026-11-29): a repeated number makes two different moves read alike.
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const stage of stages) {
+        for (const b of [stage.ask.split('\n')[0], ...(stage.blocks ?? []).map(b => b.start)]) {
+          if (!b.includes('=')) continue
+          const nums = b.match(/\d+/g) ?? []
+          if (new Set(nums).size !== nums.length) problems.push(`${where}: ${b}`)
+        }
+      }
+    })
+    expect(problems).toEqual([])
+  })
+
+  it('never names two different typed slips in one solution with the same words', () => {
+    // "12 takes 4 away" and "16 takes 4 away" were two DIFFERENT slips in one
+    // solution once, when the number taken away and the x coefficient were both 4.
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const stage of stages) {
+        for (const b of stage.blocks ?? []) {
+          if (b.kind !== 'solve') continue
+          const heads = b.steps.flatMap(s => (s.ask?.kind === 'type'
+            ? (s.ask.wrong ?? []).map(w => w.why.split('.')[0].replace(/^\S+ /, ''))
+            : []))
+          if (new Set(heads).size !== heads.length) problems.push(`${where}: ${heads.join(' | ')}`)
+        }
+      }
+    })
+    expect(problems).toEqual([])
+  })
+})
+
+describe('the sections\' shapes', () => {
+  it('predicts only where the idea is a relationship', () => {
+    const stages = inv.build(draws[0])
+    expect(stages.map(s => !!s.predict)).toEqual([true, false, false, false])
+    expect(stages.map(s => (s.blocks ?? []).map(b => b.kind))).toEqual([
+      [], ['solve', 'solve', 'solve'], ['mistake', 'mistake'], ['compare', 'solve'],
+    ])
+  })
+
+  it('fades the help in section 2: shown, then finished, then their own', () => {
+    for (const p of draws) {
+      const [worked, finish, own] = inv.build(p)[1].blocks!
+      if (worked.kind !== 'solve' || finish.kind !== 'solve' || own.kind !== 'solve') throw new Error('expected solutions')
+      expect(worked.steps.every(s => !s.ask)).toBe(true)
+      expect(!finish.steps[0].ask && !!finish.steps.at(-1)!.ask).toBe(true)
+      expect(own.steps.every(s => !!s.ask)).toBe(true)
+    }
+  })
+})

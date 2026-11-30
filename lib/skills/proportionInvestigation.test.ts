@@ -51,8 +51,8 @@ describe('the words', () => {
   it('never ends a sentence on "…." — a number that does not stop, then a full stop', () => {
     for (const p of allDraws(inv.parameters)) {
       for (const stage of inv.build(p)) {
-        const on = stage.predict.on
-        const text = [stage.ask, ...stage.predict.explain, stage.predict.right,
+        const on = stage.predict!.on
+        const text = [stage.ask, ...stage.predict!.explain, stage.predict!.right,
           ...(on.kind === 'choice' ? on.wrong : [])]
         for (const t of text) expect(t, stage.ask).not.toMatch(/…\./)
       }
@@ -159,7 +159,7 @@ describe('section 1: going through one', () => {
 
   it('never lets the additive answer equal the right one', () => {
     for (const stage of stages(0)) {
-      const on = stage.predict.on
+      const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('section 1 predicts from options')
       expect(new Set(on.options).size, stage.ask).toBe(3)
     }
@@ -238,7 +238,7 @@ describe('section 3: best buys', () => {
     // The working once sat in every wrong response as well as under it, and
     // printed twice on the page.
     for (const stage of stages(2)) {
-      const on = stage.predict.on
+      const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('section 3 predicts from options')
       const [, a, pa, b, pb] = packs(stage.ask)
       on.wrong.forEach((w, i) => {
@@ -256,7 +256,7 @@ describe('section 3: best buys', () => {
 
   it('marks the prediction the same way the table decides', () => {
     for (const stage of stages(2)) {
-      const on = stage.predict.on
+      const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('section 3 predicts from options')
       const b = packs(stage.ask)[3]
       const verdict = stage.control!.row!(b)[3]
@@ -308,7 +308,7 @@ describe('section 4: the most you can make, from both stocks', () => {
 
   it('has the right answer, the other ingredient and rounding up as three different options', () => {
     for (const stage of stages(3)) {
-      const on = stage.predict.on
+      const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('section 4 predicts from options')
       expect(new Set(on.options).size, stage.ask).toBe(3)
       const { F, B } = read(stage.ask)

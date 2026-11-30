@@ -6,12 +6,14 @@ import { useRouter, useParams } from 'next/navigation'
 import GridCanvas from '../../../../components/practice/GridCanvas'
 import BankQuestion from '../../../../components/practice/BankQuestion'
 import FormulaTriangle from '../../../../components/practice/FormulaTriangle'
+import BlockStep, { blankBlock, type BlockState } from './Blocks'
 import { skillsById } from '../../../../lib/skills/skillGraph'
 import { slugToSkillId, skillPath, investigatePath } from '../../../../lib/skills/slug'
 import { getInvestigation } from '../../../../data/investigations'
 import {
   resolveInvestigation, predictionCorrect, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
   sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale,
+  blockDone,
   type SectionEntry,
 } from '../../../../lib/skills/investigation'
 import type { Stage, ResolvedInvestigation } from '../../../../data/investigations/types'
@@ -90,7 +92,8 @@ function Frac({ num, den }: { num: string; den: string }) {
  * picked, or the single response a grid placement gets.
  */
 function wrongResponse(stage: Stage, picked: number | null): string {
-  const on = stage.predict.on
+  const on = stage.predict?.on
+  if (!on) return ''
   if (on.kind === 'grid') return on.wrong
   return picked === null ? '' : on.wrong[picked] ?? ''
 }
@@ -149,9 +152,11 @@ type StageState = {
   done: boolean
   /** The figure's step on show, for a control with `steps`; it carries over from one try to the next. */
   step: number
+  /** What the student has done in each of the stage's blocks. */
+  blocks: BlockState[]
 }
 
-const blankStage = (): StageState => ({
+const blankStage = (stage?: Stage): StageState => ({
   placed: [],
   picked: null,
   predicted: false,
@@ -165,10 +170,14 @@ const blankStage = (): StageState => ({
   checks: {},
   done: false,
   step: 0,
+  blocks: (stage?.blocks ?? []).map(blankBlock),
 })
 
 /** Which of a stage's checks have been attempted, in the shape stageComplete wants. */
 const answeredMap = (st: StageState): Record<number, boolean> => st.checks
+
+/** A block's state in the shape blockDone reads. */
+const blockFacts = (b: BlockState) => ({ at: b.at, found: b.found, reasoned: b.reasoned, answered: b.answer !== null })
 
 /** The board's option letters: a class calls out B more easily than "the second one". */
 const LETTERS = 'ABCDEFGH'
@@ -345,8 +354,8 @@ export default function InvestigatePage() {
   function checkChoicePrediction(i: number, stage: Stage) {
     const st = states[i]
     if (st.predicted || st.picked === null) return
-    const on = stage.predict.on
-    const right = on.kind === 'choice' && st.picked === on.correct
+    const on = stage.predict?.on
+    const right = on?.kind === 'choice' && st.picked === on.correct
     update(i, { predicted: true, predictRight: right })
     track('investigation_predict', {
       skill: resolved!.skillId, stage: i + 1, kind: 'choice', correct: right,
@@ -411,7 +420,8 @@ export default function InvestigatePage() {
 
   function pickSlot(i: number, stage: Stage, slot: number, option: number) {
     const st = states[i]
-    if (st.done) return
+    const at = stage.conclude?.slots[slot]
+    if (st.done || !at) return
     const slots = { ...st.slots, [slot]: option }
     const state = sentenceState(stage, slots)
     update(i, { slots, done: state.correct })
@@ -419,9 +429,22 @@ export default function InvestigatePage() {
       skill: resolved!.skillId,
       stage: i + 1,
       slot,
-      correct: option === stage.conclude.slots[slot].correct,
-      misconception: stage.conclude.slots[slot].misconception[option] || null,
+      correct: option === at.correct,
+      misconception: at.misconception[option] || null,
     })
+  }
+
+  /**
+   * A block's state changed. A section with no rule is finished by its last
+   * block, as a section with one is finished by its rule.
+   */
+  function updateBlock(i: number, stage: Stage, b: number, patch: Partial<BlockState>) {
+    setStates(prev => prev.map((st, k) => {
+      if (k !== i) return st
+      const blocks = st.blocks.map((bs, j) => (j === b ? { ...bs, ...patch } : bs))
+      const all = (stage.blocks ?? []).every((blk, j) => blockDone(blk, blockFacts(blocks[j])))
+      return { ...st, blocks, done: st.done || (!stage.conclude && all) }
+    }))
   }
 
   /** A check has been attempted. Whether it was RIGHT is not what unlocks the
@@ -552,6 +575,10 @@ export default function InvestigatePage() {
           // it is done: its opening may not lean on a section not yet seen.
           const cold = entry?.section === i && !(i > 0 && states[i - 1].done)
           const ask = cold && stage.coldAsk ? stage.coldAsk : stage.ask
+          const predict = stage.predict
+          // Everything after the prediction waits for it — or, with none, opens at once.
+          const opened = !predict || st.predicted
+          const blocksDone = (stage.blocks ?? []).every((b, k) => blockDone(b, blockFacts(st.blocks[k])))
           return (
             <section key={i} style={{ ...styles.card, opacity: locked ? 0.5 : 1 }}>
               {/* A real heading, so a screen reader can move between stages. */}
@@ -573,15 +600,16 @@ export default function InvestigatePage() {
                 </p>
               ) : (
                 <>
-                  {/* 1 · predict */}
+                  {/* 1 · predict — when the section opens with one */}
+                  {predict && (<>
                   <p style={styles.phase}>{step.predict} · Predict</p>
-                  <p style={styles.prompt}>{prose(stage.predict.prompt)}</p>
+                  <p style={styles.prompt}>{prose(predict.prompt)}</p>
 
-                  {stage.predict.on.kind === 'grid' && !st.predicted && (
+                  {predict.on.kind === 'grid' && !st.predicted && (
                     <>
                       <figure style={styles.figure}>
                         <GridCanvas
-                          grid={stage.predict.on.grid}
+                          grid={predict.on.grid}
                           value={st.placed}
                           onChange={pts => update(i, { placed: pts })}
                         />
@@ -602,10 +630,10 @@ export default function InvestigatePage() {
                       axes they predicted on. The step exists to be settled by
                       a picture, so taking the picture away the moment they
                       commit is the one thing it must not do. */}
-                  {stage.predict.on.kind === 'grid' && st.predicted && stage.predict.reveal && (
+                  {predict.on.kind === 'grid' && st.predicted && predict.reveal && (
                     <figure style={styles.figure}>
                       <GridCanvas
-                        grid={stage.predict.reveal}
+                        grid={predict.reveal}
                         value={st.placed}
                         readOnly
                         showCanonical
@@ -613,7 +641,7 @@ export default function InvestigatePage() {
                     </figure>
                   )}
 
-                  {stage.predict.on.kind === 'choice' && (
+                  {predict.on.kind === 'choice' && (
                     <>
                       {stage.figure && (
                         // A stage that reads a line off the graph needs the
@@ -626,7 +654,7 @@ export default function InvestigatePage() {
                         // The class calls out a letter; nobody here picks. Reveal
                         // marks the right option and puts each wrong one's reason
                         // under it — what the room argues about next.
-                        const on = stage.predict.on
+                        const on = predict.on
                         return (
                           <>
                             <div style={styles.choices}>
@@ -666,7 +694,7 @@ export default function InvestigatePage() {
                       })() : (
                       <>
                       <div style={styles.choices}>
-                        {stage.predict.on.options.map((opt, k) => (
+                        {predict.on.options.map((opt, k) => (
                           <button
                             key={k}
                             style={{
@@ -705,11 +733,11 @@ export default function InvestigatePage() {
                       borderColor: st.predictRight ? colors.successBorder : colors.border,
                     }}>
                       <strong>
-                        {board && stage.predict.on.kind === 'choice'
-                          ? `The answer is ${LETTERS[stage.predict.on.correct]}. `
+                        {board && predict.on.kind === 'choice'
+                          ? `The answer is ${LETTERS[predict.on.correct]}. `
                           : st.predictRight ? 'Yes. ' : 'Not quite. '}
                       </strong>
-                      {prose(st.predictRight ? stage.predict.right : wrongResponse(stage, st.picked))}
+                      {prose(st.predictRight ? predict.right : wrongResponse(stage, st.picked))}
                     </p>
                   )}
 
@@ -720,14 +748,15 @@ export default function InvestigatePage() {
                   {st.predicted && (
                     <div style={styles.explain}>
                       <p style={styles.explainHead}>How to work it out</p>
-                      {stage.predict.explain.map((line, k) => (
+                      {predict.explain.map((line, k) => (
                         <p key={k} style={styles.explainLine}>{prose(line)}</p>
                       ))}
                     </div>
                   )}
+                  </>)}
 
                   {/* 2 · change it */}
-                  {st.predicted && stage.control && (
+                  {opened && stage.control && (
                     <>
                       {/* A control with no figure is tried, not drawn. */}
                       <p style={styles.phase}>
@@ -999,7 +1028,7 @@ export default function InvestigatePage() {
                                   <td style={styles.tdEmpty} colSpan={stage.observe.headers.length}>
                                     {stage.control!.pick
                                       ? 'Nothing yet — tap two points on the line above.'
-                                      : stage.control!.render
+                                      : drawsIt(stage)
                                         ? 'Nothing yet — type a value above and draw it.'
                                         : 'Nothing yet — type a value above and try it.'}
                                   </td>
@@ -1021,19 +1050,42 @@ export default function InvestigatePage() {
                     </>
                   )}
 
+                  {/* The section's other steps, one at a time: each opens when the one before it is done. */}
+                  {opened && !concludeGate(stage, st.drawn) && (stage.blocks ?? []).map((block, b) => {
+                    if (b > 0 && !blockDone(stage.blocks![b - 1], blockFacts(st.blocks[b - 1]))) return null
+                    return (
+                      <BlockStep
+                        key={b}
+                        block={block}
+                        state={st.blocks[b]}
+                        n={step.blocks[b]}
+                        seed={`${resolved.skillId}|${JSON.stringify(resolved.params)}|${i}|${b}`}
+                        update={patch => updateBlock(i, stage, b, patch)}
+                        onMove={m => track('investigation_block', {
+                          skill: resolved.skillId, stage: i + 1, block: b + 1, kind: block.kind,
+                          step: m.step, correct: m.correct, misconception: m.misconception,
+                        })}
+                        prose={prose}
+                        styles={styles}
+                      />
+                    )
+                  })}
+
                   {/* 3 · conclude */}
-                  {st.predicted && (() => {
+                  {opened && blocksDone && (() => {
                     // Shown above the figure instead; here it only gates.
                     if (concludeGate(stage, st.drawn)) return null
+                    const conclude = stage.conclude
                     const state = sentenceState(stage, st.slots)
                     return (
                       <>
+                        {conclude && (<>
                         <p style={styles.phase}>{step.rule} · So what is the rule?</p>
                         <p style={styles.sentence}>
-                          {stage.conclude.sentence.map((chunk, k) => (
+                          {conclude.sentence.map((chunk, k) => (
                             <span key={k}>
                               {prose(chunk)}
-                              {k < stage.conclude.slots.length && (
+                              {k < conclude.slots.length && (
                                 <select
                                   value={st.slots[k] ?? ''}
                                   disabled={st.done}
@@ -1042,13 +1094,13 @@ export default function InvestigatePage() {
                                     ...styles.select,
                                     borderColor: st.slots[k] === undefined
                                       ? colors.primary
-                                      : st.slots[k] === stage.conclude.slots[k].correct
+                                      : st.slots[k] === conclude.slots[k].correct
                                         ? colors.successBorder
                                         : colors.warningBorder,
                                   }}
                                 >
                                   <option value="">choose…</option>
-                                  {stage.conclude.slots[k].options.map((opt, o) => (
+                                  {conclude.slots[k].options.map((opt, o) => (
                                     <option key={o} value={o}>{opt}</option>
                                   ))}
                                 </select>
@@ -1065,27 +1117,30 @@ export default function InvestigatePage() {
                             borderColor: colors.warningBorder,
                           }}>
                             <strong>Look again. </strong>
-                            {prose(stage.conclude.slots[state.firstWrong]
+                            {prose(conclude.slots[state.firstWrong]
                               .diagnosis[st.slots[state.firstWrong]])}
                           </p>
                         )}
+                        </>)}
 
                         {st.done && (
                           <>
+                            {conclude && (<>
                             <p style={{
                               ...styles.verdict,
                               color: colors.successText,
                               background: colors.successLight,
                               borderColor: colors.successBorder,
                             }}>
-                              <strong>That is it. </strong>{prose(stage.conclude.because)}
+                              <strong>That is it. </strong>{prose(conclude.because)}
                             </p>
-                            {stage.conclude.algebraLead && (
-                              <p style={styles.algebraLead}>{prose(stage.conclude.algebraLead)}</p>
+                            {conclude.algebraLead && (
+                              <p style={styles.algebraLead}>{prose(conclude.algebraLead)}</p>
                             )}
-                            {stage.conclude.algebra && (
-                              <p style={styles.algebra}>{prose(stage.conclude.algebra)}</p>
+                            {conclude.algebra && (
+                              <p style={styles.algebra}>{prose(conclude.algebra)}</p>
                             )}
+                            </>)}
 
                             {stage.naming && (
                               <div style={styles.naming}>

@@ -251,10 +251,10 @@ describe('what the sections ask about', () => {
 
   it('has algebra only in section 3, under "Using algebra"', () => {
     const stages = inv.build(allDraws(inv.parameters)[0])
-    expect(stages[0].conclude.algebra).toBeUndefined()
-    expect(stages[1].conclude.algebra).toBeUndefined()
-    expect(stages[3].conclude.algebra).toBeUndefined()
-    for (const s of stages) if (s.conclude.algebraLead) expect(s.conclude.algebraLead, s.title).toMatch(/^Using algebra/)
+    expect(stages[0].conclude!.algebra).toBeUndefined()
+    expect(stages[1].conclude!.algebra).toBeUndefined()
+    expect(stages[3].conclude!.algebra).toBeUndefined()
+    for (const s of stages) if (s.conclude?.algebraLead) expect(s.conclude.algebraLead, s.title).toMatch(/^Using algebra/)
   })
 
   it('calls them parts, never boxes', () => {
@@ -274,7 +274,7 @@ describe('the predictions', () => {
       inv.build(p).forEach((stage, i) => {
         if (seen.has(stage.ask)) return
         seen.add(stage.ask)
-        const on = stage.predict.on
+        const on = stage.predict!.on
         if (on.kind !== 'choice') throw new Error('choice predictions only')
         expect(new Set(on.options).size, stage.ask).toBe(on.options.length)
         const n = stage.ask.match(/\d+(\.\d+)?/g)!.map(Number)

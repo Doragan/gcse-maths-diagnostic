@@ -342,12 +342,32 @@ export type Stage = {
    * there.
    */
   figure?: RenderedGrid
-  predict: Prediction
+  /**
+   * The commitment before anything moves. Absent on a section that does not
+   * open with a guess — one that opens on a worked example, say — which then
+   * needs `blocks` (a test holds that).
+   */
+  predict?: Prediction
   /** Absent on a stage with nothing to vary — stage 3 of the pilot. */
   control?: Control
   /** Absent when there is no control to tabulate. */
   observe?: { headers: readonly string[] }
-  conclude: {
+  /**
+   * Other kinds of step, in order, after the prediction and the control (when
+   * there are any) and before the rule (when there is one). See `Block`.
+   *
+   * The first five investigations gave every section one shape — predict, try
+   * it, rule, check — and it suits a section whose idea is a RELATIONSHIP, seen
+   * by changing a number. It suits a procedure less (a novice learns one better
+   * from a worked example than from guessing), and a decision less still
+   * (review, 2026-11-29). A section now takes the steps its idea needs.
+   */
+  blocks?: readonly Block[]
+  /**
+   * The rule, in a sentence with blanks. Absent on a section with no rule worth
+   * stating in one — which then finishes when its last block does.
+   */
+  conclude?: {
     /**
      * The sentence, split at the slots: N + 1 chunks around N slots.
      *
@@ -398,6 +418,116 @@ export type Stage = {
    */
   aside?: { head: string; body: string }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Blocks — the other kinds of step a section can be made of.
+//
+// Each one is still marked: the student picks a line, a reason or an answer,
+// or types a number, and is told whether it is right. What changes is where the
+// idea comes from — a worked example to study, a solution with a slip in it, or
+// two methods side by side — rather than a guess and a number to vary.
+//
+// Built for solving equations (the sixth investigation), where the idea is a
+// METHOD: lines of working, each one an equation. A line is prose, so it may
+// use the page's markup ({x/4} is a stacked fraction).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** One line of working: the move made, and the line it leaves. */
+export type WorkingLine = {
+  /** Beside the line once it is there: 'Subtract 5 from both sides'. */
+  move: string
+  /** '3x = 15' */
+  line: string
+}
+
+/** A next line offered that does not follow from the one before. */
+export type WrongLine = {
+  line: string
+  /** Said when it is picked: what that line did instead. Never scolds. */
+  why: string
+  /** From data/misconceptions.ts, or '' where none fits. */
+  misconception: string
+}
+
+/**
+ * One line of a solution, and how the student meets it.
+ *
+ * With no `ask` the line is SHOWN when the student asks for the next one: a
+ * worked example. 'choose' — the student picks the next line from it and the
+ * `wrong` lines (shuffled) before it appears. 'type' — the line is shown with
+ * one number missing, `before` [box] `after`, and the student types it.
+ * Mixing them is a faded example: the first lines shown, the rest theirs.
+ */
+export type SolveStep = WorkingLine & {
+  ask?:
+    | { kind: 'choose'; wrong: readonly WrongLine[] }
+    | {
+        kind: 'type'
+        before: string
+        answer: number
+        after: string
+        /** Wrong numbers worth naming, with what each one did. Anything else gets the move. */
+        wrong?: readonly { value: number; why: string; misconception: string }[]
+      }
+}
+
+/** A choice with one right option, a response per wrong one, and their misconceptions. */
+export type BlockChoice = {
+  prompt: string
+  options: readonly string[]
+  correct: number
+  /** Per option, '' at `correct`. */
+  wrong: readonly string[]
+  /** Per option, '' at `correct` and wherever none fits. */
+  misconception: readonly string[]
+}
+
+export type Block =
+  /** A solution, line by line: a worked example, a faded one, or the student's own. */
+  | {
+      kind: 'solve'
+      /** The step's heading after its number: 'Worked example', 'Your turn'. */
+      label: string
+      /** Above the equation: what to notice, or what to do. */
+      intro: string
+      /** The equation being solved. */
+      start: string
+      steps: readonly SolveStep[]
+      /** Said once the last line is in. */
+      after?: string
+    }
+  /**
+   * Someone's solution with one slip in it. The student finds the FIRST wrong
+   * line, then says what went wrong there, then sees it put right.
+   */
+  | {
+      kind: 'mistake'
+      label: string
+      intro: string
+      start: string
+      lines: readonly WorkingLine[]
+      /** The index into `lines` of the first line that does not follow. */
+      wrongAt: number
+      /**
+       * Per line, said when the student picks it and it is NOT the slip — why
+       * it is fine, or why it follows from the slip before it. '' at `wrongAt`.
+       */
+      notHere: readonly string[]
+      reason: BlockChoice
+      /** The slip put right and the answer checked, one line each. */
+      fix: readonly string[]
+    }
+  /** Two (or more) solutions of the same equation, side by side, and a question about them. */
+  | {
+      kind: 'compare'
+      label: string
+      intro: string
+      start: string
+      methods: readonly { name: string; lines: readonly WorkingLine[] }[]
+      question: BlockChoice
+      /** Shown once answered, right or wrong, one line each. */
+      explain: readonly string[]
+    }
 
 export type Investigation = {
   /** Must exist in data/skills.ts. */
