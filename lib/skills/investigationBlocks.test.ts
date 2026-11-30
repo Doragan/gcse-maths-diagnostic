@@ -252,6 +252,16 @@ describe('a ratio table the student builds', () => {
       .toEqual({ values: [6, 450, 3], how: '4 people + 2 people' })
   })
 
+  it('takes any number that keeps the people whole: × 1.5 straight there (review, 2026-11-30)', () => {
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1.5 })).toEqual({ values: [6, 450, 3], how: '× 1.5' })
+    expect(makeColumn(table, cols, { from: 0, op: '÷', by: 0.5 })).toEqual({ values: [8, 600, 4], how: '÷ 0.5' })
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 1.25 })).toEqual({ values: [5, 375, 2.5], how: '× 1.25' })
+    const part = makeColumn(table, cols, { from: 0, op: '×', by: 1.3 })
+    expect(part).toHaveProperty('refused')
+    expect((part as { refused: string }).refused).toMatch(/whole number of people/)
+    expect(makeColumn(table, cols, { from: 0, op: '×', by: 0 })).toHaveProperty('refused')
+  })
+
   it('refuses a split into part-people, a column past the limit, a repeat and a × 1', () => {
     expect(makeColumn(table, cols, { from: 0, op: '÷', by: 3 })).toHaveProperty('refused')
     expect(makeColumn(table, cols, { from: 0, op: '×', by: 8 })).toHaveProperty('refused')

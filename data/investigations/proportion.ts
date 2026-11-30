@@ -439,7 +439,7 @@ function stageTwo(p: Params): Stage {
         start: `For ${n} people: ${grams(flour)} of flour, ${milk} ml of milk, ${eggs} eggs`,
         methods: [
           {
-            name: `Sam: ${gap} more people, so ${gap} more of everything`,
+            name: `Sam: there are ${gap} more people than the recipe is for, so Sam adds ${gap} to every amount.`,
             lines: [
               { move: `${flour} + ${gap}`, line: `flour: ${grams(flour + gap)}` },
               { move: `${milk} + ${gap}`, line: `milk: ${milk + gap} ml` },
@@ -447,7 +447,13 @@ function stageTwo(p: Params): Stage {
             ],
           },
           {
-            name: `Ali: ${m} ÷ ${n} times as many people, so everything ${by}`,
+            // In words, not just the sum (review, 2026-11-30): how many times
+            // as many people, and so how many times as much of everything.
+            name: exact(k)
+              ? `Ali: ${m} people is ${m} ÷ ${n} = ${dec(k)} times as many as ${n}, so Ali makes ${dec(k)} times `
+                + 'as much of everything.'
+              : `Ali: ${m} people is ${m} ÷ ${n} times as many as ${n}, so Ali multiplies every amount by ${m} `
+                + `and divides it by ${n}.`,
             lines: [
               { move: `${flour} ${by}`, line: `flour: ${grams(flour * k)}` },
               { move: `${milk} ${by}`, line: `milk: ${milk * k} ml` },
@@ -479,9 +485,14 @@ function stageTwo(p: Params): Stage {
       {
         kind: 'ratioTable',
         label: 'Build it yourself',
-        intro: `Make a column for ${m} people, by any route you like. Each new column comes from one `
-          + 'already in the table — divide it, multiply it, or add two columns together — and you fill '
-          + 'in the flour, milk and eggs.',
+        // Steps, for a student who has never met a ratio table (review,
+        // 2026-11-30: "the instructions aren't clear").
+        intro: `Fill in a column for ${m} people. Build it from the columns already in the table, one at `
+          + 'a time:\n'
+          + '1. Pick a column to start from.\n'
+          + '2. Multiply it or divide it by a number, or add another column to it.\n'
+          + '3. Fill in the flour, milk and eggs for the new column, and check them.\n'
+          + 'Take as many steps as you like.',
         rows: [
           { name: 'people', unit: '' },
           { name: 'flour', unit: 'g' },
