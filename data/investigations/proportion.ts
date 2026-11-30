@@ -10,7 +10,7 @@ import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation
 // Chosen (2026-11-26) by docs/audit/32 D6's three tests: exam marks (172 over
 // the 86 coded papers, second only to solving linear equations among skills
 // with nothing yet), how many students meet it in practice (57, the most of
-// any candidate, a third of their answers wrong), and the teaching order — it
+// any candidate, a third of their answers wrong), and its place in the graph — it
 // sits next to ratio, so the Ratio and Proportion stretch of a track gets two
 // investigations rather than one.
 //
