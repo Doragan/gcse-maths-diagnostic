@@ -140,14 +140,14 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
     const end = Math.min(to, Math.max(from, cut))
     return {
       from, to: end, fill, tone,
-      ...(moving && end < to ? { grow: { from: to - from, start: TAKE_SHOW, end: TAKE_SHOW + 0.01 } } : {}),
+      ...(moving && end < to ? { grow: { from: to - from, start: TAKE_SHOW, end: TAKE_SHOW + 0.001 } } : {}),
     }
   }
   /** What is taken off, on the end of a bar: red, then shrinking back to the new end; then an outline. */
   const taken = (): BarModel['pieces'][number][] => (k > 0
     ? [
         ...(moving ? [{
-          from: cut, to: cut, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW,
+          from: cut, to: cut, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
           grow: { from: k * s, start: SHRINK_START, end: SHRINK_END },
         }] : []),
         { from: cut, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
