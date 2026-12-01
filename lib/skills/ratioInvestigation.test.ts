@@ -297,3 +297,34 @@ describe('the predictions', () => {
     expect(seen.size).toBe(16)
   })
 })
+
+describe('the numbers each section opens on', () => {
+  it('never makes one part, or the answer, a number already in the question (2026-12-01)', () => {
+    // 3 : 5 sharing £40 made one part £5, the same 5 as Ben's; 2 : 3 : 5 with
+    // Cara £12 ahead made Ben's share that same £12, so copying the question's
+    // number was right. Two numbers that mean different things read as one —
+    // as linear equations' x never equals the number added.
+    const problems: string[] = []
+    const nums = (t: string) => (t.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
+    for (const p of allDraws(inv.parameters)) {
+      const stages = inv.build(p)
+      const check = (i: number, part: number, answer: number[]) => {
+        const ask = nums(stages[i].ask)
+        if (ask.includes(part)) problems.push(`section ${i + 1}: "${stages[i].ask}" — one part is £${part}`)
+        for (const v of answer) {
+          if (ask.includes(v)) problems.push(`section ${i + 1}: "${stages[i].ask}" — an answer is £${v}`)
+        }
+      }
+      const s1 = /share £(\d+) in the ratio (\d+) : (\d+)/.exec(stages[0].ask)!.slice(1).map(Number)
+      const each1 = s1[0] / (s1[1] + s1[2])
+      check(0, each1, [s1[1] * each1, s1[2] * each1])
+      const s2 = /ratio (\d+) : (\d+)\. Ben gets £(\d+)/.exec(stages[1].ask)!.slice(1).map(Number)
+      const each2 = s2[2] / s2[1]
+      check(1, each2, [s2[0] * each2])
+      const s4 = /ratio (\d+) : (\d+) : (\d+)\. Cara gets £(\d+) more/.exec(stages[3].ask)!.slice(1).map(Number)
+      const each4 = s4[3] / (s4[2] - s4[0])
+      check(3, each4, [s4[1] * each4])
+    }
+    expect([...new Set(problems)]).toEqual([])
+  })
+})

@@ -281,9 +281,12 @@ function wholeBar(opts: {
 /**
  * [Amy's number, Ben's number, the amount] for the prediction. Never a 2 for
  * Amy: then "half each" and "divide the amount by Amy's number" are the same
- * figure, and two of the three options would share a number.
+ * figure, and two of the three options would share a number. And one part is
+ * never a number in the ratio: 3 : 5 sharing £40 made each part £5, the same 5
+ * as Ben's — two numbers that mean different things reading as one (review,
+ * 2026-12-01, as linear equations' x was never the number added).
  */
-const S1 = [[3, 5, 40], [4, 7, 55], [5, 4, 45], [3, 7, 60]] as const
+const S1 = [[3, 5, 56], [4, 7, 55], [5, 4, 54], [3, 7, 60]] as const
 
 function stageShare(p: Params): Stage {
   const [a, b, total] = S1[p.s1]
@@ -424,8 +427,11 @@ function stageShare(p: Params): Stage {
 // row — while Amy's share, the difference and the total all move a whole part
 // at a time. One more in the ratio is one more PART, never one more pound.
 
-/** [Amy's number, Ben's number, Ben's share]. Every prediction option distinct. */
-const S2 = [[3, 5, 25], [2, 7, 28], [4, 5, 30], [5, 3, 24]] as const
+/**
+ * [Amy's number, Ben's number, Ben's share]. Every prediction option distinct,
+ * and one part never a number in the question (3 : 5 with Ben's £25 made it £5).
+ */
+const S2 = [[3, 5, 35], [2, 7, 28], [4, 5, 30], [5, 3, 24]] as const
 
 function stageOneShare(p: Params): Stage {
   const [a, b, known] = S2[p.s2]
@@ -678,9 +684,12 @@ function stageFractions(p: Params): Stage {
 
 /**
  * [Amy, Ben, Cara, how much more Cara gets than Amy]. Cara always has more
- * parts than Amy, and every prediction option is distinct.
+ * parts than Amy, and every prediction option is distinct. Ben never has as
+ * many parts as Cara has more than Amy: 2 : 3 : 5 made Ben's share the same
+ * £12 as the difference, so copying the question's £12 was right. And one
+ * part is never a number in the question (2 : 5 : 4 with £8 made it £4).
  */
-const S4 = [[2, 3, 5, 12], [1, 4, 3, 10], [3, 2, 6, 15], [2, 5, 4, 8]] as const
+const S4 = [[2, 3, 7, 20], [1, 4, 3, 10], [3, 2, 6, 15], [2, 7, 5, 12]] as const
 
 function stageDifference(p: Params): Stage {
   const [a, b, c, diff] = S4[p.s4]
