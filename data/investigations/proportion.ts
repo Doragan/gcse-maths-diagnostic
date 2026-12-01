@@ -918,8 +918,8 @@ export const proportionInvestigation: Investigation = {
       'explain why 7 pens do not cost £3 more than 4 pens costing £6',
     ],
   },
-  underConstruction: 'This one is new and still being worked on. The maths is right, but the '
-    + 'wording and the questions at the end of each section may still change.',
+  // Out of construction 2026-12-01, after the reviewer's rounds (#293–#318)
+  // and with every section check published.
   parameters: {
     // One authored scenario per section, by index, so every number divides
     // exactly and the space stays small enough for the tests to walk.
