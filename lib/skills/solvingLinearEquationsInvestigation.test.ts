@@ -71,11 +71,16 @@ describe('section 1: the bars', () => {
         }
         // Nothing amber or blue left under the red while it shows: whatever it
         // covers has stepped aside by the time it appears.
-        const redShows = change(red[0], 'opacity')![0]
+        const [redShows, redIn] = change(red[0], 'opacity')!
+        // And no blank moment between: the red is fully in within a frame of
+        // whatever it covers stepping aside — a quarter-second fade-in left the
+        // bar empty, then pale, there (a flicker, review 2026-12-01).
+        if (redIn - redShows > 0.02) problems.push(`${where} k=${k}: the red takes ${redIn - redShows}s to come in`)
         for (const r of rects) {
           if (!r.includes(`fill="${colors.warning}"`) && !r.includes(`fill="${colors.primary}"`)) continue
           const moved = change(r, 'width')
-          if (moved && moved[1] > redShows + 0.05) problems.push(`${where} k=${k}: a piece still under the red at ${redShows}s`)
+          if (moved && moved[1] > redShows + 0.02) problems.push(`${where} k=${k}: a piece still under the red at ${redShows}s`)
+          if (moved && moved[0] < redShows - 0.02) problems.push(`${where} k=${k}: a piece steps aside before the red is there`)
         }
         if (!rects.some(r => r.includes(`fill="${colors.primary}"`))) problems.push(`${where} k=${k}: no blue x pieces`)
       }
