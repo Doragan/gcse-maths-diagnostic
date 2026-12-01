@@ -101,50 +101,71 @@ const NUMBER = colors.warning
 const TAKEN = colors.danger
 
 /**
- * Taking k off both bars, in time: the k shows on the end of each bar as a
- * piece of its own, then fades as the bars shrink, leaving a dashed outline
- * where it was. (It used to shrink straight away, before the student had seen
- * what was going: review, 2026-12-01.) Then, when the x pieces are left on
- * their own, the right bar splits under them.
+ * Taking k off both bars, in time. The k shows on the end of each bar as a
+ * piece of its own, in red — and only red: what was under it steps aside the
+ * moment it shows, or the half-transparent red over the amber read as orange
+ * (review, 2026-12-01). Then the red piece shrinks back to the bar's new end,
+ * leaving a dashed outline where it was. When the x pieces are left on their
+ * own, the right bar then splits under them.
+ *
+ * Taking off MORE than the number added cuts into the x pieces: the red runs
+ * past the number into the last x piece, and the left side becomes ax minus
+ * something — still true, but the x pieces are no longer whole (review,
+ * 2026-12-01: the box allows up to 10, past b, to show it).
  */
 const TAKE_SHOW = 0.3
 const SHRINK_START = 1.4
 const SHRINK_END = 2.2
 const SPLIT_AT = 2.5
+/** The most the student may take off: past the number added, so too much can be tried. */
+const TAKE_MAX = 10
+
+/** The left side once k has been taken off: ax + (b − k), ax alone, or ax − (k − b). */
+const leftAfter = (a: number, b: number, k: number) =>
+  (k === b ? xs(a) : k < b ? `${xs(a)} + ${b - k}` : `${xs(a)} − ${k - b}`)
 
 /** The equation once k has been taken off both sides. */
-const balanced = (a: number, b: number, c: number, k: number) =>
-  (k === b ? `${xs(a)} = ${c - b}` : `${xs(a)} + ${b - k} = ${c - k}`)
+const balanced = (a: number, b: number, c: number, k: number) => `${leftAfter(a, b, k)} = ${c - k}`
 
 function balanceBars(a: number, b: number, x: number, k: number, animate: boolean): RenderedGrid {
   const c = a * x + b
   const s = BAR_W / c
   const moving = animate && k > 0
-  /** The amount being taken off, on the end of a bar: its own piece, then gone. */
+  const cut = (c - k) * s
+  /**
+   * A piece clipped at the cut: whatever lay under the red steps aside the
+   * moment the red shows, so the red is never seen over it.
+   */
+  const clipped = (from: number, to: number, fill: 'light' | 'shaded', tone: string) => {
+    const end = Math.min(to, Math.max(from, cut))
+    return {
+      from, to: end, fill, tone,
+      ...(moving && end < to ? { grow: { from: to - from, start: TAKE_SHOW, end: TAKE_SHOW + 0.01 } } : {}),
+    }
+  }
+  /** What is taken off, on the end of a bar: red, then shrinking back to the new end; then an outline. */
   const taken = (): BarModel['pieces'][number][] => (k > 0
     ? [
-        ...(moving ? [{ from: (c - k) * s, to: c * s, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, vanish: SHRINK_START }] : []),
-        { from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
+        ...(moving ? [{
+          from: cut, to: cut, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW,
+          grow: { from: k * s, start: SHRINK_START, end: SHRINK_END },
+        }] : []),
+        { from: cut, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
       ]
     : [])
-  /** What is left of a number piece, shrinking from its full length once the taken piece has been seen. */
-  const shrinking = (from: number, fullTo: number) => ({
-    from, to: (c - k) * s, fill: 'shaded' as const, tone: NUMBER,
-    ...(moving ? { grow: { from: fullTo - from, start: SHRINK_START, end: SHRINK_END } } : {}),
-  })
   const left: BarModel = {
     y: BAR_Y[0],
     height: BAR_H,
     pieces: [
-      ...Array.from({ length: a }, (_, j) => ({ from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const, tone: UNKNOWN })),
-      shrinking(a * x * s, c * s),
+      ...Array.from({ length: a }, (_, j) => clipped(j * x * s, (j + 1) * x * s, 'light', UNKNOWN)),
+      clipped(a * x * s, c * s, 'shaded', NUMBER),
       ...taken(),
     ],
   }
   const right: BarModel = {
     y: BAR_Y[1],
     height: BAR_H,
-    pieces: [shrinking(0, c * s), ...taken()],
+    pieces: [clipped(0, c * s, 'shaded', NUMBER), ...taken()],
   }
   const bars: BarModel[] = [left, right]
   const alone = k === b
@@ -158,13 +179,15 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
       ...(animate ? { appear: SPLIT_AT } : {}),
     })
   }
-  const leftSide = k === 0 ? `${xs(a)} + ${b}` : k === b ? xs(a) : `${xs(a)} + ${b - k}`
+  const leftSide = k === 0 ? `${xs(a)} + ${b}` : leftAfter(a, b, k)
   // The sides' new names once the bars have shrunk, not before: "3x + 7" over
   // a bar still showing the 8 read as the change already made (seen live).
   const after = moving ? { appear: SHRINK_END } : {}
+  // Centred over what is LEFT of each bar: over the whole width, a big take-off
+  // put the name on top of its "−10" (seen in the label test).
   const labels: GridLabel[] = [
-    { x: fitLabel(BAR_W / 2, `left side: ${leftSide}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftSide}`, dy: -6, ...after },
-    { x: fitLabel(BAR_W / 2, `right side: ${c - k}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c - k}`, dy: -6, ...after },
+    { x: fitLabel(cut / 2, `left side: ${leftSide}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftSide}`, dy: -6, ...after },
+    { x: fitLabel(cut / 2, `right side: ${c - k}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c - k}`, dy: -6, ...after },
   ]
   // What is taken off, named over the end of each bar as it shows.
   if (k > 0) {
@@ -175,7 +198,10 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
       })
     }
   }
-  for (let j = 0; j < a; j++) labels.push({ x: (j + 0.5) * x * s, y: BAR_Y[0] + BAR_H / 2, text: 'x', dy: 4 })
+  // An x piece keeps its name only while it is whole.
+  for (let j = 0; j < a; j++) {
+    if ((j + 1) * x * s <= cut + 1e-9) labels.push({ x: (j + 0.5) * x * s, y: BAR_Y[0] + BAR_H / 2, text: 'x', dy: 4 })
+  }
   if (b - k > 0) {
     labels.push({
       x: (a * x + (b - k) / 2) * s, y: BAR_Y[0] + BAR_H / 2, text: String(b - k), dy: 4,
@@ -199,7 +225,9 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
     ? `${xs(a)} + ${b} = ${c}: the bars are the same length`
     : alone
       ? `${xs(a)} = ${c - b}, so each x is ${c - b} ÷ ${a} = ${x}`
-      : `${k} off both: ${balanced(a, b, c, k)}`
+      : k > b
+        ? `${k} off both: ${balanced(a, b, c, k)}. Too much — ${k - b} came off an x piece.`
+        : `${k} off both: ${balanced(a, b, c, k)}`
   labels.push({
     x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15,
     ...(moving ? { appear: alone ? SPLIT_AT + 0.2 * (a + 1) : SHRINK_END } : {}),
@@ -314,8 +342,10 @@ function stageOne(p: Params): Stage {
       name: 'taken off',
       verb: 'try',
       prompt: 'Take the same amount off both bars, and watch what is left of each.',
-      hint: `A whole number from 1 to ${b}.`,
-      domain: { min: 1, max: b, step: 1 },
+      // Up to 10, past the number added: the hint does not give that number
+      // away, and taking off too much shows what goes wrong (review, 2026-12-01).
+      hint: `A whole number from 1 to ${TAKE_MAX}.`,
+      domain: { min: 1, max: TAKE_MAX, step: 1 },
       suggest: [1, b - 1],
       // Before a try, the bars as they started: nothing has been taken off yet.
       render: (drawn, current) => balanceBars(a, b, x, drawn[current] ?? 0, true),
