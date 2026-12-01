@@ -152,6 +152,9 @@ describe('section 1: the bars', () => {
         const x = (cc - b) / a
         const pieces = Math.ceil((k - b) / x - 1e-9)
         expect(outline, `${where} k=${k}`).toHaveLength(pieces)
+        // And the caption counts them.
+        const caption = (c.render!([k], 0).labels ?? []).map(l => l.text).find(t => t.startsWith('Too much'))
+        expect(caption, `${where} k=${k}`).toBe(`Too much: the ${k - b} outlined in red came off ${pieces === 1 ? 'an x piece' : `${pieces} x pieces`}.`)
         const sorted = [...outline].sort((p, q) => p.x - q.x)
         expect(sorted.every(o => o.y === 20), `${where} k=${k}`).toBe(true)
         expect(sorted[0].x, `${where} k=${k}`).toBeCloseTo((cc - k) * s, 3)

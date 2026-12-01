@@ -261,13 +261,15 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
       ...(moving ? { appear: SHRINK_END } : {}),
     })
   }
+  /** How many x pieces taking off too much ate into. */
+  const cutInto = Math.ceil((k - b) / x - 1e-9)
   const working = k === 0
     ? `${xs(a)} + ${b} = ${c}: the bars are the same length`
     : alone
       ? `${xs(a)} = ${c - b}, so each x is ${c - b} ÷ ${a} = ${x}`
       : k > b
         // The equation is over the top bar and in the table; the caption is the warning.
-        ? `Too much: the ${k - b} outlined in red came off an x piece.`
+        ? `Too much: the ${k - b} outlined in red came off ${cutInto === 1 ? 'an x piece' : `${cutInto} x pieces`}.`
         : `${k} off both: ${balanced(a, b, c, k)}`
   labels.push({
     x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15,
