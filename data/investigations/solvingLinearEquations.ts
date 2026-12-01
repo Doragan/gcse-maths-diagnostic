@@ -163,29 +163,35 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
     : [])
   /**
    * The top bar's, when more than b is taken off: the red split where the
-   * number ends. It shrinks off the number first and then on into the x
-   * piece, at the bottom bar's pace, and what it took from the x piece stays
-   * outlined in red — the amount that should not have come off (review,
+   * number ends, and again at every edge between x pieces it runs past. It
+   * shrinks off a piece at a time, the number first, at the bottom bar's pace;
+   * and what it took from the x pieces stays outlined in red, one outline per
+   * x piece, so taking off more than one x shows each x it ate into (review,
    * 2026-12-01).
    */
   const xEnd = a * x * s
-  const over = (k - b) * s
-  const shrinkMid = SHRINK_START + ((SHRINK_END - SHRINK_START) * b) / k
+  /** When the shrinking end of the top bar passes `p`. */
+  const passes = (p: number) => SHRINK_START + ((SHRINK_END - SHRINK_START) * (c * s - p)) / (k * s)
+  /** [from, to] of each part taken off the top bar, right to left: the number, then each x piece cut. */
+  const parts = (): [number, number][] => {
+    const edges = [c * s, xEnd]
+    for (let j = a - 1; j >= 0 && j * x * s > cut + 1e-9; j--) edges.push(j * x * s)
+    edges.push(cut)
+    return edges.slice(1).map((lo, i) => [lo, edges[i]] as [number, number]).filter(([lo, hi]) => hi - lo > 1e-9)
+  }
   const takenTop = (): BarModel['pieces'][number][] => (k > b
-    ? [
-        ...(moving ? [
-          {
-            from: xEnd, to: xEnd, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
-            grow: { from: b * s, start: SHRINK_START, end: shrinkMid },
-          },
-          {
-            from: cut, to: cut, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
-            grow: { from: over, start: shrinkMid, end: SHRINK_END },
-          },
-        ] : []),
-        { from: xEnd, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
-        { from: cut, to: xEnd, fill: 'removed' as const, tone: TAKEN, ...(moving ? { appear: SHRINK_END } : {}) },
-      ]
+    ? parts().flatMap(([lo, hi]) => [
+        ...(moving ? [{
+          from: lo, to: lo, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
+          grow: { from: hi - lo, start: passes(hi), end: passes(lo) },
+        }] : []),
+        {
+          from: lo, to: hi, fill: 'removed' as const,
+          // Red where it came off an x piece; the number's, the usual outline.
+          ...(hi <= xEnd + 1e-9 ? { tone: TAKEN } : {}),
+          ...(moving ? { appear: SHRINK_END } : {}),
+        },
+      ])
     : taken())
   const left: BarModel = {
     y: BAR_Y[0],

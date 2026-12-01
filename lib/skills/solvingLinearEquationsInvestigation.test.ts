@@ -68,14 +68,17 @@ describe('section 1: the bars', () => {
     const problems: string[] = []
     each((stages, where) => {
       const c = stages[0].control!
-      const [, , b] = ownEquation(stages[0]).match(/^(\d+)x \+ (\d+) =/)!.map(Number)
+      const [, a, b, cc] = ownEquation(stages[0]).match(/^(\d+)x \+ (\d+) = (\d+)$/)!.map(Number)
+      const x = (cc - b) / a
       for (const k of controlValues(c)) {
         const rects = c.render!([k], 0)!.background.match(/<rect[^>]*>(?:<animate[^>]*\/>)*(?:<\/rect>)?/g) ?? []
-        // The solid red: one per bar — and on the top bar, split in two where
-        // the number ends when more than it is taken off. (The red OUTLINE of
-        // what came off an x piece is not solid, and is tested below.)
+        // The solid red: one per bar — and on the top bar, split where the
+        // number ends and at each x piece it runs into, when more than the
+        // number is taken off. (The red OUTLINES of what came off the x pieces
+        // are not solid, and are tested below.)
         const red = rects.filter(r => r.includes(`fill="${colors.danger}" fill-opacity="0.5"`))
-        if (red.length !== (k > b ? 3 : 2)) { problems.push(`${where} k=${k}: ${red.length} red pieces`); continue }
+        const expected = k > b ? 2 + Math.ceil((k - b) / x - 1e-9) : 2
+        if (red.length !== expected) { problems.push(`${where} k=${k}: ${red.length} red pieces, not ${expected}`); continue }
         for (const r of red) {
           // Ends gone (no width), and fades in BEFORE it starts to shrink.
           if (!/width="0"/.test(r)) problems.push(`${where} k=${k}: the red piece does not end gone`)
@@ -142,20 +145,32 @@ describe('section 1: the bars', () => {
           expect(outline, `${where} k=${k}`).toHaveLength(0)
           continue
         }
-        // One, on the top bar, exactly the part of the x pieces taken: from the
-        // bar's new end to where the x pieces ended.
-        expect(outline, `${where} k=${k}`).toHaveLength(1)
-        const [o] = outline
-        expect(o.y, `${where} k=${k}`).toBe(20)
-        expect(o.x, `${where} k=${k}`).toBeCloseTo((cc - k) * s, 3)
-        expect(o.x + o.w, `${where} k=${k}`).toBeCloseTo(a * ((cc - b) / a) * s, 3)
-        // Shown once the bars have shrunk, not over the red.
-        expect(starts(o, 'opacity'), `${where} k=${k}`).toBeCloseTo(2.2, 3)
-        // And the red goes off the number first, then on into the x piece.
+        // On the top bar, exactly the part of the x pieces taken — from the
+        // bar's new end to where the x pieces ended — as one outline per x
+        // piece it came off: taking more than one x shows each x (review,
+        // 2026-12-01).
+        const x = (cc - b) / a
+        const pieces = Math.ceil((k - b) / x - 1e-9)
+        expect(outline, `${where} k=${k}`).toHaveLength(pieces)
+        const sorted = [...outline].sort((p, q) => p.x - q.x)
+        expect(sorted.every(o => o.y === 20), `${where} k=${k}`).toBe(true)
+        expect(sorted[0].x, `${where} k=${k}`).toBeCloseTo((cc - k) * s, 3)
+        expect(sorted.at(-1)!.x + sorted.at(-1)!.w, `${where} k=${k}`).toBeCloseTo(a * x * s, 3)
+        sorted.forEach((o, i) => {
+          // No wider than one x, end to end, and every edge but the first on an x piece's edge.
+          expect(o.w, `${where} k=${k}`).toBeLessThanOrEqual(x * s + 1e-3)
+          if (i > 0) {
+            expect(o.x, `${where} k=${k}`).toBeCloseTo(sorted[i - 1].x + sorted[i - 1].w, 3)
+            expect((o.x / (x * s)) % 1 < 1e-3 || (o.x / (x * s)) % 1 > 1 - 1e-3, `${where} k=${k}: ${o.x}`).toBe(true)
+          }
+          // Shown once the bars have shrunk, not over the red.
+          expect(starts(o, 'opacity'), `${where} k=${k}`).toBeCloseTo(2.2, 3)
+        })
+        // And the red goes off a piece at a time, right to left: the number first.
         const solid = all.filter(r => r.y === 20 && r.svg.includes(`fill="${colors.danger}" fill-opacity="0.5"`))
-        expect(solid, `${where} k=${k}`).toHaveLength(2)
-        const [first, second] = [...solid].sort((p, q) => starts(p, 'width') - starts(q, 'width'))
-        expect(first.x, `${where} k=${k}`).toBeGreaterThan(second.x)
+        expect(solid, `${where} k=${k}`).toHaveLength(pieces + 1)
+        const inTurn = [...solid].sort((p, q) => starts(p, 'width') - starts(q, 'width'))
+        inTurn.slice(1).forEach((p, i) => expect(p.x, `${where} k=${k}`).toBeLessThan(inTurn[i].x))
       }
     })
   })
