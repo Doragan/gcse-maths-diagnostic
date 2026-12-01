@@ -20,6 +20,16 @@ const each = (fn: (stages: readonly Stage[], where: string) => void) => {
 const equationBlocks = (stage: Stage) =>
   (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' }> => b.kind !== 'ratioTable')
 
+/**
+ * The equation section 1 is about once its build-up is over: the one the
+ * student builds the bars for (review, 2026-12-01), not the one watched.
+ */
+const ownEquation = (stage: Stage): string => /bars for (.+?) yourself/.exec(stage.build!.yours!.prompt)![1]
+
+/** The equation a stage opens on, and section 1's own as well. */
+const opening = (stage: Stage): string[] =>
+  [stage.ask.split('\n')[0], ...(stage.build?.yours ? [ownEquation(stage)] : [])]
+
 /** The x a last line names: "x = 5" or "5 = x". */
 const named = (line: string): number | null => {
   const m = /^x = (−?\d+(?:\.\d+)?)$/.exec(line) ?? /^(−?\d+(?:\.\d+)?) = x$/.exec(line)
@@ -91,10 +101,11 @@ describe('section 1: the bars', () => {
   it('cuts into an x piece when more than the number added is taken off, and says so (2026-12-01)', () => {
     each((stages, where) => {
       const c = stages[0].control!
-      const [, a, b] = stages[0].ask.match(/^(\d+)x \+ (\d+) =/)!.map(Number)
+      const own = ownEquation(stages[0])
+      const [, a, b] = own.match(/^(\d+)x \+ (\d+) =/)!.map(Number)
       expect(c.domain.max, where).toBe(10)
       const k = b + 1
-      expect(c.row!(k)[1], where).toBe(`${a}x − 1 = ${a * Number(stages[0].ask.match(/= (\d+)/)![1]) / a - k}`)
+      expect(c.row!(k)[1], where).toBe(`${a}x − 1 = ${Number(own.match(/= (\d+)/)![1]) - k}`)
       const words = (c.render!([k], 0).labels ?? []).map(l => l.text)
       expect(words.some(w => /Too much — 1 came off an x piece/.test(w)), where).toBe(true)
       // The cut x piece loses its name: only the whole ones keep "x".
@@ -120,11 +131,106 @@ describe('section 1: the bars', () => {
     })
   })
 
+  it('has the student build bars of their own after the build-up, for a different equation (2026-12-01)', () => {
+    const X = { kind: 'letter' } as const
+    const num = (value: number) => ({ kind: 'number', value } as const)
+    each((stages, where) => {
+      const yours = stages[0].build!.yours!
+      const own = ownEquation(stages[0])
+      const [, a, b, c] = own.match(/^(\d+)x \+ (\d+) = (\d+)$/)!.map(Number)
+      // Not the equation just watched, nor the same number of x pieces.
+      const watched = stages[0].ask.split('\n')[0]
+      expect(own, where).not.toBe(watched)
+      expect(Number(watched.match(/^(\d+)x/)![1]), where).not.toBe(a)
+
+      const xs = (k: number) => Array.from({ length: k }, () => X)
+      // Built right — in any order, a number split in two — and it is right.
+      expect(yours.mark({ top: [...xs(a), num(b)], bottom: [num(c)] }), where).toBeNull()
+      expect(yours.mark({ top: [num(b), ...xs(a)], bottom: [num(c - 1), num(1)] }), where).toBeNull()
+
+      // Every likely slip is caught, and named.
+      const slips: [string, Parameters<typeof yours.mark>[0], RegExp][] = [
+        ['nothing on top', { top: [], bottom: [num(c)] }, /needs \d+ x pieces/],
+        ['one x piece short', { top: [...xs(a - 1), num(b)], bottom: [num(c)] }, new RegExp(`it has ${a - 1}`)],
+        ['one x piece over', { top: [...xs(a + 1), num(b)], bottom: [num(c)] }, new RegExp(`it has ${a + 1}`)],
+        ['ax as one piece', { top: [X, num(b)], bottom: [num(c)] }, /it has 1/],
+        ['the number left off', { top: xs(a), bottom: [num(c)] }, new RegExp(`the ${b} on the end is missing`)],
+        ['the wrong number', { top: [...xs(a), num(b + 1)], bottom: [num(c)] }, new RegExp(`come to ${b + 1}`)],
+        ['an x on the bottom', { top: [...xs(a), num(b)], bottom: [X, num(c)] }, /no x in it/],
+        ['the bottom left empty', { top: [...xs(a), num(b)], bottom: [] }, /still empty/],
+        ['the bottom too short', { top: [...xs(a), num(b)], bottom: [num(c - b)] }, new RegExp(`comes to ${c - b}`)],
+        ['the sides swapped', { top: [num(c)], bottom: [...xs(a), num(b)] }, /needs \d+ x pieces/],
+      ]
+      for (const [what, bars, says] of slips) {
+        const said = yours.mark(bars)
+        expect(said, `${where}: ${what}`).not.toBeNull()
+        expect(said!, `${where}: ${what}`).toMatch(says)
+        // The bars are top and bottom on the page, never left and right.
+        expect(said!, `${where}: ${what}`).not.toMatch(/(left|right) bar/)
+      }
+    })
+  })
+
+  it('draws the student\'s bars as they build them, the same length once right, and never off the page', () => {
+    const X = { kind: 'letter' } as const
+    const num = (value: number) => ({ kind: 'number', value } as const)
+    /** Each bar's [left end, right end] in the drawing, top bar first. */
+    const ends = (svg: string) => {
+      const rects = [...svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)"/g)]
+        .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]) }))
+      return [...new Set(rects.map(r => r.y))].sort((p, q) => q - p).map(y => {
+        const on = rects.filter(r => r.y === y)
+        return [Math.min(...on.map(r => r.x)), Math.max(...on.map(r => r.x + r.w))]
+      })
+    }
+    each((stages, where) => {
+      const yours = stages[0].build!.yours!
+      const [, a, b, c] = ownEquation(stages[0]).match(/^(\d+)x \+ (\d+) = (\d+)$/)!.map(Number)
+      const xs = Array.from({ length: a }, () => X)
+
+      // Empty: nothing drawn, and each side says so.
+      const empty = yours.render({ top: [], bottom: [] })
+      expect(empty.background, where).not.toMatch(/<rect/)
+      expect((empty.labels ?? []).filter(l => /nothing yet/.test(l.text)), where).toHaveLength(2)
+
+      // Built right: the same length, a line where both end, and the sides named as the equation does.
+      const right = yours.render({ top: [...xs, num(b)], bottom: [num(c)] })
+      const [top, bottom] = ends(right.background)
+      // To the 4 places the drawing writes widths to.
+      expect(top[1], where).toBeCloseTo(bottom[1], 3)
+      expect(right.background, where).toMatch(/stroke-dasharray/)
+      const words = (right.labels ?? []).map(l => l.text)
+      expect(words, where).toContain(`left side: ${a}x + ${b}`)
+      expect(words, where).toContain(`right side: ${c}`)
+
+      // Built wrong: visibly not the same length, and no line claiming they end together.
+      const short = yours.render({ top: [...xs], bottom: [num(c)] })
+      const [t2, b2] = ends(short.background)
+      expect(t2[1], where).toBeLessThan(b2[1] - 1)
+      expect(short.background, where).not.toMatch(/stroke-dasharray/)
+
+      // Built as long as the boxes allow: still on the page.
+      const huge = yours.render({ top: Array.from({ length: 10 }, () => num(99)), bottom: [num(c)] })
+      for (const [, end] of ends(huge.background)) expect(end, where).toBeLessThanOrEqual(60 + 1e-3)
+    })
+  })
+
+  it('calls the bars top and bottom, as the page draws them, never left and right', () => {
+    each((stages, where) => {
+      // Functions drop out of JSON, so this is every string the section shows outright.
+      expect(JSON.stringify(stages[0]), where).not.toMatch(/(left|right) bar/)
+      const c = stages[0].control!
+      for (const v of controlValues(c)) {
+        expect(c.coverage!([v]) ?? '', where).not.toMatch(/(left|right) bar/)
+      }
+    })
+  })
+
   it('writes a true equation in every row, for every amount taken off', () => {
     const problems: string[] = []
     each((stages, where) => {
       const c = stages[0].control!
-      const x = solutionOf(stages[0].ask.split('\n')[0], 'x')!
+      const x = solutionOf(ownEquation(stages[0]), 'x')!
       for (const v of controlValues(c)) {
         const eq = c.row!(v)[1]
         if (!holdsAt(eq, 'x', x)) problems.push(`${where}: "${eq}" is false at x = ${x}`)
@@ -294,7 +400,7 @@ describe('no two slips read alike', () => {
     const problems: string[] = []
     each((stages, where) => {
       for (const stage of stages) {
-        for (const eq of [stage.ask.split('\n')[0], ...equationBlocks(stage).map(b => b.start)]) {
+        for (const eq of [...opening(stage), ...equationBlocks(stage).map(b => b.start)]) {
           if (!eq.includes('=')) continue
           const x = solutionOf(eq, 'x')
           const nums = (eq.match(/\d+/g) ?? []).map(Number)
@@ -312,7 +418,7 @@ describe('no two slips read alike', () => {
     const problems: string[] = []
     each((stages, where) => {
       for (const stage of stages) {
-        for (const b of [stage.ask.split('\n')[0], ...equationBlocks(stage).map(b => b.start)]) {
+        for (const b of [...opening(stage), ...equationBlocks(stage).map(b => b.start)]) {
           if (!b.includes('=')) continue
           const nums = b.match(/\d+/g) ?? []
           if (new Set(nums).size !== nums.length) problems.push(`${where}: ${b}`)

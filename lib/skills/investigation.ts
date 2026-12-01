@@ -631,10 +631,11 @@ export function stageComplete(
  * than one that does not exist. 0 means the step is absent.
  */
 export function stepNumbers(stage: Stage): {
-  predict: number; draw: number; blocks: number[]; rule: number; check: number
+  yours: number; predict: number; draw: number; blocks: number[]; rule: number; check: number
 } {
   let n = 0
   return {
+    yours: stage.build?.yours ? ++n : 0,
     predict: stage.predict ? ++n : 0,
     draw: stage.control ? ++n : 0,
     blocks: (stage.blocks ?? []).map(() => ++n),

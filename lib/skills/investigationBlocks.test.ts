@@ -160,9 +160,9 @@ describe('a section made of blocks', () => {
       conclude: { sentence: ['a ', '.'], slots: [{ options: ['b', 'c'], correct: 0, diagnosis: ['', 'd'], misconception: ['', ''] }], because: 'e' },
       check: [{ questionId: 'q', because: 'f' }],
     }
-    expect(stepNumbers(stage)).toEqual({ predict: 0, draw: 0, blocks: [1, 2], rule: 3, check: 4 })
+    expect(stepNumbers(stage)).toEqual({ yours: 0, predict: 0, draw: 0, blocks: [1, 2], rule: 3, check: 4 })
     const ruleless = { ...stage, conclude: undefined }
-    expect(stepNumbers(ruleless)).toEqual({ predict: 0, draw: 0, blocks: [1, 2], rule: 0, check: 3 })
+    expect(stepNumbers(ruleless)).toEqual({ yours: 0, predict: 0, draw: 0, blocks: [1, 2], rule: 0, check: 3 })
   })
 })
 

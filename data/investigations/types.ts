@@ -307,6 +307,30 @@ export type Slot = {
   misconception: readonly string[]
 }
 
+/** A piece the student puts on a bar: one of the letter, or a number. */
+export type BuiltPiece = { kind: 'letter' } | { kind: 'number'; value: number }
+
+/** Two bars as the student has built them, top then bottom. */
+export type BuiltBars = { top: readonly BuiltPiece[]; bottom: readonly BuiltPiece[] }
+
+/**
+ * Bars the student builds for an equation, piece by piece: a letter piece or
+ * a number at a time, onto the top bar (the left side) or the bottom (the
+ * right), then checked. The figure redraws with every piece, so a bar that
+ * comes out too long or too short shows it.
+ */
+export type BarBuild = {
+  /** What to build: "Now build the bars for 2x + 5 = 17 yourself." */
+  prompt: string
+  /** The letter on the pieces, "x". */
+  letter: string
+  render: (bars: BuiltBars) => RenderedGrid
+  /** What is wrong with the bars as built, or null when they are right. */
+  mark: (bars: BuiltBars) => string | null
+  /** Said once they are right. */
+  right: string
+}
+
 export type Stage = {
   /**
    * A few words naming what this stage is about — "Up, then down". Shown after
@@ -349,7 +373,16 @@ export type Stage = {
    * by piece (review, 2026-12-01). The prediction opens once the last step
    * has been reached. Its last step stands in for `figure`.
    */
-  build?: { steps: readonly string[]; render: (step: number) => RenderedGrid }
+  build?: {
+    steps: readonly string[]
+    render: (step: number) => RenderedGrid
+    /**
+     * Then the student builds a picture of their own, the same way, before
+     * the prediction opens: watching bars built is not the same as building
+     * them (review, 2026-12-01). See `BarBuild`.
+     */
+    yours?: BarBuild
+  }
   /**
    * The commitment before anything moves. Absent on a section that does not
    * open with a guess — one that opens on a worked example, say — which then

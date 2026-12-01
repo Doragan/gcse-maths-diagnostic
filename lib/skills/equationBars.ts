@@ -11,7 +11,7 @@ import { colors } from '../styles'
 // Each side of a line like "4x − 7 = 25" is read as (p lots of x) + q and
 // drawn with the TRUE value of x: p blue x pieces, then q as an amber piece on
 // the end — or, where q is negative, the last |q| of the x pieces marked red,
-// taken away. A dashed line marks where the left bar ends. On a true line both
+// taken away. A dashed line marks where the top bar ends. On a true line both
 // bars end there; on a line with a slip in it they do not, and that is the
 // picture of the slip.
 //
