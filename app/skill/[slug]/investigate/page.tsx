@@ -593,8 +593,10 @@ export default function InvestigatePage() {
           const cold = entry?.section === i && !(i > 0 && states[i - 1].done)
           const ask = cold && stage.coldAsk ? stage.coldAsk : stage.ask
           const predict = stage.predict
-          // Everything after the prediction waits for it — or, with none, opens at once.
-          const opened = !predict || st.predicted
+          // Everything after the prediction waits for it, and for any build-up
+          // and bars of the student's own before it — or, with none, opens at once.
+          const ready = (!stage.build || st.built) && (!stage.build?.yours || st.barBuild.right)
+          const opened = ready && (!predict || st.predicted)
           const blocksDone = (stage.blocks ?? []).every((b, k) => blockDone(b, blockFacts(st.blocks[k])))
           return (
             <section key={i} style={{ ...styles.card, opacity: locked ? 0.5 : 1 }}>
@@ -658,6 +660,7 @@ export default function InvestigatePage() {
                       state={st.barBuild}
                       update={patch => update(i, { barBuild: { ...st.barBuild, ...patch } })}
                       n={step.yours}
+                      show={grid => (reduceMotion ? still(grid) : grid)}
                       prose={prose}
                       styles={styles}
                     />
@@ -665,7 +668,7 @@ export default function InvestigatePage() {
 
                   {/* 1 · predict — when the section opens with one, and once any
                       build-up has been stepped through, and their own bars built */}
-                  {predict && (!stage.build || st.built) && (!stage.build?.yours || st.barBuild.right) && (<>
+                  {predict && ready && (<>
                   <p style={styles.phase}>{step.predict} · Predict</p>
                   <p style={styles.prompt}>{prose(predict.prompt)}</p>
 

@@ -307,25 +307,35 @@ export type Slot = {
   misconception: readonly string[]
 }
 
-/** A piece the student puts on a bar: one of the letter, or a number. */
-export type BuiltPiece = { kind: 'letter' } | { kind: 'number'; value: number }
+/**
+ * One bar as the student has set it: how many letter pieces, then the number
+ * on the end (0 for none). One number, not a list: pieces added one at a time
+ * drew 3 + 4 as two pieces and let an x land after the number, neither of
+ * which the rest of the section ever says (review, 2026-12-01).
+ */
+export type BuiltSide = { letters: number; number: number }
 
-/** Two bars as the student has built them, top then bottom. */
-export type BuiltBars = { top: readonly BuiltPiece[]; bottom: readonly BuiltPiece[] }
+/** Two bars as the student has set them, top then bottom. */
+export type BuiltBars = { top: BuiltSide; bottom: BuiltSide }
 
 /**
- * Bars the student builds for an equation, piece by piece: a letter piece or
- * a number at a time, onto the top bar (the left side) or the bottom (the
- * right), then checked. The figure redraws with every piece, so a bar that
- * comes out too long or too short shows it.
+ * Bars the student builds for an equation: on each bar, how many letter
+ * pieces and what number, then checked. The figure redraws as they go.
  */
 export type BarBuild = {
   /** What to build: "Now build the bars for 2x + 5 = 17 yourself." */
   prompt: string
   /** The letter on the pieces, "x". */
   letter: string
-  render: (bars: BuiltBars) => RenderedGrid
-  /** What is wrong with the bars as built, or null when they are right. */
+  /**
+   * The bars as set. Until they are `right`, a letter piece is drawn at a
+   * length that means nothing: the student cannot know how long x is, so the
+   * picture should not know either — drawn true, it showed bars that were
+   * wrong as visibly wrong before they were checked (review, 2026-12-01).
+   * Once right, the pieces stretch to the length the equation makes them.
+   */
+  render: (bars: BuiltBars, right: boolean) => RenderedGrid
+  /** What is wrong with the bars as set, or null when they are right. */
   mark: (bars: BuiltBars) => string | null
   /** Said once they are right. */
   right: string

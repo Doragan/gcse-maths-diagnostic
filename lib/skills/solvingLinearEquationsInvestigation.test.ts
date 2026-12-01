@@ -132,8 +132,7 @@ describe('section 1: the bars', () => {
   })
 
   it('has the student build bars of their own after the build-up, for a different equation (2026-12-01)', () => {
-    const X = { kind: 'letter' } as const
-    const num = (value: number) => ({ kind: 'number', value } as const)
+    const side = (letters: number, number: number) => ({ letters, number })
     each((stages, where) => {
       const yours = stages[0].build!.yours!
       const own = ownEquation(stages[0])
@@ -143,23 +142,19 @@ describe('section 1: the bars', () => {
       expect(own, where).not.toBe(watched)
       expect(Number(watched.match(/^(\d+)x/)![1]), where).not.toBe(a)
 
-      const xs = (k: number) => Array.from({ length: k }, () => X)
-      // Built right — in any order, a number split in two — and it is right.
-      expect(yours.mark({ top: [...xs(a), num(b)], bottom: [num(c)] }), where).toBeNull()
-      expect(yours.mark({ top: [num(b), ...xs(a)], bottom: [num(c - 1), num(1)] }), where).toBeNull()
+      expect(yours.mark({ top: side(a, b), bottom: side(0, c) }), where).toBeNull()
 
       // Every likely slip is caught, and named.
       const slips: [string, Parameters<typeof yours.mark>[0], RegExp][] = [
-        ['nothing on top', { top: [], bottom: [num(c)] }, /needs \d+ x pieces/],
-        ['one x piece short', { top: [...xs(a - 1), num(b)], bottom: [num(c)] }, new RegExp(`it has ${a - 1}`)],
-        ['one x piece over', { top: [...xs(a + 1), num(b)], bottom: [num(c)] }, new RegExp(`it has ${a + 1}`)],
-        ['ax as one piece', { top: [X, num(b)], bottom: [num(c)] }, /it has 1/],
-        ['the number left off', { top: xs(a), bottom: [num(c)] }, new RegExp(`the ${b} on the end is missing`)],
-        ['the wrong number', { top: [...xs(a), num(b + 1)], bottom: [num(c)] }, new RegExp(`come to ${b + 1}`)],
-        ['an x on the bottom', { top: [...xs(a), num(b)], bottom: [X, num(c)] }, /no x in it/],
-        ['the bottom left empty', { top: [...xs(a), num(b)], bottom: [] }, /still empty/],
-        ['the bottom too short', { top: [...xs(a), num(b)], bottom: [num(c - b)] }, new RegExp(`comes to ${c - b}`)],
-        ['the sides swapped', { top: [num(c)], bottom: [...xs(a), num(b)] }, /needs \d+ x pieces/],
+        ['nothing on top', { top: side(0, 0), bottom: side(0, c) }, /needs \d+ x pieces/],
+        ['one x piece short', { top: side(a - 1, b), bottom: side(0, c) }, new RegExp(`it has ${a - 1}`)],
+        ['one x piece over', { top: side(a + 1, b), bottom: side(0, c) }, new RegExp(`it has ${a + 1}`)],
+        ['the number left off', { top: side(a, 0), bottom: side(0, c) }, new RegExp(`the ${b} on the end is missing`)],
+        ['the wrong number', { top: side(a, b + 1), bottom: side(0, c) }, new RegExp(`number is ${b + 1}`)],
+        ['an x on the bottom', { top: side(a, b), bottom: side(1, c) }, /no x in it/],
+        ['the bottom left empty', { top: side(a, b), bottom: side(0, 0) }, /no number yet/],
+        ['the bottom too short', { top: side(a, b), bottom: side(0, c - b) }, new RegExp(`number is ${c - b}`)],
+        ['the sides swapped', { top: side(0, c), bottom: side(a, b) }, /needs \d+ x pieces/],
       ]
       for (const [what, bars, says] of slips) {
         const said = yours.mark(bars)
@@ -171,47 +166,61 @@ describe('section 1: the bars', () => {
     })
   })
 
-  it('draws the student\'s bars as they build them, the same length once right, and never off the page', () => {
-    const X = { kind: 'letter' } as const
-    const num = (value: number) => ({ kind: 'number', value } as const)
-    /** Each bar's [left end, right end] in the drawing, top bar first. */
-    const ends = (svg: string) => {
-      const rects = [...svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)"/g)]
-        .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]) }))
-      return [...new Set(rects.map(r => r.y))].sort((p, q) => q - p).map(y => {
-        const on = rects.filter(r => r.y === y)
-        return [Math.min(...on.map(r => r.x)), Math.max(...on.map(r => r.x + r.w))]
-      })
-    }
+  it('draws x pieces any length while the bars are built, then stretches them to fit once right (2026-12-01)', () => {
+    const side = (letters: number, number: number) => ({ letters, number })
+    type Rect = { x: number; y: number; w: number; fill: string; svg: string }
+    /** Each rect, in its finished state, with its own markup. */
+    const rects = (svg: string): Rect[] =>
+      [...svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)"[^>]*fill="([^"]+)"[^>]*>(?:<animate[^>]*\/>)*/g)]
+        .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), fill: m[4], svg: m[0] }))
+    const xPieces = (svg: string) => rects(svg).filter(r => r.fill === colors.primary)
+    const onBar = (svg: string, y: number) => rects(svg).filter(r => r.y === y)
+    const end = (rs: Rect[]) => Math.max(...rs.map(r => r.x + r.w))
     each((stages, where) => {
       const yours = stages[0].build!.yours!
       const [, a, b, c] = ownEquation(stages[0]).match(/^(\d+)x \+ (\d+) = (\d+)$/)!.map(Number)
-      const xs = Array.from({ length: a }, () => X)
+      const x = (c - b) / a
+      const truth = (x * 60) / c
 
       // Empty: nothing drawn, and each side says so.
-      const empty = yours.render({ top: [], bottom: [] })
+      const empty = yours.render({ top: side(0, 0), bottom: side(0, 0) }, false)
       expect(empty.background, where).not.toMatch(/<rect/)
       expect((empty.labels ?? []).filter(l => /nothing yet/.test(l.text)), where).toHaveLength(2)
 
-      // Built right: the same length, a line where both end, and the sides named as the equation does.
-      const right = yours.render({ top: [...xs, num(b)], bottom: [num(c)] })
-      const [top, bottom] = ends(right.background)
-      // To the 4 places the drawing writes widths to.
-      expect(top[1], where).toBeCloseTo(bottom[1], 3)
-      expect(right.background, where).toMatch(/stroke-dasharray/)
-      const words = (right.labels ?? []).map(l => l.text)
-      expect(words, where).toContain(`left side: ${a}x + ${b}`)
-      expect(words, where).toContain(`right side: ${c}`)
+      // Set right but not yet checked: an x piece is the same length whatever
+      // the equation, well away from its true length — the picture does not
+      // know x, so it cannot show whether the bars match.
+      const set = yours.render({ top: side(a, b), bottom: side(0, c) }, false).background
+      const widths = new Set(xPieces(set).map(r => r.w))
+      expect(widths.size, where).toBe(1)
+      const any = [...widths][0]
+      expect(xPieces(yours.render({ top: side(a + 1, 1), bottom: side(0, 1) }, false).background)[0].w, where).toBe(any)
+      expect(Math.abs(any - truth), where).toBeGreaterThan(3)
+      expect(set, where).not.toMatch(/<animate/)
+      // The number sits after the x pieces, as one piece.
+      const topSet = onBar(set, 20)
+      expect(topSet.filter(r => r.fill === colors.warning), where).toHaveLength(1)
+      expect(topSet.find(r => r.fill === colors.warning)!.x, where).toBeCloseTo(a * any, 3)
 
-      // Built wrong: visibly not the same length, and no line claiming they end together.
-      const short = yours.render({ top: [...xs], bottom: [num(c)] })
-      const [t2, b2] = ends(short.background)
-      expect(t2[1], where).toBeLessThan(b2[1] - 1)
-      expect(short.background, where).not.toMatch(/stroke-dasharray/)
+      // Once right: both bars end together at the full width; the x pieces
+      // stretch to their true length and the number is carried along.
+      const done = yours.render({ top: side(a, b), bottom: side(0, c) }, true)
+      expect(end(onBar(done.background, 20)), where).toBeCloseTo(60, 3)
+      expect(end(onBar(done.background, 7)), where).toBeCloseTo(60, 3)
+      for (const r of xPieces(done.background)) {
+        expect(r.w, where).toBeCloseTo(truth, 3)
+        expect(r.svg, where).toMatch(new RegExp(`attributeName="width"[^>]*values="${any};${any};`))
+      }
+      const number = onBar(done.background, 20).find(r => r.fill === colors.warning)!
+      expect(number.svg, where).toMatch(/attributeName="x"/)
+      // What is inside the pieces shows once they have stopped moving.
+      for (const l of (done.labels ?? []).filter(l => l.text === 'x' || l.text === String(b))) {
+        expect(l.appear ?? 0, where).toBeGreaterThanOrEqual(1.3)
+      }
 
-      // Built as long as the boxes allow: still on the page.
-      const huge = yours.render({ top: Array.from({ length: 10 }, () => num(99)), bottom: [num(c)] })
-      for (const [, end] of ends(huge.background)) expect(end, where).toBeLessThanOrEqual(60 + 1e-3)
+      // Set as large as the controls allow: still on the page.
+      const huge = yours.render({ top: side(9, 99), bottom: side(9, 99) }, false).background
+      for (const y of [20, 7]) expect(end(onBar(huge, y)), where).toBeLessThanOrEqual(60 + 1e-3)
     })
   })
 
@@ -448,9 +457,10 @@ describe('no two slips read alike', () => {
 })
 
 describe('the sections\' shapes', () => {
-  it('predicts only where the idea is a relationship', () => {
+  it('predicts nowhere: section 1 opens on building bars instead (review, 2026-12-01)', () => {
     const stages = inv.build(draws[0])
-    expect(stages.map(s => !!s.predict)).toEqual([true, false, false, false])
+    expect(stages.map(s => !!s.predict)).toEqual([false, false, false, false])
+    expect(stages.map(s => !!s.build?.yours)).toEqual([true, false, false, false])
     expect(stages.map(s => (s.blocks ?? []).map(b => b.kind))).toEqual([
       [], ['solve', 'solve', 'solve'], ['mistake', 'mistake'], ['compare', 'solve'],
     ])
