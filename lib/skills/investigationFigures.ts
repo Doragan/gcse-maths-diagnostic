@@ -290,6 +290,19 @@ export type BarPiece = {
   grow?: { from: number; start: number; end: number }
   /** Fade in at this many seconds: a piece that only makes sense once the rest has moved. */
   appear?: number
+  /**
+   * Fade out at this many seconds: a piece shown on its own first — the
+   * amount about to be taken away — that goes as the bar shrinks. Its
+   * finished state is gone, so a still figure does not draw it.
+   */
+  vanish?: number
+  /**
+   * The piece's colour, in place of the primary blue, so different KINDS of
+   * piece read apart: an unknown against a number against an amount taken
+   * away (linear equations, review 2026-12-01). Never the only difference —
+   * every piece still carries its label.
+   */
+  tone?: string
 }
 
 export type BarModel = {
@@ -365,12 +378,12 @@ export function barModelGrid(opts: {
   /** viewBox units → axis units, so every stroke is the same thickness on screen. */
   const u = (vb: number) => +(vb * x.step / CELL).toFixed(4)
   const ink = `stroke="currentColor" stroke-width="${u(1.3)}"`
-  const fills: Record<BarFill, string> = {
+  const fillOf = (fill: BarFill, tone: string = colors.primary): string => ({
     empty: `fill="none" ${ink} stroke-opacity="0.85"`,
-    light: `fill="${colors.primary}" fill-opacity="0.14" ${ink} stroke-opacity="0.85"`,
-    shaded: `fill="${colors.primary}" fill-opacity="0.5" ${ink} stroke-opacity="0.9"`,
+    light: `fill="${tone}" fill-opacity="0.14" ${ink} stroke-opacity="0.85"`,
+    shaded: `fill="${tone}" fill-opacity="0.5" ${ink} stroke-opacity="0.9"`,
     removed: `fill="none" ${ink} stroke-opacity="0.55" stroke-dasharray="${u(4)} ${u(3)}"`,
-  }
+  })[fill]
 
   const parts: string[] = []
   for (const bar of bars) {
@@ -388,9 +401,16 @@ export function barModelGrid(opts: {
           : [[0, from], [end, w]]))
       }
       const at = Math.max(bar.appear ?? -1, p.appear ?? -1)
-      if (at >= 0) anims.push(fadeIn(at))
+      if (p.vanish !== undefined) {
+        // In, if it arrives later, then out: one opacity animation, since two
+        // on the same attribute would fight.
+        const t = p.vanish
+        anims.push(animate('opacity', at >= 0
+          ? [[0, 0], [at, 0], [at + 0.25, 1], [t, 1], [t + 0.3, 0]]
+          : [[0, 1], [t, 1], [t + 0.3, 0]]))
+      } else if (at >= 0) anims.push(fadeIn(at))
       const open = `<rect x="${p.from}" y="${bar.y}" width="${+w.toFixed(4)}" `
-        + `height="${bar.height}" ${fills[p.fill]}`
+        + `height="${bar.height}" ${fillOf(p.fill, p.tone)}${p.vanish !== undefined ? ' opacity="0"' : ''}`
       parts.push(anims.length ? `${open}>${anims.join('')}</rect>` : `${open}/>`)
     }
     const lo = Math.min(...bar.pieces.map(p => p.from))
