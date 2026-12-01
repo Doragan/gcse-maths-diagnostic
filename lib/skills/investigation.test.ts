@@ -1091,7 +1091,7 @@ describe('step numbering', () => {
   const stages = () => inv().build(allDraws(inv().parameters)[0])
 
   it('numbers a full stage 1 to 4', () => {
-    expect(stepNumbers(stages()[0])).toEqual({ predict: 1, draw: 2, blocks: [], rule: 3, check: 4 })
+    expect(stepNumbers(stages()[0])).toEqual({ yours: 0, predict: 1, draw: 2, blocks: [], rule: 3, check: 4 })
   })
 
   it('leaves no gap on a stage with nothing to vary', () => {
@@ -1099,7 +1099,7 @@ describe('step numbering', () => {
     // hard-coded it ran 1, 3, 4 — which reads as a step that failed to load.
     const last = stages()[stages().length - 1]
     expect(last.control, 'this stage was expected to have no control').toBeUndefined()
-    expect(stepNumbers(last)).toEqual({ predict: 1, draw: 0, blocks: [], rule: 2, check: 3 })
+    expect(stepNumbers(last)).toEqual({ yours: 0, predict: 1, draw: 0, blocks: [], rule: 2, check: 3 })
   })
 
   it('never skips a number on any stage of any draw', () => {

@@ -7,6 +7,7 @@ import GridCanvas from '../../../../components/practice/GridCanvas'
 import BankQuestion from '../../../../components/practice/BankQuestion'
 import FormulaTriangle from '../../../../components/practice/FormulaTriangle'
 import BlockStep, { blankBlock, type BlockState } from './Blocks'
+import BarBuilder, { blankBarBuild, type BarBuildState } from './BarBuilder'
 import { skillsById } from '../../../../lib/skills/skillGraph'
 import { slugToSkillId, skillPath, investigatePath } from '../../../../lib/skills/slug'
 import { getInvestigation } from '../../../../data/investigations'
@@ -157,6 +158,8 @@ type StageState = {
   /** The step on show in a stage's build-up, and whether its last step has been reached. */
   buildStep: number
   built: boolean
+  /** The bars the student builds after the build-up, where the stage has them. */
+  barBuild: BarBuildState
 }
 
 const blankStage = (stage?: Stage): StageState => ({
@@ -176,6 +179,7 @@ const blankStage = (stage?: Stage): StageState => ({
   blocks: (stage?.blocks ?? []).map(blankBlock),
   buildStep: 0,
   built: false,
+  barBuild: blankBarBuild(),
 })
 
 /** Which of a stage's checks have been attempted, in the shape stageComplete wants. */
@@ -646,9 +650,22 @@ export default function InvestigatePage() {
                     )
                   })()}
 
+                  {/* Then a pair of bars the student builds themselves, where the
+                      stage has them (review, 2026-12-01). */}
+                  {stage.build?.yours && st.built && (
+                    <BarBuilder
+                      spec={stage.build.yours}
+                      state={st.barBuild}
+                      update={patch => update(i, { barBuild: { ...st.barBuild, ...patch } })}
+                      n={step.yours}
+                      prose={prose}
+                      styles={styles}
+                    />
+                  )}
+
                   {/* 1 · predict — when the section opens with one, and once any
-                      build-up has been stepped through */}
-                  {predict && (!stage.build || st.built) && (<>
+                      build-up has been stepped through, and their own bars built */}
+                  {predict && (!stage.build || st.built) && (!stage.build?.yours || st.barBuild.right) && (<>
                   <p style={styles.phase}>{step.predict} · Predict</p>
                   <p style={styles.prompt}>{prose(predict.prompt)}</p>
 

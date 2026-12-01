@@ -1,4 +1,4 @@
-import type { Block, Investigation, Params, Stage } from './types'
+import type { Block, BuiltBars, BuiltPiece, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
 import { colors } from '../../lib/styles'
@@ -73,7 +73,7 @@ const plus = (v: number) => (v < 0 ? `− ${-v}` : `+ ${v}`)
 // on the left, one bar c long on the right — the same length, because that is
 // what = says. The student takes the same amount off both and watches the
 // equation change around x pieces that never move. Taking off exactly b leaves
-// them on their own, and the right bar then splits under them into a equal
+// them on their own, and the bottom bar then splits under them into a equal
 // parts: the divide, seen.
 
 /**
@@ -82,6 +82,14 @@ const plus = (v: number) => (v < 0 ? `− ${-v}` : `+ ${v}`)
  * same length as the 5 beside it and the two read as one (review, 2026-12-01).
  */
 const S1 = [[3, 8, 5], [2, 7, 4], [4, 6, 3], [3, 4, 6]] as const
+
+/**
+ * [a, b, x] for the bars the student builds next, after watching S1's built
+ * (review, 2026-12-01) — paired by index, with a different number of x pieces
+ * so it is not a copy. The rest of section 1 is about these: the student's
+ * own bars. The same rules as S1: b ≥ 4, x never b, no answer among its numbers.
+ */
+const S1_YOURS = [[2, 5, 6], [3, 7, 4], [2, 9, 5], [4, 5, 2]] as const
 
 /** 12 squares, the widest the page shows at full size; rows as proportion lays them out. */
 const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
@@ -106,7 +114,7 @@ const TAKEN = colors.danger
  * moment it shows, or the half-transparent red over the amber read as orange
  * (review, 2026-12-01). Then the red piece shrinks back to the bar's new end,
  * leaving a dashed outline where it was. When the x pieces are left on their
- * own, the right bar then splits under them.
+ * own, the bottom bar then splits under them.
  *
  * Taking off MORE than the number added cuts into the x pieces: the red runs
  * past the number into the last x piece, and the left side becomes ax minus
@@ -170,7 +178,7 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
   const bars: BarModel[] = [left, right]
   const alone = k === b
   if (alone) {
-    // The right bar cut where the x pieces end: each part is one x.
+    // The bottom bar cut where the x pieces end: each part is one x.
     bars.push({
       y: BAR_Y[1],
       height: BAR_H,
@@ -297,24 +305,111 @@ function buildBars(a: number, b: number, x: number, step: number): RenderedGrid 
   return barModelGrid({ x: AX, y: AY, bars, guides, labels })
 }
 
+/** How long a built piece is: an x piece is x long, a number its own value. */
+const pieceSize = (x: number) => (p: BuiltPiece) => (p.kind === 'letter' ? x : p.value)
+
+/** A bar as built, written the way the equation writes it: "2x + 5", "3 + 4", "nothing yet". */
+function builtSide(ps: readonly BuiltPiece[]): string {
+  const letters = ps.filter(p => p.kind === 'letter').length
+  const numbers = ps.flatMap(p => (p.kind === 'number' ? [String(p.value)] : []))
+  const terms = [...(letters ? [xs(letters)] : []), ...numbers]
+  return terms.length ? terms.join(' + ') : 'nothing yet'
+}
+
+/**
+ * The bars the student is building for ax + b = c, as they stand. x pieces
+ * are drawn their true length, as in the build-up, so bars built right come
+ * out the same length and bars built wrong visibly do not. The scale shrinks
+ * to fit a bar built longer than c.
+ */
+function builtBars(a: number, b: number, x: number, bars: BuiltBars): RenderedGrid {
+  const c = a * x + b
+  const size = pieceSize(x)
+  const length = (ps: readonly BuiltPiece[]) => ps.reduce((t, p) => t + size(p), 0)
+  const s = BAR_W / Math.max(c, length(bars.top), length(bars.bottom))
+  const labels: GridLabel[] = []
+  const draw = (ps: readonly BuiltPiece[], y: number, side: string): BarModel => {
+    let at = 0
+    const pieces = ps.map(p => {
+      const w = size(p) * s
+      labels.push({ x: at + w / 2, y: y + BAR_H / 2, text: p.kind === 'letter' ? 'x' : String(p.value), dy: 4 })
+      const piece = {
+        from: at, to: at + w,
+        fill: p.kind === 'letter' ? 'light' as const : 'shaded' as const,
+        tone: p.kind === 'letter' ? UNKNOWN : NUMBER,
+      }
+      at += w
+      return piece
+    })
+    const head = `${side}: ${builtSide(ps)}`
+    labels.push({ x: fitLabel(BAR_W / 2, head, AX), y: y + BAR_H, text: head, dy: -6 })
+    return { y, height: BAR_H, pieces }
+  }
+  const top = draw(bars.top, BAR_Y[0], 'left side')
+  const bottom = draw(bars.bottom, BAR_Y[1], 'right side')
+  // Where both bars end, when they end in the same place.
+  const end = length(bars.top)
+  const guides = end > 0 && end === length(bars.bottom)
+    ? [{ x: end * s, from: BAR_Y[1] - 1, to: BAR_Y[0] + BAR_H + 1 }]
+    : []
+  return barModelGrid({ x: AX, y: AY, bars: [top, bottom], guides, labels })
+}
+
+/** What is wrong with bars built for ax + b = c, top bar first, or null when they are right. */
+function markBuiltBars(a: number, b: number, c: number, bars: BuiltBars): string | null {
+  const letters = (ps: readonly BuiltPiece[]) => ps.filter(p => p.kind === 'letter').length
+  const total = (ps: readonly BuiltPiece[]) => ps.reduce((t, p) => t + (p.kind === 'number' ? p.value : 0), 0)
+  const topX = letters(bars.top)
+  if (topX !== a) {
+    return topX === 0
+      ? `The left side starts with ${xs(a)}: the top bar needs ${a} x pieces.`
+      : `${xs(a)} is ${a} lots of x, so the top bar needs ${a} x pieces — it has ${topX}.`
+  }
+  const topN = total(bars.top)
+  if (topN !== b) {
+    return topN === 0
+      ? `The left side is ${xs(a)} + ${b}: the ${b} on the end is missing from the top bar.`
+      : `The numbers on the top bar come to ${topN}, but the left side adds ${b}.`
+  }
+  if (letters(bars.bottom) > 0) return `The right side, ${c}, has no x in it: the bottom bar is just a number.`
+  const bottomN = total(bars.bottom)
+  if (bottomN !== c) {
+    return bottomN === 0
+      ? `The bottom bar is the right side, ${c}, and it is still empty.`
+      : `The bottom bar comes to ${bottomN}, but the right side is ${c}.`
+  }
+  return null
+}
+
 function stageOne(p: Params): Stage {
-  const [a, b, x] = S1[p.s1]
+  // The equation whose bars are built for the student to watch…
+  const [da, db, dx] = S1[p.s1]
+  const dc = da * dx + db
+  // …and the one they then build themselves, which the rest of the section is about.
+  const [a, b, x] = S1_YOURS[p.s1]
   const c = a * x + b
   const eq = `${xs(a)} + ${b} = ${c}`
   return {
     title: 'Keeping it balanced',
-    ask: `${eq}\nAn equation says two things are worth the same, so each side can be drawn as a bar, `
-      + 'both the same length. What can you do to both bars, and keep them the same length?',
+    ask: `${xs(da)} + ${db} = ${dc}\nAn equation says two things are worth the same, so each side can be `
+      + 'drawn as a bar, both the same length. What can you do to both bars, and keep them the same length?',
     axes: { x: AX, y: AY },
     // Built up before the question, so the bars do not arrive from nowhere
-    // (review, 2026-12-01); the last step is the picture the question is about.
+    // (review, 2026-12-01) — then the student builds a pair of their own.
     build: {
       steps: [
-        `${xs(a)} is ${a} lots of x: the same unknown amount, ${a} times`,
-        `${xs(a)} + ${b}: and ${b} more on the end. That is the left side.`,
-        `= ${c} says the right side is worth the same, so its bar is just as long`,
+        `${xs(da)} is ${da} lots of x: the same unknown amount, ${da} times`,
+        `${xs(da)} + ${db}: and ${db} more on the end. That is the left side.`,
+        `= ${dc} says the right side is worth the same, so its bar is just as long`,
       ],
-      render: step => buildBars(a, b, x, step),
+      render: step => buildBars(da, db, dx, step),
+      yours: {
+        prompt: `Now build the bars for ${eq} yourself: the left side on the top bar, the right side on the bottom.`,
+        letter: 'x',
+        render: bars => builtBars(a, b, x, bars),
+        mark: bars => markBuiltBars(a, b, c, bars),
+        right: `That is ${eq} as bars: ${a} x pieces and ${b} on top, ${c} underneath, and both the same length.`,
+      },
     },
     predict: {
       prompt: 'Take 2 off the end of both bars. What happens to x?',
@@ -324,7 +419,7 @@ function stageOne(p: Params): Stage {
         correct: 0,
         wrong: [
           '',
-          `x going down by 2 would take 2 off every x — ${a} × 2 = ${2 * a} off the left bar. Only 2 `
+          `x going down by 2 would take 2 off every x — ${a} × 2 = ${2 * a} off the top bar. Only 2 `
             + `came off, and it came off the ${b}.`,
           `x going down by 2 ÷ ${a} shares the 2 out between the x pieces, as if each lost a little. `
             + `None of it came off them: all 2 came off the ${b}.`,
@@ -353,7 +448,7 @@ function stageOne(p: Params): Stage {
       row: v => [String(v), balanced(a, b, c, v)],
       coverage: drawn => {
         if (!drawn.includes(b)) {
-          return 'Now find the amount that leaves the x pieces on their own in the left bar.'
+          return 'Now find the amount that leaves the x pieces on their own in the top bar.'
         }
         return new Set(drawn).size < 2 ? 'Try one other amount as well, to compare the two.' : null
       },
@@ -377,7 +472,7 @@ function stageOne(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `Taking ${c} off would take the whole right bar — and the whole left bar too, x pieces and `
+            `Taking ${c} off would take the whole bottom bar — and the whole top bar too, x pieces and `
               + `all. The ${b} is what sits beside the x pieces.`,
           ],
           misconception: ['', ''],
