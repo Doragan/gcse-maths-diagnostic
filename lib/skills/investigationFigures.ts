@@ -291,6 +291,13 @@ export type BarPiece = {
   /** Fade in at this many seconds: a piece that only makes sense once the rest has moved. */
   appear?: number
   /**
+   * Turn up at `appear` all at once rather than fading in: a piece that takes
+   * over from one that steps aside at the same moment. A quarter-second fade
+   * there left the bar blank, then pale, underneath it — a flicker (review,
+   * 2026-12-01).
+   */
+  snap?: boolean
+  /**
    * Fade out at this many seconds: a piece shown on its own first — the
    * amount about to be taken away — that goes as the bar shrinks. Its
    * finished state is gone, so a still figure does not draw it.
@@ -408,7 +415,9 @@ export function barModelGrid(opts: {
         anims.push(animate('opacity', at >= 0
           ? [[0, 0], [at, 0], [at + 0.25, 1], [t, 1], [t + 0.3, 0]]
           : [[0, 1], [t, 1], [t + 0.3, 0]]))
-      } else if (at >= 0) anims.push(fadeIn(at))
+      } else if (at >= 0) {
+        anims.push(p.snap && at > 0 ? animate('opacity', [[0, 0], [at, 0], [at + 0.001, 1]]) : fadeIn(at))
+      }
       const open = `<rect x="${p.from}" y="${bar.y}" width="${+w.toFixed(4)}" `
         + `height="${bar.height}" ${fillOf(p.fill, p.tone)}${p.vanish !== undefined ? ' opacity="0"' : ''}`
       parts.push(anims.length ? `${open}>${anims.join('')}</rect>` : `${open}/>`)
