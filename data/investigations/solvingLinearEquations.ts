@@ -170,16 +170,87 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
   return barModelGrid({ x: AX, y: AY, bars, labels })
 }
 
+/** When each piece of the build-up arrives, in seconds. */
+const PIECE_EVERY = 0.35
+const GROW_FOR = 0.8
+
+/**
+ * The bars built a step at a time, before section 1 asks anything (review,
+ * 2026-12-01): first the x pieces, one by one — ax is a lots of the same
+ * unknown amount; then the number added on the end; then the other side, a
+ * bar grown to the same length, because that is what = says.
+ */
+function buildBars(a: number, b: number, x: number, step: number): RenderedGrid {
+  const c = a * x + b
+  const s = BAR_W / c
+  const xPieces = Array.from({ length: a }, (_, j) => ({
+    from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const,
+    ...(step === 0 ? { appear: 0.2 + PIECE_EVERY * j } : {}),
+  }))
+  const left: BarModel = {
+    y: BAR_Y[0],
+    height: BAR_H,
+    pieces: step === 0 ? xPieces : [
+      ...xPieces,
+      {
+        from: a * x * s, to: c * s, fill: 'shaded' as const,
+        ...(step === 1 ? { grow: { from: 0, start: 0.2, end: 0.2 + GROW_FOR } } : {}),
+      },
+    ],
+  }
+  const bars: BarModel[] = [left]
+  const labels: GridLabel[] = []
+  const leftHead = step === 0 ? xs(a) : `${xs(a)} + ${b}`
+  labels.push({ x: fitLabel(BAR_W / 2, `left side: ${leftHead}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftHead}`, dy: -6 })
+  for (let j = 0; j < a; j++) {
+    labels.push({
+      x: (j + 0.5) * x * s, y: BAR_Y[0] + BAR_H / 2, text: 'x', dy: 4,
+      ...(step === 0 ? { appear: 0.2 + PIECE_EVERY * j } : {}),
+    })
+  }
+  if (step >= 1) {
+    labels.push({
+      x: (a * x + b / 2) * s, y: BAR_Y[0] + BAR_H / 2, text: String(b), dy: 4,
+      ...(step === 1 ? { appear: 0.2 + GROW_FOR } : {}),
+    })
+  }
+  if (step >= 2) {
+    bars.push({
+      y: BAR_Y[1],
+      height: BAR_H,
+      pieces: [{ from: 0, to: c * s, fill: 'shaded', grow: { from: 0, start: 0.2, end: 0.2 + GROW_FOR } }],
+    })
+    labels.push(
+      { x: fitLabel(BAR_W / 2, `right side: ${c}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c}`, dy: -6 },
+      { x: (c / 2) * s, y: BAR_Y[1] + BAR_H / 2, text: String(c), dy: 4, appear: 0.2 + GROW_FOR },
+    )
+    const working = `${xs(a)} + ${b} = ${c}: the bars are the same length`
+    labels.push({ x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15, appear: 0.4 + GROW_FOR })
+  }
+  // Where both bars end, once there are two: the same place.
+  const guides = step >= 2 ? [{ x: c * s, from: BAR_Y[1] - 1, to: BAR_Y[0] + BAR_H + 1 }] : []
+  return barModelGrid({ x: AX, y: AY, bars, guides, labels })
+}
+
 function stageOne(p: Params): Stage {
   const [a, b, x] = S1[p.s1]
   const c = a * x + b
   const eq = `${xs(a)} + ${b} = ${c}`
   return {
     title: 'Keeping it balanced',
-    ask: `${eq}\nAn equation says two things are worth the same, so draw each side as a bar: the `
-      + 'bars are the same length. What can you do to both bars, and keep them the same length?',
+    ask: `${eq}\nAn equation says two things are worth the same, so each side can be drawn as a bar, `
+      + 'both the same length. What can you do to both bars, and keep them the same length?',
     axes: { x: AX, y: AY },
-    figure: balanceBars(a, b, x, 0, false),
+    // Built up before the question, so the bars do not arrive from nowhere
+    // (review, 2026-12-01); the last step is the picture the question is about.
+    build: {
+      steps: [
+        `${xs(a)} is ${a} lots of x: the same unknown amount, ${a} times`,
+        `${xs(a)} + ${b}: and ${b} more on the end. That is the left side.`,
+        `= ${c} says the right side is worth the same, so its bar is just as long`,
+      ],
+      render: step => buildBars(a, b, x, step),
+    },
     predict: {
       prompt: 'Take 2 off the end of both bars. What happens to x?',
       on: {
@@ -249,15 +320,7 @@ function stageOne(p: Params): Stage {
         + `${b} left ${xs(a)} = ${c - b}, and ${a} equal pieces make ${c - b}, so each is `
         + `${c - b} ÷ ${a} = ${x}.`,
     },
-    naming: {
-      term: 'the solution',
-      means: `The number x stands for: ${x} here. It is the one value that makes both sides equal, `
-        + 'and it never changed in your table — only the equation around it did.',
-      elsewhere: 'From the Latin *solvere*, to loosen or untie, as in *dissolve*: solving an '
-        + 'equation unties x from everything done to it.',
-      onThePaper: `"Solve" means find the solution. Write it as x = ${x}, with a line for each step: `
-        + 'the steps earn marks even when the last one slips.',
-    },
+    // No definition card: "the solution" was not worth one (review, 2026-12-01).
     check: [{
       questionId: Q_TWO_STEP,
       because: 'ax + b = c: take b off both sides, then share between the x pieces — section 1 exactly.',

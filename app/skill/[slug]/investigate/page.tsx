@@ -154,6 +154,9 @@ type StageState = {
   step: number
   /** What the student has done in each of the stage's blocks. */
   blocks: BlockState[]
+  /** The step on show in a stage's build-up, and whether its last step has been reached. */
+  buildStep: number
+  built: boolean
 }
 
 const blankStage = (stage?: Stage): StageState => ({
@@ -171,6 +174,8 @@ const blankStage = (stage?: Stage): StageState => ({
   done: false,
   step: 0,
   blocks: (stage?.blocks ?? []).map(blankBlock),
+  buildStep: 0,
+  built: false,
 })
 
 /** Which of a stage's checks have been attempted, in the shape stageComplete wants. */
@@ -608,8 +613,42 @@ export default function InvestigatePage() {
                 </p>
               ) : (
                 <>
-                  {/* 1 · predict — when the section opens with one */}
-                  {predict && (<>
+                  {/* The picture built up a step at a time, before anything is
+                      asked about it (review, 2026-12-01): where it comes from first. */}
+                  {stage.build && (() => {
+                    const steps = stage.build.steps
+                    const at = Math.min(st.buildStep, steps.length - 1)
+                    const grid = stage.build.render(at)
+                    const go = (k: number) => update(i, { buildStep: k, built: st.built || k === steps.length - 1 })
+                    return (
+                      <>
+                        <figure style={styles.figure}>
+                          <GridCanvas key={`build:${i}:${at}`} grid={reduceMotion ? still(grid) : grid} value={[]} readOnly />
+                        </figure>
+                        <div style={styles.stepper} role="group" aria-label="Steps in the picture">
+                          <button
+                            style={{ ...secondaryButton, width: 'auto', visibility: at === 0 ? 'hidden' : 'visible' }}
+                            onClick={() => go(at - 1)}
+                          >
+                            ← Back
+                          </button>
+                          <p style={styles.stepCaption} aria-live="polite">
+                            <span style={styles.stepCount}>{at + 1} of {steps.length}</span>{prose(steps[at])}
+                          </p>
+                          <button
+                            style={{ ...primaryButton, width: 'auto', visibility: at === steps.length - 1 ? 'hidden' : 'visible' }}
+                            onClick={() => go(at + 1)}
+                          >
+                            Next →
+                          </button>
+                        </div>
+                      </>
+                    )
+                  })()}
+
+                  {/* 1 · predict — when the section opens with one, and once any
+                      build-up has been stepped through */}
+                  {predict && (!stage.build || st.built) && (<>
                   <p style={styles.phase}>{step.predict} · Predict</p>
                   <p style={styles.prompt}>{prose(predict.prompt)}</p>
 

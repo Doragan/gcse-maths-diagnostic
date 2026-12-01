@@ -42,6 +42,24 @@ describe('reading a line of working', () => {
 })
 
 describe('section 1: the bars', () => {
+  it('builds the bars up first: the x pieces, then the number added, then the other side (2026-12-01)', () => {
+    each((stages, where) => {
+      const s1 = stages[0]
+      const build = s1.build!
+      expect(build.steps, where).toHaveLength(3)
+      const rects = (k: number) => (build.render(k).background.match(/<rect/g) ?? []).length
+      const [a] = stages[0].ask.match(/^(\d+)x/)!.slice(1).map(Number)
+      // Step 1: the x pieces alone; step 2: and the number added; step 3: and the right-hand bar.
+      expect(rects(0), where).toBe(a)
+      expect(rects(1), where).toBe(a + 1)
+      expect(rects(2), where).toBe(a + 2)
+      // The last step is the picture the question is asked about: no separate figure.
+      expect(s1.figure, where).toBeUndefined()
+      // And no definition card (review, 2026-12-01).
+      expect(s1.naming, where).toBeUndefined()
+    })
+  })
+
   it('writes a true equation in every row, for every amount taken off', () => {
     const problems: string[] = []
     each((stages, where) => {
