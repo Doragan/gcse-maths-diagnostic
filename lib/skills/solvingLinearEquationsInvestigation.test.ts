@@ -44,32 +44,57 @@ describe('reading a line of working', () => {
 })
 
 describe('section 1: the bars', () => {
-  it('shows what is taken off as a red piece of its own before the bars shrink, x pieces blue and numbers amber (2026-12-01)', () => {
+  it('shows what is taken off as a red piece of its own — pure red — that then shrinks away (2026-12-01)', () => {
+    // When a <animate> on attribute `attr` gets to `to`, in seconds: [start, end] of its change.
+    const change = (rect: string, attr: string): [number, number] | null => {
+      const m = new RegExp(`<animate attributeName="${attr}" dur="([0-9.]+)s"[^>]*values="([^"]+)"[^>]*keyTimes="([^"]+)"`).exec(rect)
+      if (!m) return null
+      const dur = Number(m[1])
+      const vals = m[2].split(';').map(Number)
+      const times = m[3].split(';').map(t => Number(t) * dur)
+      const first = vals.findIndex((v, i) => i > 0 && v !== vals[i - 1])
+      return [times[first - 1], times[vals.length - 1]]
+    }
     const problems: string[] = []
     each((stages, where) => {
       const c = stages[0].control!
       for (const k of controlValues(c)) {
-        const svg = c.render!([k], 0)!.background
-        const rects = svg.match(/<rect[^>]*>(?:<animate[^>]*\/>)*(?:<\/rect>)?/g) ?? []
+        const rects = c.render!([k], 0)!.background.match(/<rect[^>]*>(?:<animate[^>]*\/>)*(?:<\/rect>)?/g) ?? []
         const red = rects.filter(r => r.includes(`fill="${colors.danger}"`))
-        // One on each bar, shown then gone.
-        if (red.length !== 2 || !red.every(r => r.includes('opacity="0"') && /values="0;0;1;1;0"/.test(r))) {
-          problems.push(`${where} k=${k}: the taken piece`)
-          continue
+        if (red.length !== 2) { problems.push(`${where} k=${k}: ${red.length} red pieces`); continue }
+        for (const r of red) {
+          // Ends gone (no width), and fades in BEFORE it starts to shrink.
+          if (!/width="0"/.test(r)) problems.push(`${where} k=${k}: the red piece does not end gone`)
+          const shows = change(r, 'opacity')
+          const shrinks = change(r, 'width')
+          if (!shows || !shrinks || shrinks[0] < shows[1]) problems.push(`${where} k=${k}: shrinks before it has shown`)
         }
-        // Shown BEFORE the shrink starts, and the number pieces shrink only after.
-        const shown = Number(red[0].match(/keyTimes="([^"]+)"/)![1].split(';')[2]) * Number(red[0].match(/dur="([\d.]+)s"/)![1])
-        const shrinks = rects.filter(r => r.includes(`fill="${colors.warning}"`) && r.includes('attributeName="width"'))
-        if (shrinks.length !== 2) { problems.push(`${where} k=${k}: ${shrinks.length} shrinking number pieces`); continue }
-        for (const r of shrinks) {
-          const [dur] = r.match(/dur="([\d.]+)s"/)!.slice(1).map(Number)
-          const start = Number(r.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
-          if (start <= shown) problems.push(`${where} k=${k}: shrinks at ${start}s, before the piece shows at ${shown}s`)
+        // Nothing amber or blue left under the red while it shows: whatever it
+        // covers has stepped aside by the time it appears.
+        const redShows = change(red[0], 'opacity')![0]
+        for (const r of rects) {
+          if (!r.includes(`fill="${colors.warning}"`) && !r.includes(`fill="${colors.primary}"`)) continue
+          const moved = change(r, 'width')
+          if (moved && moved[1] > redShows + 0.05) problems.push(`${where} k=${k}: a piece still under the red at ${redShows}s`)
         }
         if (!rects.some(r => r.includes(`fill="${colors.primary}"`))) problems.push(`${where} k=${k}: no blue x pieces`)
       }
     })
     expect(problems.slice(0, 20)).toEqual([])
+  })
+
+  it('cuts into an x piece when more than the number added is taken off, and says so (2026-12-01)', () => {
+    each((stages, where) => {
+      const c = stages[0].control!
+      const [, a, b] = stages[0].ask.match(/^(\d+)x \+ (\d+) =/)!.map(Number)
+      expect(c.domain.max, where).toBe(10)
+      const k = b + 1
+      expect(c.row!(k)[1], where).toBe(`${a}x − 1 = ${a * Number(stages[0].ask.match(/= (\d+)/)![1]) / a - k}`)
+      const words = (c.render!([k], 0).labels ?? []).map(l => l.text)
+      expect(words.some(w => /Too much — 1 came off an x piece/.test(w)), where).toBe(true)
+      // The cut x piece loses its name: only the whole ones keep "x".
+      expect(words.filter(w => w === 'x').length, where).toBe(a - 1)
+    })
   })
 
   it('builds the bars up first: the x pieces, then the number added, then the other side (2026-12-01)', () => {
