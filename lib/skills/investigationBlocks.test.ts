@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
-  tableOwnTargetResponse, multiplierText,
+  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
 } from './investigation'
 import { investigations } from '../../data/investigations'
 import { misconceptions } from '../../data/misconceptions'
@@ -279,6 +279,22 @@ describe('a ratio table: people, then the multiplier, then the amounts (review, 
     // Its multiplier and amounts, for the number chosen.
     expect(tableMultiplierResponse(own, 0.5, 4).right).toBe(true)
     expect(tableCellResponse(own, 1, 200, 4).right).toBe(true)
+  })
+
+  it('works backwards from an amount: the multiplier, then the people (review, 2026-12-01)', () => {
+    const back = { ...table, back: { row: 1, amount: 600 } }
+    expect(tableBackMultiplierResponse(back, 1.5).right).toBe(true)
+    expect(tableBackMultiplierResponse(back, readNumber('600 ÷ 400')!).right).toBe(true)
+    expect(tableBackMultiplierResponse(back, 400 / 600).misconception).toBe('divided_the_wrong_way_round')
+    const more = tableBackMultiplierResponse(back, 200)
+    expect(more.misconception).toBe('added_instead_of_operating')
+    expect(more.why).toMatch(/^200 g is how much MORE flour/)
+    expect(tableBackPeopleResponse(back, 12).right).toBe(true)
+    const stopped = tableBackPeopleResponse(back, 1.5)
+    expect(stopped.misconception).toBe('stopped_at_an_intermediate')
+    expect(stopped.why).toMatch(/^1\.5 is the multiplier/)
+    expect(tableBackPeopleResponse(back, 8 / 1.5).misconception).toBe('divided_the_wrong_way_round')
+    expect(tableBackPeopleResponse(back, 10).why).toBe('The people are multiplied by the same number as the flour: 8 × 1.5.')
   })
 
   it('asks for a multiplier that does not stop as a division, not a rounded decimal', () => {

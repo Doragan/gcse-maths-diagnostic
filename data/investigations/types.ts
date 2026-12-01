@@ -560,6 +560,13 @@ export type Block =
        * multiplier and the other rows the same way (review, 2026-11-30).
        */
       own?: { max: number }
+      /**
+       * Last, a column read backwards: `amount` is given in row `row`, and the
+       * student finds the multiplier from the recipe's amount, then the first
+       * row — how many people that amount is for (review, 2026-12-01). The
+       * people must come out whole, and the multiplier must stop.
+       */
+      back?: { row: number; amount: number }
       /** Once the column is right: other ways to the same column, one line each. */
       after: readonly string[]
     }
