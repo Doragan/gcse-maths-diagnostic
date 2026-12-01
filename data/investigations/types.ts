@@ -503,6 +503,13 @@ export type Block =
       steps: readonly SolveStep[]
       /** Said once the last line is in. */
       after?: string
+      /**
+       * Draw the lines as bars (lib/skills/equationBars.ts): each side as
+       * pieces of the letter and numbers, at the letter's true value, so a
+       * true line has two bars of one length and a slip does not (review,
+       * 2026-12-01). A line that cannot be a bar says why instead.
+       */
+      bars?: { letter: string }
     }
   /**
    * Someone's solution with one slip in it. The student finds the FIRST wrong
@@ -524,6 +531,13 @@ export type Block =
       reason: BlockChoice
       /** The slip put right and the answer checked, one line each. */
       fix: readonly string[]
+      /**
+       * Draw the lines as bars (lib/skills/equationBars.ts): each side as
+       * pieces of the letter and numbers, at the letter's true value, so a
+       * true line has two bars of one length and a slip does not (review,
+       * 2026-12-01). A line that cannot be a bar says why instead.
+       */
+      bars?: { letter: string }
     }
   /** Two (or more) solutions of the same equation, side by side, and a question about them. */
   | {
@@ -535,6 +549,13 @@ export type Block =
       question: BlockChoice
       /** Shown once answered, right or wrong, one line each. */
       explain: readonly string[]
+      /**
+       * Draw the lines as bars (lib/skills/equationBars.ts): each side as
+       * pieces of the letter and numbers, at the letter's true value, so a
+       * true line has two bars of one length and a slip does not (review,
+       * 2026-12-01). A line that cannot be a bar says why instead.
+       */
+      bars?: { letter: string }
     }
   /**
    * A ratio table with one new column, filled in a step at a time, each step

@@ -422,6 +422,8 @@ function stageTwo(p: Params): Stage {
     kind: 'solve',
     label: 'Worked example',
     intro: 'Read each line and the move beside it, then show the next.',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `${xs(a)} − ${b} = ${c}`,
     steps: [
       { move: `Add ${b} to both sides`, line: `${xs(a)} = ${c + b}` },
@@ -433,6 +435,8 @@ function stageTwo(p: Params): Stage {
     kind: 'solve',
     label: 'Now finish one',
     intro: 'The first line is done for you. Choose the line that comes next.',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `{x/${d}} + ${e} = ${f}`,
     steps: [
       { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${q}` },
@@ -462,6 +466,8 @@ function stageTwo(p: Params): Stage {
     kind: 'solve',
     label: 'Your turn',
     intro: 'All of it this time: choose the first line, then type the answer.',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `${xs(g)} + ${h} = ${k}`,
     steps: [
       {
@@ -585,6 +591,8 @@ function stageThree(p: Params): Stage {
     kind: 'mistake',
     label: 'Spot the mistake',
     intro: 'Jo solved this one. Which is the first line that is wrong?',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `${xs(a)} − ${b} = ${c}`,
     lines: [
       { move: `Move the ${b} to the other side`, line: `${xs(a)} = ${c - b}` },
@@ -622,6 +630,8 @@ function stageThree(p: Params): Stage {
     kind: 'mistake',
     label: 'And another',
     intro: 'Amir solved this one. Which is the first line that is wrong?',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `2x + ${hb} = ${hc}`,
     lines: [
       { move: 'Halve both sides', line: `x + ${hb} = ${hc / 2}` },
@@ -709,6 +719,8 @@ function stageFour(p: Params): Stage {
     kind: 'compare',
     label: 'Two ways',
     intro: `Ali takes ${xs(c)} off both sides. Beth takes ${xs(a)} off both sides.`,
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `${xs(a)} ${plus(b)} = ${xs(c)} ${plus(d)}`,
     methods: [
       {
@@ -751,6 +763,8 @@ function stageFour(p: Params): Stage {
     kind: 'solve',
     label: 'Your turn',
     intro: 'Choose the first line, then type the numbers.',
+    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    bars: { letter: 'x' },
     start: `${xs(oa)} − ${ob} = ${xs(oc)} + ${od}`,
     steps: [
       {

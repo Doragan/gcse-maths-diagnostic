@@ -4,6 +4,7 @@ import { holdsAt, solutionOf, evaluateSide } from './equationLines'
 import { solvingLinearEquationsInvestigation as inv } from '../../data/investigations/solvingLinearEquations'
 import type { Block, Stage } from '../../data/investigations/types'
 import { colors } from '../styles'
+import { equationBars, barsLength, barsMissing, barEnds } from './equationBars'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The maths of every line of working, on every draw: read back as an equation
@@ -214,6 +215,68 @@ describe('every block\'s lines', () => {
           expect(Number.isInteger(x), `${where}: ${b.start}`).toBe(true)
         }
       }
+    })
+  })
+})
+
+describe('the bars in sections 2–4 (review, 2026-12-01)', () => {
+  it('draws every line a solution shows: true lines as two bars of one length', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      stages.forEach((stage, i) => equationBlocks(stage).forEach((b, k) => {
+        if (i === 0) return
+        if (!b.bars) { problems.push(`${where} section ${i + 1} block ${k + 1}: no bars`); return }
+        const x = solutionOf(b.start, 'x')!
+        const lines = b.kind === 'solve' ? [b.start, ...b.steps.map(s => s.line)]
+          : b.kind === 'mistake' ? [b.start, ...b.lines.slice(0, b.wrongAt).map(l => l.line)]
+            : [b.start, ...b.methods.map(m => m.lines[0].line)]
+        for (const line of lines) {
+          if (barsMissing(line, 'x')) continue
+          const ends = barEnds(line, 'x', x)!
+          if (Math.abs(ends[0] - ends[1]) > 1e-9) problems.push(`${where}: "${line}" draws ${ends.join(' against ')}`)
+          const g = equationBars(line, 'x', x, barsLength(lines, 'x', x))
+          if (!g) problems.push(`${where}: "${line}" has no picture`)
+          // What is DRAWN, not only the arithmetic: a true line is never called out.
+          else if (g.labels!.some(l => /Not the same length/.test(l.text))) problems.push(`${where}: "${line}" drawn as untrue`)
+        }
+      }))
+    })
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
+  it('draws each slip as two bars that do not match, and says so', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const b of stages[2].blocks ?? []) {
+        if (b.kind !== 'mistake') continue
+        const x = solutionOf(b.start, 'x')!
+        const slip = b.lines[b.wrongAt].line
+        const ends = barEnds(slip, 'x', x)
+        if (!ends || Math.abs(ends[0] - ends[1]) < 1e-9) { problems.push(`${where}: "${slip}" looks true`); continue }
+        const g = equationBars(slip, 'x', x, barsLength([b.start, ...b.lines.map(l => l.line)], 'x', x))!
+        if (!g.labels!.some(l => /Not the same length/.test(l.text))) problems.push(`${where}: "${slip}" is not called out`)
+      }
+    })
+    expect(problems).toEqual([])
+  })
+
+  it('cannot draw the larger-x method in section 4, which is why it takes off the smaller', () => {
+    each((stages, where) => {
+      const compare = stages[3].blocks![0]
+      if (compare.kind !== 'compare') throw new Error('expected the comparison')
+      const [ali, beth] = compare.methods
+      expect(barsMissing(ali.lines[0].line, 'x'), where).toBeNull()
+      expect(barsMissing(beth.lines[0].line, 'x'), where).toBe('a negative number of x\'s')
+    })
+  })
+
+  it('keeps one scale across a block, so a bar that is multiplied is seen to grow', () => {
+    each((stages, where) => {
+      const finish = stages[1].blocks![1]
+      if (finish.kind !== 'solve') throw new Error('expected the faded example')
+      const x = solutionOf(finish.start, 'x')!
+      // {x/d} + e = f ends at f; x = d·q ends at x — the longest, the full width.
+      expect(barsLength([finish.start, ...finish.steps.map(s => s.line)], 'x', x), where).toBe(x)
     })
   })
 })

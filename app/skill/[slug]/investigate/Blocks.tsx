@@ -8,6 +8,9 @@ import {
   tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
 } from '../../../../lib/skills/investigation'
 import { colors, font, radius, primaryButton } from '../../../../lib/styles'
+import GridCanvas from '../../../../components/practice/GridCanvas'
+import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
+import { solutionOf } from '../../../../lib/skills/equationLines'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The other kinds of step a section can be made of (data/investigations/types,
@@ -382,6 +385,46 @@ function Line({ line, move, prose, emphasis }: {
   )
 }
 
+/**
+ * A line of working as two bars (lib/skills/equationBars.ts), at the letter's
+ * true value and on the block's one scale, captioned with the line it draws.
+ * A line that cannot be a bar says why, in place of a picture.
+ */
+function LineBars({ line, letter, x, length, prose, styles }: {
+  line: string
+  letter: string
+  x: number
+  length: number
+  prose: Props['prose']
+  styles: Props['styles']
+}) {
+  const missing = barsMissing(line, letter)
+  if (missing) {
+    return (
+      <p style={styles.hint}>
+        No picture for {prose(line)}: it has {missing}, and a bar can&apos;t be that.
+      </p>
+    )
+  }
+  const grid = equationBars(line, letter, x, length)
+  if (!grid) return null
+  return (
+    <figure style={own.bars}>
+      <GridCanvas grid={grid} value={[]} readOnly />
+      <figcaption style={own.barsCaption}>{prose(line)}</figcaption>
+    </figure>
+  )
+}
+
+/** What a block with bars needs to draw them: the letter, its value, and one length for all its lines. */
+function barsFor(block: { bars?: { letter: string }; start: string }, lines: readonly string[]) {
+  if (!block.bars) return null
+  const { letter } = block.bars
+  const x = solutionOf(block.start, letter)
+  if (x === null) return null
+  return { letter, x, length: barsLength([block.start, ...lines], letter, x) }
+}
+
 /** A wrong move's response, which never scolds: what that move did instead. */
 function NotThat({ text, prose, styles }: { text: string; prose: Props['prose']; styles: Props['styles'] }) {
   return (
@@ -431,6 +474,14 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
           </div>
         )}
       </div>
+
+      {/* The latest line in, as bars: the picture moves on with the working. */}
+      {(() => {
+        const b = barsFor(block, block.steps.map(s => s.line))
+        if (!b) return null
+        const latest = state.at > 0 ? block.steps[state.at - 1].line : block.start
+        return <LineBars line={latest} {...b} prose={prose} styles={styles} />
+      })()}
 
       {step && !step.ask && (
         <div style={styles.row}>
@@ -518,6 +569,13 @@ function Mistake({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
           )
         ))}
       </div>
+      {/* The equation as bars; once the slip is found, the slip's own line —
+          whose bars no longer match, which is the picture of what went wrong. */}
+      {(() => {
+        const b = barsFor(block, block.lines.map(l => l.line))
+        if (!b) return null
+        return <LineBars line={state.found ? block.lines[block.wrongAt].line : block.start} {...b} prose={prose} styles={styles} />
+      })()}
       {!state.found && <p style={styles.hint}>Tap the line.</p>}
       {!state.found && state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
 
@@ -579,13 +637,22 @@ function Compare({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
       </div>
+      {/* The equation as bars, then each method's first move as bars — or why it has none. */}
+      {(() => {
+        const b = barsFor(block, block.methods.flatMap(m => m.lines.map(l => l.line)))
+        return b && <LineBars line={block.start} {...b} prose={prose} styles={styles} />
+      })()}
       <div style={own.methods}>
-        {block.methods.map((m, k) => (
-          <div key={k} style={own.method}>
-            <p style={own.methodName}>{prose(m.name)}</p>
-            {m.lines.map((l, j) => <Line key={j} line={l.line} move={l.move} prose={prose} />)}
-          </div>
-        ))}
+        {block.methods.map((m, k) => {
+          const b = barsFor(block, block.methods.flatMap(x => x.lines.map(l => l.line)))
+          return (
+            <div key={k} style={own.method}>
+              <p style={own.methodName}>{prose(m.name)}</p>
+              {m.lines.map((l, j) => <Line key={j} line={l.line} move={l.move} prose={prose} />)}
+              {b && m.lines[0] && <LineBars line={m.lines[0].line} {...b} prose={prose} styles={styles} />}
+            </div>
+          )
+        })}
       </div>
       <p style={styles.prompt}>{prose(q.prompt)}</p>
       <div style={styles.choices}>
@@ -665,6 +732,8 @@ const own: Record<string, CSSProperties> = {
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: '10px 12px',
   },
   times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
+  bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },
+  barsCaption: { fontSize: font.sm, color: colors.textSecondary, textAlign: 'center' },
   movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }
