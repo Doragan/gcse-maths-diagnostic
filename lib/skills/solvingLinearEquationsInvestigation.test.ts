@@ -527,17 +527,52 @@ describe('the sections\' shapes', () => {
     expect(stages.map(s => !!s.predict)).toEqual([false, false, false, false])
     expect(stages.map(s => !!s.build?.yours)).toEqual([true, false, false, false])
     expect(stages.map(s => (s.blocks ?? []).map(b => b.kind))).toEqual([
-      [], ['solve', 'solve', 'solve'], ['mistake', 'mistake'], ['compare', 'solve'],
+      [], ['solve', 'solve', 'solve', 'solve'], ['mistake', 'mistake'], ['compare', 'solve'],
     ])
   })
 
-  it('fades the help in section 2: shown, then finished, then their own', () => {
+  it('fades the help in section 2: two shown, then one finished, then their own', () => {
     for (const p of draws) {
-      const [worked, finish, own] = inv.build(p)[1].blocks!
-      if (worked.kind !== 'solve' || finish.kind !== 'solve' || own.kind !== 'solve') throw new Error('expected solutions')
+      const [worked, workedDivide, finish, own] = inv.build(p)[1].blocks!
+      for (const b of [worked, workedDivide, finish, own]) if (b.kind !== 'solve') throw new Error('expected solutions')
+      if (worked.kind !== 'solve' || workedDivide.kind !== 'solve' || finish.kind !== 'solve' || own.kind !== 'solve') return
       expect(worked.steps.every(s => !s.ask)).toBe(true)
-      expect(!finish.steps[0].ask && !!finish.steps.at(-1)!.ask).toBe(true)
+      expect(workedDivide.steps.every(s => !s.ask)).toBe(true)
+      expect(!finish.steps[0].ask && finish.steps.some(s => !!s.ask)).toBe(true)
       expect(own.steps.every(s => !!s.ask)).toBe(true)
+    }
+  })
+
+  it('never asks section 2\'s student for a move a worked example has not shown first (2026-12-01)', () => {
+    // "Now finish one" was x/3 + 4 = 9, the first divide the student met — and
+    // they were asked to undo it unshown (review, 2026-12-01).
+    const verb = (move: string) => move.split(' ')[0]
+    for (const p of draws) {
+      const blocks = inv.build(p)[1].blocks!.filter((b): b is Extract<Block, { kind: 'solve' }> => b.kind === 'solve')
+      const shown = new Set<string>()
+      for (const b of blocks) {
+        for (const s of b.steps) {
+          if (s.ask) expect(shown, `${JSON.stringify(p)}: "${s.move}" asked unshown`).toContain(verb(s.move))
+          else shown.add(verb(s.move))
+        }
+      }
+    }
+  })
+
+  it('works a divide or multiply out on a line of its own: 4x = 32, x = 32 ÷ 4, x = 8 (2026-12-01)', () => {
+    for (const p of draws) {
+      for (const b of inv.build(p)[1].blocks!) {
+        if (b.kind !== 'solve') continue
+        b.steps.forEach((s, i) => {
+          if (!/^(Divide|Multiply) both sides/.test(s.move)) return
+          // The line keeps the sum un-done…
+          expect(s.line, `${JSON.stringify(p)}: ${s.line}`).toMatch(/^x = (\{\d+\/\d+\}|\d+ × \d+)$/)
+          // …and the next step works it out, to a whole number.
+          const next = b.steps[i + 1]
+          expect(next?.move, `${JSON.stringify(p)}: after ${s.line}`).toMatch(/^Work out /)
+          expect(next.line, `${JSON.stringify(p)}: after ${s.line}`).toMatch(/^x = \d+$/)
+        })
+      }
     }
   })
 })

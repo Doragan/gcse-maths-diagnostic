@@ -42,11 +42,14 @@ import type { BarModel } from '../../lib/skills/investigationFigures'
 /** "Solve ax + b = c" (d1, numeric): section 1's equation, solved; traps the sign and dividing first. */
 const Q_TWO_STEP = '66a8b913-93d4-491c-8710-fe6466fdeab1'
 /**
- * "A taxi charges £a plus £b per mile. A journey costs £c. How many miles?"
- * (d2, numeric): section 2's order in words. Its trap divides before taking
- * the fixed fee off.
+ * "Solve x/a + b = c" (d2, numeric) — written for section 2
+ * (scripts/draft-linear-equations-divide.ts), in place of the taxi question:
+ * that one is in words, and nothing here shows how to make an equation from a
+ * story first (review, 2026-12-01). Its traps multiply first, slip the sign,
+ * divide again, or stop at x/a. A draft until the reviewer publishes it; an
+ * unpublished check simply does not show.
  */
-const Q_TAXI = '7e434e05-cd0c-4e42-8b35-a9d4e5aff88b'
+const Q_DIVIDE_THEN_ADD = '318ac128-277e-445a-af52-efabef3ac653'
 /**
  * "Solve ax − b = c" (d2, numeric) — written for section 3
  * (scripts/draft-linear-equations.ts). Its traps are section 3's two slips —
@@ -527,26 +530,34 @@ function stageOne(p: Params): Stage {
 
 // ─── Stage 2: undoing it backwards ───────────────────────────────────────────
 //
-// A worked example, one to finish, then one of their own — the order a
-// teacher fades help on the board. Each is a different pair of operations,
-// so the ORDER is what carries over, not the moves: × then −, ÷ then +, × then +.
+// Two worked examples, one to finish, then one of their own — the order a
+// teacher fades help on the board. The worked examples between them show every
+// move the student is then asked for: undoing a multiply, and undoing a divide.
+// The finished one used to be the first divide the student met, and they were
+// asked to undo it unshown (review, 2026-12-01).
+//
+// A divide is its own line, then worked out on the next — 4x = 32, x = 32 ÷ 4,
+// x = 8 — rather than 4x = 32 straight to x = 8 (review, 2026-12-01).
 
 /**
- * [worked: a, b, x for ax − b = c] [finished: d, e, x for x/d + e = f] [own: g, h, x for gx + h = k].
+ * [worked: a, b, x for ax − b = c] [worked: d, e, y for x/d + e = f]
+ * [finish: m, r, w for x/m − r = t] [own: g, h, z for gx + h = k].
  * No answer is a number in its own equation (4x − 7 = 21 had x = 7; 2026-12-01).
  */
 const S2 = [
-  [[4, 7, 8], [3, 4, 15], [5, 8, 7]],
-  [[3, 5, 6], [2, 6, 14], [6, 5, 4]],
-  [[5, 4, 3], [4, 3, 20], [3, 11, 6]],
-  [[2, 9, 8], [5, 3, 20], [4, 9, 5]],
+  [[4, 7, 8], [3, 4, 15], [2, 3, 14], [5, 8, 7]],
+  [[3, 5, 6], [2, 6, 14], [4, 2, 20], [6, 5, 4]],
+  [[5, 4, 3], [4, 3, 20], [3, 5, 21], [3, 11, 6]],
+  [[2, 9, 8], [5, 3, 20], [6, 1, 30], [4, 9, 5]],
 ] as const
 
 function stageTwo(p: Params): Stage {
-  const [[a, b, x], [d, e, y], [g, h, z]] = S2[p.s2]
+  const [[a, b, x], [d, e, y], [m, r, w], [g, h, z]] = S2[p.s2]
   const c = a * x - b
   const q = y / d
   const f = q + e
+  const u = w / m
+  const t = u - r
   const k = g * z + h
   const worked: Block = {
     kind: 'solve',
@@ -557,46 +568,60 @@ function stageTwo(p: Params): Stage {
     start: `${xs(a)} − ${b} = ${c}`,
     steps: [
       { move: `Add ${b} to both sides`, line: `${xs(a)} = ${c + b}` },
-      { move: `Divide both sides by ${a}`, line: `x = ${x}` },
+      { move: `Divide both sides by ${a}`, line: `x = {${c + b}/${a}}` },
+      { move: `Work out ${c + b} ÷ ${a}`, line: `x = ${x}` },
     ],
     after: `Check: ${a} × ${x} − ${b} = ${c} ✓`,
+  }
+  const workedDivide: Block = {
+    kind: 'solve',
+    label: 'Worked example: a divide',
+    intro: `This time x is divided by ${d}. A divide is undone by a multiply — and the ${e}, added `
+      + 'after it, still comes off first.',
+    bars: { letter: 'x' },
+    start: `{x/${d}} + ${e} = ${f}`,
+    steps: [
+      { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${q}` },
+      { move: `Multiply both sides by ${d}`, line: `x = ${q} × ${d}` },
+      { move: `Work out ${q} × ${d}`, line: `x = ${y}` },
+    ],
+    after: `Check: ${y} ÷ ${d} + ${e} = ${f} ✓`,
   }
   const finish: Block = {
     kind: 'solve',
     label: 'Now finish one',
     intro: 'The first line is done for you. Choose the line that comes next.',
-    // In bars too (review, 2026-12-01): each line drawn at x's true value.
     bars: { letter: 'x' },
-    start: `{x/${d}} + ${e} = ${f}`,
+    start: `{x/${m}} − ${r} = ${t}`,
     steps: [
-      { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${q}` },
+      { move: `Add ${r} to both sides`, line: `{x/${m}} = ${u}` },
       {
-        move: `Multiply both sides by ${d}`,
-        line: `x = ${y}`,
+        move: `Multiply both sides by ${m}`,
+        line: `x = ${u} × ${m}`,
         ask: {
           kind: 'choose',
           wrong: [
             {
-              line: `x = {${q}/${d}}`,
-              why: `That divides by ${d} again. {x/${d}} is x divided by ${d}, so multiply by ${d} to undo it.`,
+              line: `x = {${u}/${m}}`,
+              why: `That divides by ${m} again. {x/${m}} is x divided by ${m}, so multiply by ${m} to undo it.`,
               misconception: '',
             },
             {
-              line: `x = ${n(q - d)}`,
-              why: `That takes ${d} away. {x/${d}} is x divided by ${d}: a divide is undone by a multiply.`,
+              line: `x = ${n(u - m)}`,
+              why: `That takes ${m} away. {x/${m}} is x divided by ${m}: a divide is undone by a multiply.`,
               misconception: '',
             },
           ],
         },
       },
+      { move: `Work out ${u} × ${m}`, line: `x = ${w}` },
     ],
-    after: `Check: ${y} ÷ ${d} + ${e} = ${f} ✓`,
+    after: `Check: ${w} ÷ ${m} − ${r} = ${t} ✓`,
   }
   const own: Block = {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'All of it this time: choose the first line, then type the answer.',
-    // In bars too (review, 2026-12-01): each line drawn at x's true value.
+    intro: 'All of it this time: choose each line, then type the answer.',
     bars: { letter: 'x' },
     start: `${xs(g)} + ${h} = ${k}`,
     steps: [
@@ -628,18 +653,27 @@ function stageTwo(p: Params): Stage {
       },
       {
         move: `Divide both sides by ${g}`,
-        line: `x = ${z}`,
+        line: `x = {${k - h}/${g}}`,
         ask: {
-          kind: 'type',
-          before: 'x = ',
-          answer: z,
-          after: '',
-          wrong: [{
-            value: k - h - g,
-            why: `${k - h - g} takes ${g} away. ${xs(g)} means ${g} × x, so divide by ${g}.`,
-            misconception: '',
-          }],
+          kind: 'choose',
+          wrong: [
+            {
+              line: `x = ${k - h - g}`,
+              why: `That takes ${g} away. ${xs(g)} means ${g} × x, so divide by ${g}.`,
+              misconception: '',
+            },
+            {
+              line: `x = ${(k - h) * g}`,
+              why: `That multiplies by ${g}. ${xs(g)} is already ${g} × x: a multiply is undone by a divide.`,
+              misconception: '',
+            },
+          ],
         },
+      },
+      {
+        move: `Work out ${k - h} ÷ ${g}`,
+        line: `x = ${z}`,
+        ask: { kind: 'type', before: 'x = ', answer: z, after: '' },
       },
     ],
     after: `Check: ${g} × ${z} + ${h} = ${k} ✓`,
@@ -648,7 +682,7 @@ function stageTwo(p: Params): Stage {
     title: 'Undoing it backwards',
     ask: `${xs(a)} − ${b} = ${c}\nx was multiplied by ${a}, and then ${b} was taken away. To get back `
       + 'to x, which do you undo first?',
-    blocks: [worked, finish, own],
+    blocks: [worked, workedDivide, finish, own],
     conclude: {
       sentence: ['Undo what was done to x in ', ' order, so the ', ' is undone first.'],
       slots: [
@@ -677,19 +711,24 @@ function stageTwo(p: Params): Stage {
         + `In ${xs(a)} − ${b}, x is multiplied and then ${b} is taken away — so add the ${b} back, `
         + `then divide by ${a}.`,
     },
+    // A concept, not a definition (review, 2026-12-01): the idea every line
+    // here was made with, more than a word to learn.
     naming: {
+      label: 'Concept',
       term: 'inverse operations',
-      means: 'A move that undoes another: adding undoes subtracting, dividing undoes multiplying, '
-        + 'and the other way round. Every line you chose was made by one.',
+      means: 'Each move undoes one thing that was done to x: adding undoes subtracting, multiplying '
+        + 'undoes dividing, and the other way round. Solving is undoing them all, the last one first.',
       elsewhere: '*Inverse* is from the Latin for turned around, as in *invert*: an inverse operation '
         + 'turns the last one back.',
       onThePaper: 'The paper just says "Solve". It won\'t name inverse operations — it expects them, '
         + 'one line at a time.',
     },
+    // A plain equation, not the taxi in words: nothing here shows how to make an
+    // equation from a story first (review, 2026-12-01).
     check: [{
-      questionId: Q_TAXI,
-      note: 'This one doesn\'t print the equation: the fixed fee plus the cost of the miles makes the total.',
-      because: 'A two-step equation in words; its trap divides before the fixed fee comes off.',
+      questionId: Q_DIVIDE_THEN_ADD,
+      because: 'x/a + b = c: take b off first, then multiply — this section\'s order. Its traps multiply '
+        + 'first, slip the sign, divide again, or stop at x/a.',
     }],
   }
 }
