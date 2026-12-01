@@ -166,6 +166,22 @@ describe('a section made of blocks', () => {
   })
 })
 
+describe('a picture built up before the question (review, 2026-12-01)', () => {
+  it('draws every step, on axes, with a caption each', () => {
+    const problems: string[] = []
+    for (const { where, stage } of sections()) {
+      if (!stage.build) continue
+      if (!stage.axes) problems.push(`${where}: a build-up with no axes`)
+      if (stage.build.steps.length < 2) problems.push(`${where}: a build-up of one step`)
+      stage.build.steps.forEach((caption, k) => {
+        if (!caption.trim()) problems.push(`${where}: step ${k + 1} has no caption`)
+        if (!/<rect|<line/.test(stage.build!.render(k).background)) problems.push(`${where}: step ${k + 1} draws nothing`)
+      })
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+})
+
 describe('what a block counts as done', () => {
   const solve: Block = {
     kind: 'solve', label: 'l', intro: 'i', start: '2x + 1 = 7',

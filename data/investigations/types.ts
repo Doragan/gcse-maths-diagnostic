@@ -343,6 +343,14 @@ export type Stage = {
    */
   figure?: RenderedGrid
   /**
+   * A figure built up a step at a time BEFORE anything is asked, with Back
+   * and Next and a caption per step, so the student sees where the picture
+   * comes from before being asked about it — an equation's bars drawn piece
+   * by piece (review, 2026-12-01). The prediction opens once the last step
+   * has been reached. Its last step stands in for `figure`.
+   */
+  build?: { steps: readonly string[]; render: (step: number) => RenderedGrid }
+  /**
    * The commitment before anything moves. Absent on a section that does not
    * open with a guess — one that opens on a worked example, say — which then
    * needs `blocks` (a test holds that).
