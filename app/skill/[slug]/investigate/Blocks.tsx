@@ -453,6 +453,18 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
 
   return (
     <>
+      {/* The latest line in, as bars: the picture moves on with the working.
+          ABOVE the working, not under it: under it, every line added pushed
+          the picture — and the choices under it — down the page, so what the
+          student was looking at jumped at every step (review, 2026-12-01).
+          Here it stays put, and the choices sit under the newest line. */}
+      {(() => {
+        const b = barsFor(block, block.steps.map(s => s.line))
+        if (!b) return null
+        const latest = state.at > 0 ? block.steps[state.at - 1].line : block.start
+        return <LineBars line={latest} {...b} prose={prose} styles={styles} />
+      })()}
+
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
         {block.steps.slice(0, state.at).map((s, k) => <Line key={k} line={s.line} move={s.move} prose={prose} />)}
@@ -474,14 +486,6 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
           </div>
         )}
       </div>
-
-      {/* The latest line in, as bars: the picture moves on with the working. */}
-      {(() => {
-        const b = barsFor(block, block.steps.map(s => s.line))
-        if (!b) return null
-        const latest = state.at > 0 ? block.steps[state.at - 1].line : block.start
-        return <LineBars line={latest} {...b} prose={prose} styles={styles} />
-      })()}
 
       {step && !step.ask && (
         <div style={styles.row}>
@@ -733,7 +737,15 @@ const own: Record<string, CSSProperties> = {
   },
   times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
   bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },
-  barsCaption: { fontSize: font.sm, color: colors.textSecondary, textAlign: 'center' },
+  /**
+   * Tall enough for a stacked fraction whatever the line: a caption that grew
+   * for x/4 and shrank back changed the figure's height between steps, and
+   * everything under it moved (review, 2026-12-01).
+   */
+  barsCaption: {
+    fontSize: font.sm, color: colors.textSecondary, minHeight: '32px',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
   movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }
