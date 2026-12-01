@@ -275,7 +275,11 @@ export type BarFill =
   | 'light'
   /** Filled: the part the question is about. */
   | 'shaded'
-  /** Dashed outline, no fill: taken away. */
+  /**
+   * Dashed outline, no fill: taken away. With a `tone`, outlined and faintly
+   * filled in it instead: taken away and should not have been — the part of an
+   * x piece that taking off too much ate into (review, 2026-12-01).
+   */
   | 'removed'
 
 export type BarPiece = {
@@ -391,11 +395,13 @@ export function barModelGrid(opts: {
   /** viewBox units → axis units, so every stroke is the same thickness on screen. */
   const u = (vb: number) => +(vb * x.step / CELL).toFixed(4)
   const ink = `stroke="currentColor" stroke-width="${u(1.3)}"`
-  const fillOf = (fill: BarFill, tone: string = colors.primary): string => ({
+  const fillOf = (fill: BarFill, tone?: string): string => ({
     empty: `fill="none" ${ink} stroke-opacity="0.85"`,
-    light: `fill="${tone}" fill-opacity="0.14" ${ink} stroke-opacity="0.85"`,
-    shaded: `fill="${tone}" fill-opacity="0.5" ${ink} stroke-opacity="0.9"`,
-    removed: `fill="none" ${ink} stroke-opacity="0.55" stroke-dasharray="${u(4)} ${u(3)}"`,
+    light: `fill="${tone ?? colors.primary}" fill-opacity="0.14" ${ink} stroke-opacity="0.85"`,
+    shaded: `fill="${tone ?? colors.primary}" fill-opacity="0.5" ${ink} stroke-opacity="0.9"`,
+    removed: tone
+      ? `fill="${tone}" fill-opacity="0.12" stroke="${tone}" stroke-width="${u(1.6)}" stroke-dasharray="${u(4)} ${u(3)}"`
+      : `fill="none" ${ink} stroke-opacity="0.55" stroke-dasharray="${u(4)} ${u(3)}"`,
   })[fill]
 
   const parts: string[] = []

@@ -161,13 +161,39 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
         { from: cut, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
       ]
     : [])
+  /**
+   * The top bar's, when more than b is taken off: the red split where the
+   * number ends. It shrinks off the number first and then on into the x
+   * piece, at the bottom bar's pace, and what it took from the x piece stays
+   * outlined in red — the amount that should not have come off (review,
+   * 2026-12-01).
+   */
+  const xEnd = a * x * s
+  const over = (k - b) * s
+  const shrinkMid = SHRINK_START + ((SHRINK_END - SHRINK_START) * b) / k
+  const takenTop = (): BarModel['pieces'][number][] => (k > b
+    ? [
+        ...(moving ? [
+          {
+            from: xEnd, to: xEnd, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
+            grow: { from: b * s, start: SHRINK_START, end: shrinkMid },
+          },
+          {
+            from: cut, to: cut, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, snap: true,
+            grow: { from: over, start: shrinkMid, end: SHRINK_END },
+          },
+        ] : []),
+        { from: xEnd, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
+        { from: cut, to: xEnd, fill: 'removed' as const, tone: TAKEN, ...(moving ? { appear: SHRINK_END } : {}) },
+      ]
+    : taken())
   const left: BarModel = {
     y: BAR_Y[0],
     height: BAR_H,
     pieces: [
       ...Array.from({ length: a }, (_, j) => clipped(j * x * s, (j + 1) * x * s, 'light', UNKNOWN)),
       clipped(a * x * s, c * s, 'shaded', NUMBER),
-      ...taken(),
+      ...takenTop(),
     ],
   }
   const right: BarModel = {
@@ -234,7 +260,8 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
     : alone
       ? `${xs(a)} = ${c - b}, so each x is ${c - b} ÷ ${a} = ${x}`
       : k > b
-        ? `${k} off both: ${balanced(a, b, c, k)}. Too much — ${k - b} came off an x piece.`
+        // The equation is over the top bar and in the table; the caption is the warning.
+        ? `Too much: the ${k - b} outlined in red came off an x piece.`
         : `${k} off both: ${balanced(a, b, c, k)}`
   labels.push({
     x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15,
@@ -436,7 +463,7 @@ function stageOne(p: Params): Stage {
     control: {
       name: 'taken off',
       verb: 'try',
-      prompt: 'Take the same amount off both bars, and watch what is left of each.',
+      prompt: 'Enter a number into the box below to take off both bars. Watch what happens to the bars when it is taken off.',
       // Up to 10, past the number added: the hint does not give that number
       // away, and taking off too much shows what goes wrong (review, 2026-12-01).
       hint: `A whole number from 1 to ${TAKE_MAX}.`,
