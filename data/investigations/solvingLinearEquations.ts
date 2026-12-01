@@ -1,4 +1,4 @@
-import type { Block, BuiltBars, BuiltPiece, Investigation, Params, Stage } from './types'
+import type { Block, BuiltBars, BuiltSide, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
 import { colors } from '../../lib/styles'
@@ -305,78 +305,96 @@ function buildBars(a: number, b: number, x: number, step: number): RenderedGrid 
   return barModelGrid({ x: AX, y: AY, bars, guides, labels })
 }
 
-/** How long a built piece is: an x piece is x long, a number its own value. */
-const pieceSize = (x: number) => (p: BuiltPiece) => (p.kind === 'letter' ? x : p.value)
+/**
+ * How long an x piece is drawn while the student builds, in axis units: a
+ * length that means nothing. Nobody building the bars knows how long x is, so
+ * the picture does not show it — drawn true, bars set wrong were visibly the
+ * wrong length before they were checked (review, 2026-12-01). Short of every
+ * true length, so the stretch once they are right is always seen.
+ */
+const X_ANY = 5
+/** When the x pieces stretch to their true length, once the bars are right. */
+const STRETCH_START = 0.3
+const STRETCH_END = 1.3
 
-/** A bar as built, written the way the equation writes it: "2x + 5", "3 + 4", "nothing yet". */
-function builtSide(ps: readonly BuiltPiece[]): string {
-  const letters = ps.filter(p => p.kind === 'letter').length
-  const numbers = ps.flatMap(p => (p.kind === 'number' ? [String(p.value)] : []))
-  const terms = [...(letters ? [xs(letters)] : []), ...numbers]
+/** A bar as set, written the way the equation writes it: "2x + 5", "2x", "5", "nothing yet". */
+function builtSide(side: BuiltSide): string {
+  const terms = [...(side.letters ? [xs(side.letters)] : []), ...(side.number ? [String(side.number)] : [])]
   return terms.length ? terms.join(' + ') : 'nothing yet'
 }
 
 /**
- * The bars the student is building for ax + b = c, as they stand. x pieces
- * are drawn their true length, as in the build-up, so bars built right come
- * out the same length and bars built wrong visibly do not. The scale shrinks
- * to fit a bar built longer than c.
+ * The bars the student is setting for ax + b = c: on each, the x pieces then
+ * the number. Numbers are drawn to scale against c; x pieces at X_ANY, since
+ * their length is not known. Once `right`, the x pieces stretch to their true
+ * length — x is whatever makes the bars the same length — carrying the number
+ * along, and the bars end together.
  */
-function builtBars(a: number, b: number, x: number, bars: BuiltBars): RenderedGrid {
+function builtBars(a: number, b: number, x: number, bars: BuiltBars, right: boolean): RenderedGrid {
   const c = a * x + b
-  const size = pieceSize(x)
-  const length = (ps: readonly BuiltPiece[]) => ps.reduce((t, p) => t + size(p), 0)
-  const s = BAR_W / Math.max(c, length(bars.top), length(bars.bottom))
+  const s = BAR_W / c
+  // As built: shrunk to fit if a bar runs past the page.
+  const wide = (side: BuiltSide) => side.letters * X_ANY + side.number * s
+  const k = Math.min(1, BAR_W / Math.max(wide(bars.top), wide(bars.bottom)))
+  const before = { xw: X_ANY * k, s: s * k }
+  // Once right, x pieces their true length, and both bars exactly BAR_W.
+  const after = right ? { xw: x * s, s } : before
+  const moving = right
+  const stretch = (from: number, to: number) =>
+    (moving && Math.abs(from - to) > 1e-9 ? { start: STRETCH_START, end: STRETCH_END, from } : null)
+  const settled = moving ? { appear: STRETCH_END } : {}
   const labels: GridLabel[] = []
-  const draw = (ps: readonly BuiltPiece[], y: number, side: string): BarModel => {
-    let at = 0
-    const pieces = ps.map(p => {
-      const w = size(p) * s
-      labels.push({ x: at + w / 2, y: y + BAR_H / 2, text: p.kind === 'letter' ? 'x' : String(p.value), dy: 4 })
-      const piece = {
-        from: at, to: at + w,
-        fill: p.kind === 'letter' ? 'light' as const : 'shaded' as const,
-        tone: p.kind === 'letter' ? UNKNOWN : NUMBER,
-      }
-      at += w
-      return piece
-    })
-    const head = `${side}: ${builtSide(ps)}`
+  const draw = (side: BuiltSide, y: number, name: string): BarModel => {
+    const pieces: BarModel['pieces'][number][] = []
+    for (let j = 0; j < side.letters; j++) {
+      const grow = stretch(before.xw, after.xw)
+      const slide = stretch(j * before.xw, j * after.xw)
+      pieces.push({
+        from: j * after.xw, to: (j + 1) * after.xw, fill: 'light', tone: UNKNOWN,
+        ...(grow ? { grow } : {}), ...(slide ? { slide } : {}),
+      })
+      labels.push({ x: (j + 0.5) * after.xw, y: y + BAR_H / 2, text: 'x', dy: 4, ...settled })
+    }
+    if (side.number > 0) {
+      const at = side.letters * after.xw
+      const grow = stretch(side.number * before.s, side.number * after.s)
+      const slide = stretch(side.letters * before.xw, at)
+      pieces.push({
+        from: at, to: at + side.number * after.s, fill: 'shaded', tone: NUMBER,
+        ...(grow ? { grow } : {}), ...(slide ? { slide } : {}),
+      })
+      labels.push({ x: at + (side.number * after.s) / 2, y: y + BAR_H / 2, text: String(side.number), dy: 4, ...settled })
+    }
+    const head = `${name}: ${builtSide(side)}`
     labels.push({ x: fitLabel(BAR_W / 2, head, AX), y: y + BAR_H, text: head, dy: -6 })
     return { y, height: BAR_H, pieces }
   }
   const top = draw(bars.top, BAR_Y[0], 'left side')
   const bottom = draw(bars.bottom, BAR_Y[1], 'right side')
-  // Where both bars end, when they end in the same place.
-  const end = length(bars.top)
-  const guides = end > 0 && end === length(bars.bottom)
-    ? [{ x: end * s, from: BAR_Y[1] - 1, to: BAR_Y[0] + BAR_H + 1 }]
-    : []
-  return barModelGrid({ x: AX, y: AY, bars: [top, bottom], guides, labels })
+  if (right) {
+    const working = `${xs(a)} + ${b} = ${c}: so the bars are the same length`
+    labels.push({ x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15, ...settled })
+  }
+  return barModelGrid({ x: AX, y: AY, bars: [top, bottom], labels })
 }
 
-/** What is wrong with bars built for ax + b = c, top bar first, or null when they are right. */
-function markBuiltBars(a: number, b: number, c: number, bars: BuiltBars): string | null {
-  const letters = (ps: readonly BuiltPiece[]) => ps.filter(p => p.kind === 'letter').length
-  const total = (ps: readonly BuiltPiece[]) => ps.reduce((t, p) => t + (p.kind === 'number' ? p.value : 0), 0)
-  const topX = letters(bars.top)
-  if (topX !== a) {
-    return topX === 0
+/** What is wrong with bars set for ax + b = c, top bar first, or null when they are right. */
+function markBuiltBars(a: number, b: number, c: number, { top, bottom }: BuiltBars): string | null {
+  if (top.letters !== a) {
+    return top.letters === 0
       ? `The left side starts with ${xs(a)}: the top bar needs ${a} x pieces.`
-      : `${xs(a)} is ${a} lots of x, so the top bar needs ${a} x pieces — it has ${topX}.`
+      : `${xs(a)} is ${a} lots of x, so the top bar needs ${a} x pieces — it has ${top.letters}.`
   }
-  const topN = total(bars.top)
-  if (topN !== b) {
-    return topN === 0
+  if (top.number !== b) {
+    return top.number === 0
       ? `The left side is ${xs(a)} + ${b}: the ${b} on the end is missing from the top bar.`
-      : `The numbers on the top bar come to ${topN}, but the left side adds ${b}.`
+      : `The top bar's number is ${top.number}, but the left side adds ${b}.`
   }
-  if (letters(bars.bottom) > 0) return `The right side, ${c}, has no x in it: the bottom bar is just a number.`
-  const bottomN = total(bars.bottom)
-  if (bottomN !== c) {
-    return bottomN === 0
-      ? `The bottom bar is the right side, ${c}, and it is still empty.`
-      : `The bottom bar comes to ${bottomN}, but the right side is ${c}.`
+  if (bottom.letters > 0) return `The right side, ${c}, has no x in it: the bottom bar needs no x pieces.`
+  if (bottom.number !== c) {
+    return bottom.number === 0
+      ? `The bottom bar is the right side, ${c}, and it has no number yet.`
+      : `The bottom bar's number is ${bottom.number}, but the right side is ${c}.`
   }
   return null
 }
@@ -404,35 +422,17 @@ function stageOne(p: Params): Stage {
       ],
       render: step => buildBars(da, db, dx, step),
       yours: {
-        prompt: `Now build the bars for ${eq} yourself: the left side on the top bar, the right side on the bottom.`,
+        prompt: `Now build the bars for ${eq} yourself: the left side on the top bar, the right side on the bottom. `
+          + 'Nobody knows yet how long an x piece is, so for now they are drawn any length.',
         letter: 'x',
-        render: bars => builtBars(a, b, x, bars),
+        render: (bars, right) => builtBars(a, b, x, bars, right),
         mark: bars => markBuiltBars(a, b, c, bars),
-        right: `That is ${eq} as bars: ${a} x pieces and ${b} on top, ${c} underneath, and both the same length.`,
+        right: `That is ${eq} as bars: ${a} x pieces and ${b} on top, ${c} underneath. The two sides are equal, `
+          + 'so the bars must be the same length — and that settles how long an x piece is.',
       },
     },
-    predict: {
-      prompt: 'Take 2 off the end of both bars. What happens to x?',
-      on: {
-        kind: 'choice',
-        options: ['x stays the same', 'x goes down by 2', `x goes down by 2 ÷ ${a}`],
-        correct: 0,
-        wrong: [
-          '',
-          `x going down by 2 would take 2 off every x — ${a} × 2 = ${2 * a} off the top bar. Only 2 `
-            + `came off, and it came off the ${b}.`,
-          `x going down by 2 ÷ ${a} shares the 2 out between the x pieces, as if each lost a little. `
-            + `None of it came off them: all 2 came off the ${b}.`,
-        ],
-      },
-      right: 'The x pieces were never touched.',
-      explain: [
-        `The 2 comes off the end of each bar: the ${b} on the left becomes ${b - 2}, and the ${c} on `
-          + `the right becomes ${c - 2}.`,
-        `So ${xs(a)} + ${b - 2} = ${c - 2}, and the bars are still the same length as each other.`,
-        `The ${a} x pieces are just as they were, so x is the same number it was.`,
-      ],
-    },
+    // No prediction (review, 2026-12-01): building the bars is how the section
+    // opens, and the box below is where taking off is tried.
     control: {
       name: 'taken off',
       verb: 'try',

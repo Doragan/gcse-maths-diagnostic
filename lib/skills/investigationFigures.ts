@@ -288,6 +288,12 @@ export type BarPiece = {
    * grows, down for one that shrinks. Its left edge stays put.
    */
   grow?: { from: number; start: number; end: number }
+  /**
+   * The piece's left edge runs from `from` to its own between `start` and
+   * `end` seconds: a piece carried along as the ones before it grow — the
+   * number on the end of a bar whose x pieces stretch (review, 2026-12-01).
+   */
+  slide?: { from: number; start: number; end: number }
   /** Fade in at this many seconds: a piece that only makes sense once the rest has moved. */
   appear?: number
   /**
@@ -406,6 +412,12 @@ export function barModelGrid(opts: {
         anims.push(animate('width', start > 0
           ? [[0, from], [start, from], [end, w]]
           : [[0, from], [end, w]]))
+      }
+      if (p.slide) {
+        const { from, start, end } = p.slide
+        anims.push(animate('x', start > 0
+          ? [[0, from], [start, from], [end, p.from]]
+          : [[0, from], [end, p.from]]))
       }
       const at = Math.max(bar.appear ?? -1, p.appear ?? -1)
       if (p.vanish !== undefined) {

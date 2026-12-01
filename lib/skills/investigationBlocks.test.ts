@@ -115,10 +115,10 @@ function checkBlock(b: Block, where: string, problems: string[]) {
 }
 
 describe('a section made of blocks', () => {
-  it('opens with something to do: a prediction, or a block', () => {
+  it('opens with something to do: a prediction, a block, or bars to build', () => {
     const problems: string[] = []
     for (const { where, stage } of sections()) {
-      if (!stage.predict && !stage.blocks?.length) problems.push(`${where} opens with nothing`)
+      if (!stage.predict && !stage.blocks?.length && !stage.build?.yours) problems.push(`${where} opens with nothing`)
       // With no rule, the blocks are what finish it — so there must be some.
       if (!stage.conclude && !stage.blocks?.length) problems.push(`${where} can never be finished`)
     }
