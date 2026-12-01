@@ -421,6 +421,13 @@ function stageOne(p: Params): Stage {
  * stuck.
  */
 const S2 = [[4, 300, 200, 2, 10], [6, 360, 240, 3, 12], [8, 400, 200, 2, 12], [5, 400, 250, 2, 15]] as const
+/**
+ * Per S2 recipe, the people the backwards column turns out to be for (review,
+ * 2026-12-01): its flour is given, and the student finds the people. Never the
+ * recipe's number or the question's, the multiplier always stops (×1.5, ×1.5,
+ * ×1.25, ×1.6), and the flour is a whole number of grams.
+ */
+const S2_BACK = [6, 9, 10, 8] as const
 
 function stageTwo(p: Params): Stage {
   const [n, flour, milk, eggs, m] = S2[p.s2]
@@ -494,7 +501,8 @@ function stageTwo(p: Params): Stage {
         // from any column, and the choice of starting column, and of what to
         // multiply by before saying where they were going, made it unclear.
         intro: `Make the recipe for ${m} people, in a ratio table. The recipe is the first column; fill in the `
-          + 'new one a step at a time. Then make a column for a number of people you choose.',
+          + 'new one a step at a time. Then make a column for a number of people you choose, and last, '
+          + 'work backwards from an amount of flour to the number of people.',
         rows: [
           { name: 'people', unit: '' },
           { name: 'flour', unit: 'g' },
@@ -507,6 +515,10 @@ function stageTwo(p: Params): Stage {
         // steps, for a group they chose, so the method is theirs, not the
         // question's. A multiplier that does not stop is typed as a division.
         own: { max: 30 },
+        // Last, the table read backwards: the flour for some number of people,
+        // and the student works out how many (review, 2026-12-01) — what the
+        // section's second check then asks.
+        back: { row: 1, amount: (flour * S2_BACK[p.s2]) / n },
         after: [
           `Going through one person works too: ${flour} ÷ ${n} = ${flour / n} g of flour each, and ${m} people `
             + `need ${m} × ${flour / n} = ${flour * k} g — with ${eggs} ÷ ${n} = ${eggs / n} of an egg each on the way.`,

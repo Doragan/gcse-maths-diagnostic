@@ -414,6 +414,77 @@ const stops = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
 export const multiplierText = (m: number, n: number) => (stops(m / n) ? cell(m / n) : `${cell(m)} ÷ ${cell(n)}`)
 
 /**
+ * The backwards column, step 1: the multiplier from the recipe's amount in
+ * `back.row` to the amount given. Named: the division the wrong way round,
+ * and the difference between the amounts.
+ */
+export function tableBackMultiplierResponse(table: RatioTable, typed: number): TableReply {
+  if (!table.back) return { right: false, why: '', misconception: '' }
+  const { row, amount } = table.back
+  const was = table.start[row]
+  const { name, unit } = table.rows[row]
+  const u = unit ? ` ${unit}` : ''
+  if (close(typed, amount / was)) return RIGHT
+  if (close(typed, was / amount)) {
+    return {
+      right: false,
+      why: `${cell(typed)} is ${cell(was)} ÷ ${cell(amount)}, the recipe's ${name} over this column's — the wrong `
+        + `way round. What do you multiply ${cell(was)}${u} by to get ${cell(amount)}${u}?`,
+      misconception: 'divided_the_wrong_way_round',
+    }
+  }
+  if (close(typed, amount - was)) {
+    return {
+      right: false,
+      why: `${cell(typed)}${u} is how much MORE ${name} there is — Sam's way. How many TIMES as much is `
+        + `${cell(amount)}${u} as ${cell(was)}${u}?`,
+      misconception: 'added_instead_of_operating',
+    }
+  }
+  return {
+    right: false,
+    why: `${cell(was)} × ${cell(typed)} is ${cell(was * typed)}, not ${cell(amount)}. What do you multiply `
+      + `${cell(was)}${u} by to get ${cell(amount)}${u}?`,
+    misconception: '',
+  }
+}
+
+/**
+ * The backwards column, step 2: the first row — the recipe's, times the same
+ * multiplier. Named: stopping at the multiplier, and dividing by it.
+ */
+export function tableBackPeopleResponse(table: RatioTable, typed: number): TableReply {
+  if (!table.back) return { right: false, why: '', misconception: '' }
+  const { row, amount } = table.back
+  const [n] = table.start
+  const k = amount / table.start[row]
+  const first = table.rows[0].name
+  const { name } = table.rows[row]
+  if (close(typed, n * k)) return RIGHT
+  if (close(typed, k)) {
+    return {
+      right: false,
+      why: `${cell(typed)} is the multiplier — the right thing to find first. The recipe is for ${cell(n)} ${first}: `
+        + `multiply them by it too.`,
+      misconception: 'stopped_at_an_intermediate',
+    }
+  }
+  if (close(typed, n / k)) {
+    return {
+      right: false,
+      why: `${cell(typed)} divides the ${cell(n)} ${first} by the multiplier. The ${first} change by the same `
+        + `multiplier as the ${name}: multiply, don't divide.`,
+      misconception: 'divided_the_wrong_way_round',
+    }
+  }
+  return {
+    right: false,
+    why: `The ${first} are multiplied by the same number as the ${name}: ${cell(n)} × ${multiplierText(amount, table.start[row])}.`,
+    misconception: '',
+  }
+}
+
+/**
  * The student's own column: any whole number of the first row from 1 to
  * `own.max`, other than the recipe's and the question's (those columns are
  * already there).

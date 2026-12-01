@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { proportionInvestigation as inv, BUILD_START, BUILD_STEP } from '../../data/investigations/proportion'
-import { allDraws, controlValues, inputBase, joinInputs, splitInputs, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse } from './investigation'
+import { allDraws, controlValues, inputBase, joinInputs, splitInputs, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse, tableBackPeopleResponse } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
 import type { RenderedGrid } from '../questions/gridDraw'
@@ -287,6 +287,24 @@ describe('round of review, 2026-11-30', () => {
       }
     }
     expect(problems).toEqual([])
+  })
+
+  it('ends section 2\'s table with a column read backwards, from flour to people (2026-12-01)', () => {
+    for (const stage of stages(1)) {
+      const [, n, flour, m] = stage.ask
+        .match(/recipe for (\d+) people uses (\d+) g of flour.*\nHow much of each is needed for (\d+) people/)!.map(Number)
+      const table = stage.blocks![1]
+      if (table.kind !== 'ratioTable') throw new Error('expected the table')
+      const back = table.back!
+      expect(back.row, stage.ask).toBe(1)
+      expect(Number.isInteger(back.amount), `${stage.ask}: ${back.amount} g`).toBe(true)
+      const k = back.amount / flour
+      const people = n * k
+      expect(Math.abs(k * 100 - Math.round(k * 100)), `${stage.ask}: × ${k}`).toBeLessThan(1e-9)
+      expect(Number.isInteger(people), `${stage.ask}: ${people} people`).toBe(true)
+      expect([n, m], stage.ask).not.toContain(people)
+      expect(tableBackPeopleResponse(table, people).right, stage.ask).toBe(true)
+    }
   })
 
   it('gives section 2\'s table a column of the student\'s own', () => {

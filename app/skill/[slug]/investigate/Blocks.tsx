@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
   lineOptions, typedResponse, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
-  tableOwnTargetResponse, multiplierText,
+  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
 } from '../../../../lib/skills/investigation'
 import { colors, font, radius, primaryButton } from '../../../../lib/styles'
 
@@ -37,6 +37,8 @@ export type BlockState = {
   table: TableState
   /** Ratio table: the student's own column, where the block has one. */
   table2: TableState
+  /** Ratio table: the column read backwards, where the block has one. */
+  table3: TableState
   /** Ratio table: the new column is right, every row of it. */
   reached: boolean
 }
@@ -73,6 +75,7 @@ export const blankBlock = (block: Block): BlockState => ({
   tried: [], said: '', typed: '', found: false, reasoned: false, answer: null,
   table: blankColumn(block),
   table2: blankColumn(block),
+  table3: blankColumn(block),
   reached: false,
 })
 
@@ -119,21 +122,48 @@ const show = (v: number) => String(+v.toFixed(6))
 function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'ratioTable' }> }) {
   const [n] = block.start
   const first = block.rows[0].name
-  /** The two new columns: the question's, then the student's own. */
-  const cols: { key: 'table' | 'table2'; st: TableState; own: boolean }[] = [
-    { key: 'table', st: state.table, own: false },
-    ...(block.own ? [{ key: 'table2' as const, st: state.table2, own: true }] : []),
+  /**
+   * The new columns, in order: the question's, the student's own, and one
+   * read backwards — an amount given, the people found.
+   */
+  type ColKind = 'question' | 'own' | 'back'
+  type Col = { key: 'table' | 'table2' | 'table3'; st: TableState; kind: ColKind; own: boolean }
+  const cols: Col[] = [
+    { key: 'table', st: state.table, kind: 'question', own: false },
+    ...(block.own ? [{ key: 'table2' as const, st: state.table2, kind: 'own' as const, own: true }] : []),
+    ...(block.back ? [{ key: 'table3' as const, st: state.table3, kind: 'back' as const, own: false }] : []),
   ]
   /** The column being filled in now: the first not finished. */
   const live = cols.find(c => c.st.phase < 3) ?? null
   /** The first row a column is for, once that step is right. */
-  const forOf = (c: { st: TableState; own: boolean }) => (c.own ? Number(readNumber(c.st.target)) : block.target)
-  const setCol = (key: 'table' | 'table2', patch: Partial<TableState>, more: Partial<BlockState> = {}) =>
+  const backPeople = block.back ? (n * block.back.amount) / block.start[block.back.row] : 0
+  const forOf = (c: Col) => (c.kind === 'own' ? Number(readNumber(c.st.target)) : c.kind === 'back' ? backPeople : block.target)
+  const setCol = (key: Col['key'], patch: Partial<TableState>, more: Partial<BlockState> = {}) =>
     update({ ...more, [key]: { ...state[key], ...patch } })
-  /** Steps are numbered on from the question's column: 1–3, then 4–6. */
-  const stepBase = (c: { own: boolean }) => (c.own ? 3 : 0)
+  /** Steps are numbered on from the column before: 1–3, 4–6, then two more. */
+  const stepBase = (c: Col) => cols.slice(0, cols.indexOf(c)).reduce((s, x) => s + (x.kind === 'back' ? 2 : 3), 0)
+  const isLast = (c: Col) => c === cols[cols.length - 1]
 
-  function checkTarget(c: (typeof cols)[number]) {
+  // The backwards column: the multiplier first (phase 0), then the people (1).
+  function checkBackMultiplier(c: Col) {
+    const v = readNumber(c.st.k)
+    if (v === null) { update({ said: 'Type a number: a decimal, or a division with ÷ or /.' }); return }
+    const r = tableBackMultiplierResponse(block, v)
+    onMove({ step: stepBase(c) + 1, correct: r.right, misconception: r.misconception || null })
+    setCol(c.key, { kMark: r.right, phase: r.right ? 1 : 0 }, { said: r.why })
+  }
+  function checkBackPeople(c: Col) {
+    const v = readNumber(c.st.target)
+    if (v === null) { update({ said: `Type a number of ${first}.` }); return }
+    const r = tableBackPeopleResponse(block, v)
+    onMove({ step: stepBase(c) + 2, correct: r.right, misconception: r.misconception || null })
+    setCol(c.key, { targetMark: r.right, phase: r.right ? 3 : 1 }, {
+      said: r.why,
+      reached: state.reached || (r.right && isLast(c)),
+    })
+  }
+
+  function checkTarget(c: Col) {
     const v = readNumber(c.st.target)
     if (v === null) { update({ said: `Type a number of ${first}.` }); return }
     const r = c.own ? tableOwnTargetResponse(block, v) : tableTargetResponse(block, v)
@@ -141,7 +171,7 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     setCol(c.key, { targetMark: r.right, phase: r.right ? 1 : 0 }, { said: r.why })
   }
 
-  function checkMultiplier(c: (typeof cols)[number]) {
+  function checkMultiplier(c: Col) {
     const v = readNumber(c.st.k)
     // No example numbers: "like 12 ÷ 8" is the answer on one of the recipes.
     if (v === null) { update({ said: 'Type a number: a decimal, or a division with ÷ or /.' }); return }
@@ -150,7 +180,7 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     setCol(c.key, { kMark: r.right, phase: r.right ? 2 : 1 }, { said: r.why })
   }
 
-  function checkCells(c: (typeof cols)[number]) {
+  function checkCells(c: Col) {
     const values = c.st.cells.map(readNumber)
     if (values.some((v, r) => r > 0 && v === null)) { update({ said: 'Type a number in every box of the new column.' }); return }
     const replies = values.map((v, r) => (r === 0 ? null : tableCellResponse(block, r, v!, forOf(c))))
@@ -158,10 +188,9 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     onMove({ step: stepBase(c) + 3, correct: !wrong, misconception: wrong?.misconception || null })
     const others = replies.filter(r => r && !r.right).length > 1 ? ' Then look again at the other red boxes.' : ''
     // The block is done when its last column is.
-    const last = c === cols[cols.length - 1]
     setCol(c.key, { marks: replies.map(r => (r ? r.right : null)), phase: wrong ? 2 : 3 }, {
       said: wrong ? `${wrong.why}${others}` : '',
-      reached: state.reached || (!wrong && last),
+      reached: state.reached || (!wrong && isLast(c)),
     })
   }
 
@@ -172,7 +201,7 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     borderColor: m === true ? colors.successBorder : m === false ? colors.danger : colors.primary,
     background: m === true ? colors.successLight : m === false ? colors.dangerLight : colors.card,
   })
-  const box = (value: string, onChange: (v: string) => void, onEnter: () => void, label: string, mark: boolean | null | undefined, width = '84px') => (
+  const box = (value: string, onChange: (v: string) => void, onEnter: () => void, label: string, mark: boolean | null | undefined, width = '64px') => (
     <input
       aria-label={label}
       aria-invalid={mark === false || undefined}
@@ -184,18 +213,50 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     />
   )
   const right = { background: colors.successLight }
-  const head = { ...styles.th, textTransform: 'none' as const, letterSpacing: 0 }
+  // Compact, so four columns fit a phone without scrolling sideways (2026-12-01): a
+  // column that opened off the right-hand edge hid the box to fill in.
+  const head = { ...styles.th, textTransform: 'none' as const, letterSpacing: 0, padding: '6px 10px 6px 0' }
+  const td = { ...styles.td, padding: '6px 10px 6px 0' }
   // A column shows once the one before it is finished.
   const shown = cols.filter((c, j) => j === 0 || cols[j - 1].st.phase === 3)
+  // On a phone the table scrolls sideways in its box, and each new column
+  // opens off the right-hand edge: bring it into view (seen at 375px, 2026-12-01).
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (el && el.scrollWidth > el.clientWidth) el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' })
+  }, [shown.length])
+
+  const headOf = (c: Col) => (c.kind === 'own' ? 'yours' : c.kind === 'back' ? 'backwards' : 'new')
+  /** The column's full name, for its boxes' labels: the heading is kept short to fit a phone. */
+  const nameOf = (c: Col) => (c.kind === 'own' ? 'your column' : c.kind === 'back' ? 'working backwards' : 'the new column')
 
   /** One new column's cell in row `r` (or the multiplier row, r = -1). */
-  function cellOf(c: (typeof cols)[number], r: number) {
+  function cellOf(c: Col, r: number) {
     const st = c.st
     const m = forOf(c)
-    const label = c.own ? 'your column' : 'the new column'
+    const label = nameOf(c)
+    if (c.kind === 'back') {
+      // Given: one amount. Found: the multiplier (phase 0), then the people (1).
+      const back = block.back!
+      if (r === back.row) return show(back.amount)
+      if (r === -1) {
+        return st.phase === 0
+          ? <span style={own.times}>× {box(st.k, v => setCol(c.key, { k: v, kMark: null }), () => checkBackMultiplier(c), 'The multiplier for working backwards', st.kMark, '72px')}</span>
+          : `× ${multiplierText(back.amount, block.start[back.row])}`
+      }
+      if (r === 0) {
+        return st.phase === 0
+          ? ''
+          : st.phase === 1
+            ? box(st.target, v => setCol(c.key, { target: v, targetMark: null }), () => checkBackPeople(c), `${first} for working backwards`, st.targetMark)
+            : show(m)
+      }
+      return ''
+    }
     if (r === -1) {
       return st.phase === 1
-        ? <span style={styles.row}>× {box(st.k, v => setCol(c.key, { k: v, kMark: null }), () => checkMultiplier(c), `The multiplier for ${label}`, st.kMark, '96px')}</span>
+        ? <span style={own.times}>× {box(st.k, v => setCol(c.key, { k: v, kMark: null }), () => checkMultiplier(c), `The multiplier for ${label}`, st.kMark, '72px')}</span>
         : st.phase > 1 ? `× ${multiplierText(m, n)}` : ''
     }
     if (r === 0) {
@@ -208,12 +269,28 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
     return box(st.cells[r], v => setCol(c.key, { cells: st.cells.map((x, j) => (j === r ? v : x)), marks: st.marks.map((x, j) => (j === r ? null : x)) }),
       () => checkCells(c), `${block.rows[r].name} for ${label}`, st.marks[r])
   }
-  const doneStyle = (c: (typeof cols)[number], r: number) => (r === 0 ? (c.st.phase > 0 ? right : {}) : r === -1 ? (c.st.phase > 1 ? right : {}) : (c.st.phase > 2 ? right : {}))
+  const doneStyle = (c: Col, r: number) => {
+    if (c.kind === 'back') {
+      // The amount given is not the student's, so it is never marked.
+      if (r === block.back!.row) return {}
+      return r === -1 ? (c.st.phase > 0 ? right : {}) : r === 0 ? (c.st.phase === 3 ? right : {}) : {}
+    }
+    return r === 0 ? (c.st.phase > 0 ? right : {}) : r === -1 ? (c.st.phase > 1 ? right : {}) : (c.st.phase > 2 ? right : {})
+  }
 
   /** What to do now, for the live column. */
-  function prompt(c: (typeof cols)[number]): string {
+  function prompt(c: Col): string {
     const b = stepBase(c)
     const m = forOf(c)
+    if (c.kind === 'back') {
+      const back = block.back!
+      const { name, unit } = block.rows[back.row]
+      const amount = `${show(back.amount)}${unit ? ` ${unit}` : ''}`
+      return c.st.phase === 0
+        ? `${b + 1}. Last, work backwards: this column has ${amount} of ${name}. What has the recipe's ${name} `
+          + 'been multiplied by?'
+        : `${b + 2}. So how many ${first} is this column for?`
+    }
     if (c.st.phase === 0) {
       return c.own
         ? `${b + 1}. Now a column of your own: choose any number of ${first} from 1 to ${block.own!.max}.`
@@ -225,13 +302,13 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
 
   return (
     <>
-      <div style={styles.tableWrap}>
+      <div ref={wrapRef} style={styles.tableWrap}>
         <table style={styles.table}>
           <thead>
             <tr>
               <th style={head} />
-              <th style={head}>the recipe</th>
-              {shown.map(c => <th key={c.key} style={head}>{c.own ? 'your column' : 'the new column'}</th>)}
+              <th style={head}>recipe</th>
+              {shown.map(c => <th key={c.key} style={head}>{headOf(c)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -241,16 +318,16 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
                 <th scope="row" style={{ ...head, textAlign: 'left', whiteSpace: 'nowrap' }}>
                   {row.name}{row.unit ? ` (${row.unit})` : ''}
                 </th>
-                <td style={{ ...styles.td, fontWeight: r === 0 ? 700 : 400 }}>{show(block.start[r])}</td>
+                <td style={{ ...td, fontWeight: r === 0 ? 700 : 400 }}>{show(block.start[r])}</td>
                 {shown.map(c => (
-                  <td key={c.key} style={{ ...styles.td, fontWeight: r === 0 ? 700 : 400, ...doneStyle(c, r) }}>{cellOf(c, r)}</td>
+                  <td key={c.key} style={{ ...td, fontWeight: r === 0 ? 700 : 400, ...doneStyle(c, r) }}>{cellOf(c, r)}</td>
                 ))}
               </tr>
             ))}
             <tr>
               <th scope="row" style={{ ...head, textAlign: 'left' }}>multiplied by</th>
-              <td style={styles.td} />
-              {shown.map(c => <td key={c.key} style={{ ...styles.td, ...doneStyle(c, -1) }}>{cellOf(c, -1)}</td>)}
+              <td style={td} />
+              {shown.map(c => <td key={c.key} style={{ ...td, ...doneStyle(c, -1) }}>{cellOf(c, -1)}</td>)}
             </tr>
           </tbody>
         </table>
@@ -259,11 +336,15 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
       {live && (
         <>
           <p style={{ ...styles.prompt, fontWeight: 600 }}>{prompt(live)}</p>
-          {live.st.phase === 1 && <p style={styles.hint}>A decimal, or a division typed with ÷ or /.</p>}
+          {(live.kind === 'back' ? live.st.phase === 0 : live.st.phase === 1) && (
+            <p style={styles.hint}>A decimal, or a division typed with ÷ or /.</p>
+          )}
           <div style={styles.row}>
             <button
               style={{ ...primaryButton, width: 'auto' }}
-              onClick={() => (live.st.phase === 0 ? checkTarget(live) : live.st.phase === 1 ? checkMultiplier(live) : checkCells(live))}
+              onClick={() => (live.kind === 'back'
+                ? (live.st.phase === 0 ? checkBackMultiplier(live) : checkBackPeople(live))
+                : live.st.phase === 0 ? checkTarget(live) : live.st.phase === 1 ? checkMultiplier(live) : checkCells(live))}
             >
               Check
             </button>
@@ -583,6 +664,7 @@ const own: Record<string, CSSProperties> = {
     flex: '1 1 240px', display: 'flex', flexDirection: 'column', gap: '4px',
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: '10px 12px',
   },
+  times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
   movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }
