@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
   lineOptions, typedResponse, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
-  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
+  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse, typedSum,
 } from '../../../../lib/skills/investigation'
 import { colors, font, radius, primaryButton } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
@@ -443,8 +443,19 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
 
   function submitTyped() {
     if (!step || step.ask?.kind !== 'type' || state.typed.trim() === '') return
-    const v = Number(state.typed.trim())
-    if (!Number.isFinite(v)) { update({ said: `${state.typed.trim()} is not a number.` }); return }
+    const typed = state.typed.trim()
+    const v = Number(typed.replace(/−/g, '-'))
+    if (!Number.isFinite(v)) {
+      // A sum typed out — 11+7 — is the line before, not its answer. The box
+      // was a number box, which threw the "+" away and left Check greyed out,
+      // so nothing happened at all (review, 2026-12-01). Now it says so.
+      update({
+        said: typedSum(typed)
+          ? `Work out ${typed}, and type the single number it comes to.`
+          : `${typed} is not a number.`,
+      })
+      return
+    }
     const r = typedResponse(step, v)
     onMove({ step: state.at + 1, correct: r.right, misconception: r.misconception || null })
     if (r.right) advance()
@@ -474,7 +485,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
               {prose(step.ask.before)}
               <input
                 aria-label="The missing number"
-                type="number"
+                type="text"
                 inputMode="decimal"
                 value={state.typed}
                 onChange={e => update({ typed: e.target.value })}
