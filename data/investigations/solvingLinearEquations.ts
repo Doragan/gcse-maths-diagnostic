@@ -75,8 +75,12 @@ const plus = (v: number) => (v < 0 ? `− ${-v}` : `+ ${v}`)
 // them on their own, and the right bar then splits under them into a equal
 // parts: the divide, seen.
 
-/** [a, b, x]: ax + b = c with c = ax + b. b ≥ 4, so section 1's "take 2 off" leaves some. */
-const S1 = [[3, 5, 5], [2, 7, 4], [4, 6, 3], [3, 4, 6]] as const
+/**
+ * [a, b, x]: ax + b = c with c = ax + b. b ≥ 4, so section 1's "take 2 off"
+ * leaves some. x is never b: 3x + 5 = 20 had x = 5, so each x piece was the
+ * same length as the 5 beside it and the two read as one (review, 2026-12-01).
+ */
+const S1 = [[3, 8, 5], [2, 7, 4], [4, 6, 3], [3, 4, 6]] as const
 
 /** 12 squares, the widest the page shows at full size; rows as proportion lays them out. */
 const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
@@ -267,9 +271,12 @@ function stageOne(p: Params): Stage {
 // teacher fades help on the board. Each is a different pair of operations,
 // so the ORDER is what carries over, not the moves: × then −, ÷ then +, × then +.
 
-/** [worked: a, b, x for ax − b = c] [finished: d, e, x for x/d + e = f] [own: g, h, x for gx + h = k]. */
+/**
+ * [worked: a, b, x for ax − b = c] [finished: d, e, x for x/d + e = f] [own: g, h, x for gx + h = k].
+ * No answer is a number in its own equation (4x − 7 = 21 had x = 7; 2026-12-01).
+ */
 const S2 = [
-  [[4, 7, 7], [3, 4, 15], [5, 8, 7]],
+  [[4, 7, 8], [3, 4, 15], [5, 8, 7]],
   [[3, 5, 6], [2, 6, 14], [6, 5, 4]],
   [[5, 4, 3], [4, 3, 20], [3, 11, 6]],
   [[2, 9, 8], [5, 3, 20], [4, 9, 5]],
@@ -429,8 +436,11 @@ function stageTwo(p: Params): Stage {
 // which is the point the rule then makes: a wrong answer fits every line after
 // the slip, and only the equation you were given catches it.
 
-/** [a, b, x]: ax − b = c, with a dividing 2b so the slipped answer is whole. */
-const S3_SIGN = [[4, 6, 6], [3, 6, 5], [6, 3, 4], [2, 7, 9]] as const
+/**
+ * [a, b, x]: ax − b = c, with a dividing 2b so the slipped answer is whole,
+ * and x never a number in the equation (4x − 6 = 18 had x = 6; 2026-12-01).
+ */
+const S3_SIGN = [[4, 6, 8], [3, 6, 5], [6, 3, 4], [2, 7, 9]] as const
 /** [b, x]: 2x + b = c, b even so the halving is whole. */
 const S3_HALF = [[8, 6], [6, 7], [10, 8], [4, 9]] as const
 
