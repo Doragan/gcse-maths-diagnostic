@@ -147,6 +147,24 @@ describe('every block\'s lines', () => {
 })
 
 describe('no two slips read alike', () => {
+  it('never has an answer that is already a number in its own equation', () => {
+    // 3x + 5 = 20 with x = 5 drew each x piece the length of the 5 beside it,
+    // and the two read as one (review, 2026-12-01). The same coincidence was
+    // in 4x − 7 = 21 and 4x − 6 = 18.
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const stage of stages) {
+        for (const eq of [stage.ask.split('\n')[0], ...equationBlocks(stage).map(b => b.start)]) {
+          if (!eq.includes('=')) continue
+          const x = solutionOf(eq, 'x')
+          const nums = (eq.match(/\d+/g) ?? []).map(Number)
+          if (x !== null && nums.includes(x)) problems.push(`${where}: ${eq} has x = ${x}`)
+        }
+      }
+    })
+    expect(problems).toEqual([])
+  })
+
   it('never repeats a number in an equation a block starts from', () => {
     // "5x − 5 = 15" made Jo's slip "the 5 was taken from 15" against "divide by
     // 5", and "6x + 2 = 2x + 22" put "subtract 2x" beside "subtract 2" (review
