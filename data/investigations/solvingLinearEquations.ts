@@ -1,6 +1,7 @@
 import type { Block, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
+import { colors } from '../../lib/styles'
 import type { BarModel } from '../../lib/skills/investigationFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -90,10 +91,26 @@ const BAR_Y = [20, 7] as const
 /** The bars' full length in axis units, whatever c is. */
 const BAR_W = 60
 
-/** When the taken-off amount shrinks away, and when the split under the x pieces arrives. */
-const TAKE_START = 0.4
-const TAKE_END = 1.2
-const SPLIT_AT = 1.5
+/**
+ * Colours for the kinds of piece (review, 2026-12-01): an unknown, a number,
+ * and an amount being taken away. Every piece keeps its label too, so the
+ * colour is never the only way to tell them apart.
+ */
+const UNKNOWN = colors.primary
+const NUMBER = colors.warning
+const TAKEN = colors.danger
+
+/**
+ * Taking k off both bars, in time: the k shows on the end of each bar as a
+ * piece of its own, then fades as the bars shrink, leaving a dashed outline
+ * where it was. (It used to shrink straight away, before the student had seen
+ * what was going: review, 2026-12-01.) Then, when the x pieces are left on
+ * their own, the right bar splits under them.
+ */
+const TAKE_SHOW = 0.3
+const SHRINK_START = 1.4
+const SHRINK_END = 2.2
+const SPLIT_AT = 2.5
 
 /** The equation once k has been taken off both sides. */
 const balanced = (a: number, b: number, c: number, k: number) =>
@@ -102,32 +119,32 @@ const balanced = (a: number, b: number, c: number, k: number) =>
 function balanceBars(a: number, b: number, x: number, k: number, animate: boolean): RenderedGrid {
   const c = a * x + b
   const s = BAR_W / c
+  const moving = animate && k > 0
+  /** The amount being taken off, on the end of a bar: its own piece, then gone. */
+  const taken = (): BarModel['pieces'][number][] => (k > 0
+    ? [
+        ...(moving ? [{ from: (c - k) * s, to: c * s, fill: 'shaded' as const, tone: TAKEN, appear: TAKE_SHOW, vanish: SHRINK_START }] : []),
+        { from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(moving ? { appear: SHRINK_END } : {}) },
+      ]
+    : [])
+  /** What is left of a number piece, shrinking from its full length once the taken piece has been seen. */
+  const shrinking = (from: number, fullTo: number) => ({
+    from, to: (c - k) * s, fill: 'shaded' as const, tone: NUMBER,
+    ...(moving ? { grow: { from: fullTo - from, start: SHRINK_START, end: SHRINK_END } } : {}),
+  })
   const left: BarModel = {
     y: BAR_Y[0],
     height: BAR_H,
     pieces: [
-      ...Array.from({ length: a }, (_, j) => ({ from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const })),
-      {
-        from: a * x * s,
-        to: (c - k) * s,
-        fill: 'shaded' as const,
-        ...(animate && k > 0 ? { grow: { from: b * s, start: TAKE_START, end: TAKE_END } } : {}),
-      },
-      ...(k > 0 ? [{ from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(animate ? { appear: TAKE_END } : {}) }] : []),
+      ...Array.from({ length: a }, (_, j) => ({ from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const, tone: UNKNOWN })),
+      shrinking(a * x * s, c * s),
+      ...taken(),
     ],
   }
   const right: BarModel = {
     y: BAR_Y[1],
     height: BAR_H,
-    pieces: [
-      {
-        from: 0,
-        to: (c - k) * s,
-        fill: 'shaded' as const,
-        ...(animate && k > 0 ? { grow: { from: c * s, start: TAKE_START, end: TAKE_END } } : {}),
-      },
-      ...(k > 0 ? [{ from: (c - k) * s, to: c * s, fill: 'removed' as const, ...(animate ? { appear: TAKE_END } : {}) }] : []),
-    ],
+    pieces: [shrinking(0, c * s), ...taken()],
   }
   const bars: BarModel[] = [left, right]
   const alone = k === b
@@ -142,12 +159,29 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
     })
   }
   const leftSide = k === 0 ? `${xs(a)} + ${b}` : k === b ? xs(a) : `${xs(a)} + ${b - k}`
+  // The sides' new names once the bars have shrunk, not before: "3x + 7" over
+  // a bar still showing the 8 read as the change already made (seen live).
+  const after = moving ? { appear: SHRINK_END } : {}
   const labels: GridLabel[] = [
-    { x: fitLabel(BAR_W / 2, `left side: ${leftSide}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftSide}`, dy: -6 },
-    { x: fitLabel(BAR_W / 2, `right side: ${c - k}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c - k}`, dy: -6 },
+    { x: fitLabel(BAR_W / 2, `left side: ${leftSide}`, AX), y: BAR_Y[0] + BAR_H, text: `left side: ${leftSide}`, dy: -6, ...after },
+    { x: fitLabel(BAR_W / 2, `right side: ${c - k}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c - k}`, dy: -6, ...after },
   ]
+  // What is taken off, named over the end of each bar as it shows.
+  if (k > 0) {
+    for (const y of BAR_Y) {
+      labels.push({
+        x: fitLabel(((c - k / 2) * s), `−${k}`, AX), y: y + BAR_H, text: `−${k}`, dy: -6,
+        ...(moving ? { appear: TAKE_SHOW } : {}),
+      })
+    }
+  }
   for (let j = 0; j < a; j++) labels.push({ x: (j + 0.5) * x * s, y: BAR_Y[0] + BAR_H / 2, text: 'x', dy: 4 })
-  if (b - k > 0) labels.push({ x: (a * x + (b - k) / 2) * s, y: BAR_Y[0] + BAR_H / 2, text: String(b - k), dy: 4 })
+  if (b - k > 0) {
+    labels.push({
+      x: (a * x + (b - k) / 2) * s, y: BAR_Y[0] + BAR_H / 2, text: String(b - k), dy: 4,
+      ...(moving ? { appear: SHRINK_END } : {}),
+    })
+  }
   if (alone) {
     for (let j = 0; j < a; j++) {
       labels.push({
@@ -156,7 +190,10 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
       })
     }
   } else {
-    labels.push({ x: ((c - k) / 2) * s, y: BAR_Y[1] + BAR_H / 2, text: String(c - k), dy: 4 })
+    labels.push({
+      x: ((c - k) / 2) * s, y: BAR_Y[1] + BAR_H / 2, text: String(c - k), dy: 4,
+      ...(moving ? { appear: SHRINK_END } : {}),
+    })
   }
   const working = k === 0
     ? `${xs(a)} + ${b} = ${c}: the bars are the same length`
@@ -165,7 +202,7 @@ function balanceBars(a: number, b: number, x: number, k: number, animate: boolea
       : `${k} off both: ${balanced(a, b, c, k)}`
   labels.push({
     x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15,
-    ...(animate && k > 0 ? { appear: alone ? SPLIT_AT + 0.2 * (a + 1) : TAKE_END } : {}),
+    ...(moving ? { appear: alone ? SPLIT_AT + 0.2 * (a + 1) : SHRINK_END } : {}),
   })
   return barModelGrid({ x: AX, y: AY, bars, labels })
 }
@@ -184,7 +221,7 @@ function buildBars(a: number, b: number, x: number, step: number): RenderedGrid 
   const c = a * x + b
   const s = BAR_W / c
   const xPieces = Array.from({ length: a }, (_, j) => ({
-    from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const,
+    from: j * x * s, to: (j + 1) * x * s, fill: 'light' as const, tone: UNKNOWN,
     ...(step === 0 ? { appear: 0.2 + PIECE_EVERY * j } : {}),
   }))
   const left: BarModel = {
@@ -193,7 +230,7 @@ function buildBars(a: number, b: number, x: number, step: number): RenderedGrid 
     pieces: step === 0 ? xPieces : [
       ...xPieces,
       {
-        from: a * x * s, to: c * s, fill: 'shaded' as const,
+        from: a * x * s, to: c * s, fill: 'shaded' as const, tone: NUMBER,
         ...(step === 1 ? { grow: { from: 0, start: 0.2, end: 0.2 + GROW_FOR } } : {}),
       },
     ],
@@ -218,7 +255,7 @@ function buildBars(a: number, b: number, x: number, step: number): RenderedGrid 
     bars.push({
       y: BAR_Y[1],
       height: BAR_H,
-      pieces: [{ from: 0, to: c * s, fill: 'shaded', grow: { from: 0, start: 0.2, end: 0.2 + GROW_FOR } }],
+      pieces: [{ from: 0, to: c * s, fill: 'shaded', tone: NUMBER, grow: { from: 0, start: 0.2, end: 0.2 + GROW_FOR } }],
     })
     labels.push(
       { x: fitLabel(BAR_W / 2, `right side: ${c}`, AX), y: BAR_Y[1] + BAR_H, text: `right side: ${c}`, dy: -6 },

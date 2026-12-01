@@ -3,6 +3,7 @@ import { allDraws, controlValues, concludeGate } from './investigation'
 import { holdsAt, solutionOf, evaluateSide } from './equationLines'
 import { solvingLinearEquationsInvestigation as inv } from '../../data/investigations/solvingLinearEquations'
 import type { Block, Stage } from '../../data/investigations/types'
+import { colors } from '../styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The maths of every line of working, on every draw: read back as an equation
@@ -42,6 +43,34 @@ describe('reading a line of working', () => {
 })
 
 describe('section 1: the bars', () => {
+  it('shows what is taken off as a red piece of its own before the bars shrink, x pieces blue and numbers amber (2026-12-01)', () => {
+    const problems: string[] = []
+    each((stages, where) => {
+      const c = stages[0].control!
+      for (const k of controlValues(c)) {
+        const svg = c.render!([k], 0)!.background
+        const rects = svg.match(/<rect[^>]*>(?:<animate[^>]*\/>)*(?:<\/rect>)?/g) ?? []
+        const red = rects.filter(r => r.includes(`fill="${colors.danger}"`))
+        // One on each bar, shown then gone.
+        if (red.length !== 2 || !red.every(r => r.includes('opacity="0"') && /values="0;0;1;1;0"/.test(r))) {
+          problems.push(`${where} k=${k}: the taken piece`)
+          continue
+        }
+        // Shown BEFORE the shrink starts, and the number pieces shrink only after.
+        const shown = Number(red[0].match(/keyTimes="([^"]+)"/)![1].split(';')[2]) * Number(red[0].match(/dur="([\d.]+)s"/)![1])
+        const shrinks = rects.filter(r => r.includes(`fill="${colors.warning}"`) && r.includes('attributeName="width"'))
+        if (shrinks.length !== 2) { problems.push(`${where} k=${k}: ${shrinks.length} shrinking number pieces`); continue }
+        for (const r of shrinks) {
+          const [dur] = r.match(/dur="([\d.]+)s"/)!.slice(1).map(Number)
+          const start = Number(r.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
+          if (start <= shown) problems.push(`${where} k=${k}: shrinks at ${start}s, before the piece shows at ${shown}s`)
+        }
+        if (!rects.some(r => r.includes(`fill="${colors.primary}"`))) problems.push(`${where} k=${k}: no blue x pieces`)
+      }
+    })
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
   it('builds the bars up first: the x pieces, then the number added, then the other side (2026-12-01)', () => {
     each((stages, where) => {
       const s1 = stages[0]

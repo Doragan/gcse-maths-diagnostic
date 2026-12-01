@@ -254,3 +254,28 @@ describe('barModelGrid', () => {
     expect(g.showGrid).toBe(false)
   })
 })
+
+describe('a piece in a colour of its own, and one that fades out (2026-12-01)', () => {
+  const axis = { min: 0, max: 72, step: 6, label: '' }
+  const grid = barModelGrid({
+    x: axis, y: { ...axis, max: 30 },
+    bars: [{
+      y: 10, height: 5,
+      pieces: [
+        { from: 0, to: 20, fill: 'shaded', tone: '#f59e0b' },
+        { from: 20, to: 30, fill: 'shaded', tone: '#f44336', appear: 0.3, vanish: 1.4 },
+      ],
+    }],
+  })
+  const rects = grid.background.match(/<rect[^>]*>/g) ?? []
+
+  it('fills a toned piece in its own colour, and the rest in the default', () => {
+    expect(rects[0]).toContain('fill="#f59e0b"')
+    expect(rects[1]).toContain('fill="#f44336"')
+  })
+
+  it('ends a vanishing piece gone, so a still figure does not draw it, after fading it in and out', () => {
+    expect(rects[1]).toContain('opacity="0"')
+    expect(grid.background).toMatch(/attributeName="opacity"[^>]*values="0;0;1;1;0"/)
+  })
+})
