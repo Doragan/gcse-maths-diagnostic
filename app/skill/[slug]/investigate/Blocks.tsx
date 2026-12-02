@@ -398,7 +398,7 @@ function LineBars({ line, letter, x, length, prose, styles }: {
   prose: Props['prose']
   styles: Props['styles']
 }) {
-  const missing = barsMissing(line, letter)
+  const missing = barsMissing(line, letter, x)
   if (missing) {
     return (
       <p style={styles.hint}>
@@ -647,12 +647,15 @@ function Compare({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
   const right = state.answer === q.correct
   // Chosen before answering, and kept: the question is one go, like a prediction.
   const [picked, setPicked] = useState<number | null>(null)
+  // Per method, the line drawn as bars: its first, until the student taps
+  // another — so every line can be seen, Beth's negatives too (review, 2026-12-01).
+  const [shown, setShown] = useState<number[]>(() => block.methods.map(() => 0))
   return (
     <>
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
       </div>
-      {/* The equation as bars, then each method's first move as bars — or why it has none. */}
+      {/* The equation as bars, then each method's lines as bars, one at a time — or why it has none. */}
       {(() => {
         const b = barsFor(block, block.methods.flatMap(m => m.lines.map(l => l.line)))
         return b && <LineBars line={block.start} {...b} prose={prose} styles={styles} />
@@ -660,11 +663,34 @@ function Compare({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
       <div style={own.methods}>
         {block.methods.map((m, k) => {
           const b = barsFor(block, block.methods.flatMap(x => x.lines.map(l => l.line)))
+          const at = Math.min(shown[k] ?? 0, m.lines.length - 1)
           return (
             <div key={k} style={own.method}>
               <p style={own.methodName}>{prose(m.name)}</p>
-              {m.lines.map((l, j) => <Line key={j} line={l.line} move={l.move} prose={prose} />)}
-              {b && m.lines[0] && <LineBars line={m.lines[0].line} {...b} prose={prose} styles={styles} />}
+              {m.lines.map((l, j) => (b
+                ? (
+                  <button
+                    key={j}
+                    type="button"
+                    aria-pressed={j === at}
+                    aria-label={`Show ${l.line} as bars`}
+                    onClick={() => setShown(s => s.map((v, i) => (i === k ? j : v)))}
+                    style={{
+                      ...own.lineButton,
+                      borderColor: j === at ? colors.primary : 'transparent',
+                      background: j === at ? colors.cardAlt : 'transparent',
+                    }}
+                  >
+                    <Line line={l.line} move={l.move} prose={prose} />
+                  </button>
+                )
+                : <Line key={j} line={l.line} move={l.move} prose={prose} />))}
+              {b && m.lines[at] && (
+                <>
+                  <LineBars line={m.lines[at].line} {...b} prose={prose} styles={styles} />
+                  <p style={{ ...styles.hint, textAlign: 'center', margin: '4px 0 0' }}>Tap a line to see it as bars.</p>
+                </>
+              )}
             </div>
           )
         })}
@@ -745,6 +771,11 @@ const own: Record<string, CSSProperties> = {
   method: {
     flex: '1 1 240px', display: 'flex', flexDirection: 'column', gap: '4px',
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: '10px 12px',
+  },
+  /** A line of a compared method, tapped to show it as bars. */
+  lineButton: {
+    display: 'block', width: '100%', padding: 0, margin: 0, textAlign: 'left', cursor: 'pointer',
+    border: '1px solid transparent', borderRadius: radius.sm, font: 'inherit', color: 'inherit',
   },
   times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
   bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },

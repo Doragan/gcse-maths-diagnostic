@@ -445,14 +445,85 @@ describe('the bars in sections 2–4 (review, 2026-12-01)', () => {
     expect(problems).toEqual([])
   })
 
-  it('cannot draw the larger-x method in section 4, which is why it takes off the smaller', () => {
+  it('draws every line of both methods in section 4, Beth\'s negatives too (2026-12-01)', () => {
+    // Beth's lines had no picture: "a bar can't be that". Negatives are now
+    // drawn as section 1 draws taking away — red dashed — and a side below
+    // zero matches only another below zero by the same amount.
+    const problems: string[] = []
     each((stages, where) => {
       const compare = stages[3].blocks![0]
       if (compare.kind !== 'compare') throw new Error('expected the comparison')
-      const [ali, beth] = compare.methods
-      expect(barsMissing(ali.lines[0].line, 'x'), where).toBeNull()
-      expect(barsMissing(beth.lines[0].line, 'x'), where).toBe('a negative number of x\'s')
+      const x = solutionOf(compare.start, 'x')!
+      const all = [compare.start, ...compare.methods.flatMap(m => m.lines.map(l => l.line))]
+      const length = barsLength(all, 'x', x)
+      let below = 0
+      let dashed = 0
+      for (const line of all) {
+        const g = equationBars(line, 'x', x, length)
+        if (!g) { problems.push(`${where}: "${line}" has no picture (${barsMissing(line, 'x', x)})`); continue }
+        if (g.labels!.some(l => /Not the same length/.test(l.text))) problems.push(`${where}: "${line}" drawn as untrue`)
+        if (g.labels!.some(l => /Both sides below zero/.test(l.text))) below++
+        if (g.background.includes(`stroke="${colors.danger}"`)) dashed++
+        // Nothing runs off the page.
+        for (const m of g.background.matchAll(/<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)"/g)) {
+          if (Number(m[1]) + Number(m[2]) > 60 + 1e-3) problems.push(`${where}: "${line}" runs off the page`)
+        }
+      }
+      // Beth's method reaches a line with both sides below zero, and has taking away in it.
+      if (below === 0) problems.push(`${where}: no line drawn below zero`)
+      if (dashed === 0) problems.push(`${where}: nothing drawn as taken away`)
     })
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
+  it('draws −3x + 22 as 22 with three x\'s taken off its end, and −18 = −3x as two sides below zero', () => {
+    type Rect = { x: number; w: number; y: number; svg: string }
+    const rects = (svg: string): Rect[] =>
+      [...svg.matchAll(/<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)"[^>]*\/?>/g)]
+        .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), svg: m[0] }))
+    const isDashed = (r: Rect) => r.svg.includes(`stroke="${colors.danger}"`) && r.svg.includes('stroke-dasharray')
+    const x = 6
+    const s = 60 / 22
+
+    // −3x + 22 on the bottom (y 7): an amber 4, then three dashed x's — 22 in all.
+    const mixed = equationBars('4 = −3x + 22', 'x', x, 22)!
+    const bottom = rects(mixed.background).filter(r => r.y === 7)
+    const solid = bottom.filter(r => !isDashed(r))
+    const taken = bottom.filter(isDashed)
+    expect(solid).toHaveLength(1)
+    expect(solid[0].svg).toContain(`fill="${colors.warning}"`)
+    expect(solid[0].w).toBeCloseTo(4 * s, 3)
+    expect(taken).toHaveLength(3)
+    taken.forEach(r => expect(r.w).toBeCloseTo(x * s, 3))
+    expect(Math.max(...bottom.map(r => r.x + r.w))).toBeCloseTo(22 * s, 3)
+    const words = mixed.labels!.map(l => l.text)
+    // Named over the bar, not inside it, where "22" landed on the dashed x's.
+    expect(words).toContain('right side: 22, with 3x taken off')
+    expect(words).not.toContain('22')
+    expect(words.some(w => /Not the same length/.test(w))).toBe(false)
+
+    // −18 = −3x: both sides wholly dashed, the same length, and said to be below zero.
+    const neg = equationBars('−18 = −3x', 'x', x, 22)!
+    const all = rects(neg.background)
+    expect(all.every(isDashed)).toBe(true)
+    const end = (y: number) => Math.max(...all.filter(r => r.y === y).map(r => r.x + r.w))
+    expect(end(20)).toBeCloseTo(18 * s, 3)
+    expect(end(7)).toBeCloseTo(18 * s, 3)
+    expect(neg.labels!.map(l => l.text)).toContain('Both sides below zero, by the same amount')
+
+    // Below zero only matches below zero: −6 = 6 is the same length, but not true.
+    const opposite = equationBars('−6 = 6', 'x', x, 22)!
+    expect(opposite.labels!.some(l => /Not the same length/.test(l.text))).toBe(true)
+
+    // Taking off from x pieces is dashed too, a piece at a time — never solid red over blue.
+    const xs = equationBars('4x − 7 = 17', 'x', x, 24)!
+    expect(rects(xs.background).some(r => r.svg.includes(`fill="${colors.danger}" fill-opacity="0.5"`))).toBe(false)
+    const cut = rects(xs.background).filter(r => r.y === 20 && isDashed(r))
+    expect(cut.length).toBeGreaterThanOrEqual(2)
+    expect(cut.reduce((t, r) => t + r.w, 0)).toBeCloseTo(7 * (60 / 24), 3)
+
+    // More taken off than is there has no picture.
+    expect(barsMissing('x − 10 = −4', 'x', x)).toBe('more taken off than is there')
   })
 
   it('keeps one scale across a block, so a bar that is multiplied is seen to grow', () => {
