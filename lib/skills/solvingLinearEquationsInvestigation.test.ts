@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { allDraws, controlValues, concludeGate } from './investigation'
+import { allDraws, controlValues, concludeGate, typedSum } from './investigation'
 import { holdsAt, solutionOf, evaluateSide } from './equationLines'
 import { solvingLinearEquationsInvestigation as inv } from '../../data/investigations/solvingLinearEquations'
 import type { Block, Stage } from '../../data/investigations/types'
@@ -559,20 +559,56 @@ describe('the sections\' shapes', () => {
     }
   })
 
-  it('works a divide or multiply out on a line of its own: 4x = 32, x = 32 ÷ 4, x = 8 (2026-12-01)', () => {
+  it('works every sum out on a line of its own: 4x − 7 = 25, 4x = 25 + 7, 4x = 32, x = 32 ÷ 4, x = 8 (2026-12-01)', () => {
+    // Divides and multiplies first; then adds and subtracts too, which went
+    // straight from 4x − 7 = 25 to 4x = 32 (review, 2026-12-01). Every
+    // section's working: solutions, mistakes and both methods compared.
+    const problems: string[] = []
     for (const p of draws) {
-      for (const b of inv.build(p)[1].blocks!) {
-        if (b.kind !== 'solve') continue
-        b.steps.forEach((s, i) => {
-          if (!/^(Divide|Multiply) both sides/.test(s.move)) return
-          // The line keeps the sum un-done…
-          expect(s.line, `${JSON.stringify(p)}: ${s.line}`).toMatch(/^x = (\{\d+\/\d+\}|\d+ × \d+)$/)
-          // …and the next step works it out, to a whole number.
-          const next = b.steps[i + 1]
-          expect(next?.move, `${JSON.stringify(p)}: after ${s.line}`).toMatch(/^Work out /)
-          expect(next.line, `${JSON.stringify(p)}: after ${s.line}`).toMatch(/^x = \d+$/)
-        })
-      }
+      inv.build(p).slice(1).forEach((stage, si) => {
+        for (const b of stage.blocks ?? []) {
+          const runs = b.kind === 'solve' ? [b.steps]
+            : b.kind === 'mistake' ? [b.lines]
+              : b.kind === 'compare' ? b.methods.map(m => m.lines) : []
+          for (const run of runs) {
+            run.forEach((s, i) => {
+              // A number added or taken off, or both sides multiplied or divided — not an x term moved.
+              if (!/^((Add|Subtract) \d+ |(Divide|Multiply) both sides)/.test(s.move)) return
+              const where = `section ${si + 2} ${JSON.stringify(p)}: "${s.line}"`
+              // The line keeps the sum un-done…
+              if (!/\d \+ \d|\d − \d|\d × \d|\{−?\d+\/−?\d+\}/.test(s.line)) problems.push(`${where} is already worked out`)
+              // …and the next works it out.
+              const next = run[i + 1]
+              if (!next || !/^Work out /.test(next.move)) problems.push(`${where} is not followed by working it out`)
+            })
+          }
+        }
+      })
+    }
+    expect(problems.slice(0, 10)).toEqual([])
+  })
+
+  it('puts section 3\'s two slips on different lines (2026-12-01)', () => {
+    // Every slip used to be the first line of working, the middle line shown.
+    for (const p of draws) {
+      const [jo, amir] = inv.build(p)[2].blocks!
+      if (jo.kind !== 'mistake' || amir.kind !== 'mistake') throw new Error('expected mistakes')
+      expect(jo.wrongAt, JSON.stringify(p)).not.toBe(amir.wrongAt)
+      // Amir's slip comes after a line that does the same move right.
+      expect(amir.lines[amir.wrongAt - 1].move, JSON.stringify(p)).toMatch(/^Halve both sides/)
+      expect(amir.lines[amir.wrongAt].move, JSON.stringify(p)).toMatch(/^Halve both sides/)
+      // Every line that is not the slip says why, when picked.
+      amir.lines.forEach((_, i) => { if (i !== amir.wrongAt) expect(amir.notHere[i], `${JSON.stringify(p)} line ${i}`).not.toBe('') })
+      jo.lines.forEach((_, i) => { if (i !== jo.wrongAt) expect(jo.notHere[i], `${JSON.stringify(p)} line ${i}`).not.toBe('') })
+    }
+  })
+
+  it('says "work it out" to a sum typed into a box, not nothing (2026-12-01)', () => {
+    for (const sum of ['11+7', '11 + 7', '18 ÷ 3', '18/3', '6×3', '2 × (4 + 1)', '20 − 4', '20-4']) {
+      expect(typedSum(sum), sum).toBe(true)
+    }
+    for (const notSum of ['18', '−4', '-4', '3.5', 'eighteen', 'x + 1', '', '+']) {
+      expect(typedSum(notSum), notSum).toBe(false)
     }
   })
 })

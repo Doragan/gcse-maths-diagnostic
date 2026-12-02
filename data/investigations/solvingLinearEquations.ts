@@ -567,7 +567,8 @@ function stageTwo(p: Params): Stage {
     bars: { letter: 'x' },
     start: `${xs(a)} − ${b} = ${c}`,
     steps: [
-      { move: `Add ${b} to both sides`, line: `${xs(a)} = ${c + b}` },
+      { move: `Add ${b} to both sides`, line: `${xs(a)} = ${c} + ${b}` },
+      { move: `Work out ${c} + ${b}`, line: `${xs(a)} = ${c + b}` },
       { move: `Divide both sides by ${a}`, line: `x = {${c + b}/${a}}` },
       { move: `Work out ${c + b} ÷ ${a}`, line: `x = ${x}` },
     ],
@@ -581,7 +582,8 @@ function stageTwo(p: Params): Stage {
     bars: { letter: 'x' },
     start: `{x/${d}} + ${e} = ${f}`,
     steps: [
-      { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${q}` },
+      { move: `Subtract ${e} from both sides`, line: `{x/${d}} = ${f} − ${e}` },
+      { move: `Work out ${f} − ${e}`, line: `{x/${d}} = ${q}` },
       { move: `Multiply both sides by ${d}`, line: `x = ${q} × ${d}` },
       { move: `Work out ${q} × ${d}`, line: `x = ${y}` },
     ],
@@ -590,11 +592,12 @@ function stageTwo(p: Params): Stage {
   const finish: Block = {
     kind: 'solve',
     label: 'Now finish one',
-    intro: 'The first line is done for you. Choose the line that comes next.',
+    intro: 'The first lines are done for you. Choose the line that comes next.',
     bars: { letter: 'x' },
     start: `{x/${m}} − ${r} = ${t}`,
     steps: [
-      { move: `Add ${r} to both sides`, line: `{x/${m}} = ${u}` },
+      { move: `Add ${r} to both sides`, line: `{x/${m}} = ${t} + ${r}` },
+      { move: `Work out ${t} + ${r}`, line: `{x/${m}} = ${u}` },
       {
         move: `Multiply both sides by ${m}`,
         line: `x = ${u} × ${m}`,
@@ -607,7 +610,7 @@ function stageTwo(p: Params): Stage {
               misconception: '',
             },
             {
-              line: `x = ${n(u - m)}`,
+              line: `x = ${u} − ${m}`,
               why: `That takes ${m} away. {x/${m}} is x divided by ${m}: a divide is undone by a multiply.`,
               misconception: '',
             },
@@ -621,18 +624,18 @@ function stageTwo(p: Params): Stage {
   const own: Block = {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'All of it this time: choose each line, then type the answer.',
+    intro: 'All of it this time: choose each line, then type the number it comes to.',
     bars: { letter: 'x' },
     start: `${xs(g)} + ${h} = ${k}`,
     steps: [
       {
         move: `Subtract ${h} from both sides`,
-        line: `${xs(g)} = ${k - h}`,
+        line: `${xs(g)} = ${k} − ${h}`,
         ask: {
           kind: 'choose',
           wrong: [
             {
-              line: `${xs(g)} = ${k + h}`,
+              line: `${xs(g)} = ${k} + ${h}`,
               why: `That adds ${h}. It was added to ${xs(g)}, so take it off both sides.`,
               misconception: 'sign_error',
             },
@@ -652,18 +655,23 @@ function stageTwo(p: Params): Stage {
         },
       },
       {
+        move: `Work out ${k} − ${h}`,
+        line: `${xs(g)} = ${k - h}`,
+        ask: { kind: 'type', before: `${xs(g)} = `, answer: k - h, after: '' },
+      },
+      {
         move: `Divide both sides by ${g}`,
         line: `x = {${k - h}/${g}}`,
         ask: {
           kind: 'choose',
           wrong: [
             {
-              line: `x = ${k - h - g}`,
+              line: `x = ${k - h} − ${g}`,
               why: `That takes ${g} away. ${xs(g)} means ${g} × x, so divide by ${g}.`,
               misconception: '',
             },
             {
-              line: `x = ${(k - h) * g}`,
+              line: `x = ${k - h} × ${g}`,
               why: `That multiplies by ${g}. ${xs(g)} is already ${g} × x: a multiply is undone by a divide.`,
               misconception: '',
             },
@@ -746,16 +754,21 @@ function stageTwo(p: Params): Stage {
  * and x never a number in the equation (4x − 6 = 18 had x = 6; 2026-12-01).
  */
 const S3_SIGN = [[4, 6, 8], [3, 6, 5], [6, 3, 4], [2, 7, 9]] as const
-/** [b, x]: 2x + b = c, b even so the halving is whole. */
-const S3_HALF = [[8, 6], [6, 7], [10, 8], [4, 9]] as const
+/**
+ * [b, x]: 4x + b = c, halved twice — right the first time, the slip on the
+ * second — so Amir's slip is not where Jo's is (review, 2026-12-01: every
+ * slip was on the same line). b is a multiple of 4 so both halvings are whole.
+ */
+const S3_HALF = [[8, 6], [12, 5], [16, 5], [8, 9]] as const
 
 function stageThree(p: Params): Stage {
   const [a, b, x] = S3_SIGN[p.s3]
   const c = a * x - b
   const w = (c - b) / a
   const [hb, hx] = S3_HALF[p.s3]
-  const hc = 2 * hx + hb
-  const hw = hc / 2 - hb
+  const hc = 4 * hx + hb
+  // Amir's answer: halving 2x + hb/2 = hc/2 again, but only the 2x and the hc/2.
+  const hw = hc / 4 - hb / 2
   const sign: Block = {
     kind: 'mistake',
     label: 'Spot the mistake',
@@ -764,14 +777,17 @@ function stageThree(p: Params): Stage {
     bars: { letter: 'x' },
     start: `${xs(a)} − ${b} = ${c}`,
     lines: [
-      { move: `Move the ${b} to the other side`, line: `${xs(a)} = ${c - b}` },
-      { move: `Divide both sides by ${a}`, line: `x = ${w}` },
+      { move: `Move the ${b} to the other side`, line: `${xs(a)} = ${c} − ${b}` },
+      { move: `Work out ${c} − ${b}`, line: `${xs(a)} = ${c - b}` },
+      { move: `Divide both sides by ${a}`, line: `x = {${c - b}/${a}}` },
+      { move: `Work out ${c - b} ÷ ${a}`, line: `x = ${w}` },
     ],
     wrongAt: 0,
     notHere: [
       '',
-      `x = ${w} does follow from ${xs(a)} = ${c - b}: divide both sides by ${a}. The slip is in the `
-        + 'line before.',
+      `${c} − ${b} is ${c - b}, so that follows from the line before. The slip is earlier.`,
+      `That follows from ${xs(a)} = ${c - b}: divide both sides by ${a}. The slip is earlier.`,
+      `${c - b} ÷ ${a} is ${w}, so that follows from the line before. The slip is earlier.`,
     ],
     reason: {
       prompt: 'What went wrong in that line?',
@@ -801,38 +817,42 @@ function stageThree(p: Params): Stage {
     intro: 'Amir solved this one. Which is the first line that is wrong?',
     // In bars too (review, 2026-12-01): each line drawn at x's true value.
     bars: { letter: 'x' },
-    start: `2x + ${hb} = ${hc}`,
+    start: `4x + ${hb} = ${hc}`,
     lines: [
-      { move: 'Halve both sides', line: `x + ${hb} = ${hc / 2}` },
-      { move: `Subtract ${hb} from both sides`, line: `x = ${n(hw)}` },
+      { move: 'Halve both sides', line: `2x + ${hb / 2} = ${hc / 2}` },
+      { move: 'Halve both sides again', line: `x + ${hb / 2} = ${hc / 4}` },
+      { move: `Subtract ${hb / 2} from both sides`, line: `x = ${hc / 4} − ${hb / 2}` },
+      { move: `Work out ${hc / 4} − ${hb / 2}`, line: `x = ${n(hw)}` },
     ],
-    wrongAt: 0,
+    wrongAt: 1,
     notHere: [
+      `That one is right: every term of 4x + ${hb} = ${hc} was halved — the ${hb} too. Look further on.`,
       '',
-      `x = ${n(hw)} does follow from x + ${hb} = ${hc / 2}: take ${hb} off both sides. The slip is in `
-        + 'the line before.',
+      `That follows from x + ${hb / 2} = ${hc / 4}: take ${hb / 2} off both sides. The slip is earlier.`,
+      `${hc / 4} − ${hb / 2} is ${n(hw)}, so that follows from the line before. The slip is earlier.`,
     ],
     reason: {
       prompt: 'What went wrong in that line?',
       options: [
-        `Only the 2x was halved — the ${hb} should have been halved too`,
-        `The ${hc} should have been doubled, not halved`,
-        `Halving isn't allowed until the ${hb} has gone`,
+        `Only the 2x was halved — the ${hb / 2} should have been halved too`,
+        `The ${hc / 2} should have been doubled, not halved`,
+        'Both sides can only be halved once',
       ],
       correct: 0,
       wrong: [
         '',
         'Doubling one side while halving the other would make them unequal. Halving both is fine — '
           + 'but all of each side.',
-        `Halving is allowed at any point, as long as every term on both sides is halved — and the ${hb} wasn't.`,
+        `Halving again is fine — the line before did it right. But every term has to be halved each time, `
+          + `and the ${hb / 2} wasn't.`,
       ],
       misconception: ['', '', ''],
     },
     fix: [
-      `Halving all of the left side gives x + ${hb / 2} = ${hc / 2}, so x = ${hx}.`,
-      `Or take the ${hb} off first: 2x = ${hc - hb}, so x = ${hx}.`,
-      `Check: 2 × ${hx} + ${hb} = ${hc} ✓ — and Amir's answer fails it: 2 × ${n(hw)} + ${hb} = `
-        + `${2 * hw + hb}, not ${hc}.`,
+      `Halving all of 2x + ${hb / 2} = ${hc / 2} gives x + ${hb / 4} = ${hc / 4}, so x = ${hx}.`,
+      `Or take the ${hb} off first: 4x = ${hc - hb}, so x = ${hx}.`,
+      `Check: 4 × ${hx} + ${hb} = ${hc} ✓ — and Amir's answer fails it: 4 × ${n(hw)} + ${hb} = `
+        + `${4 * hw + hb}, not ${hc}.`,
     ],
   }
   return {
@@ -896,16 +916,20 @@ function stageFour(p: Params): Stage {
         name: `Ali: take off ${xs(c)}`,
         lines: [
           { move: `Subtract ${xs(c)} from both sides`, line: `${xs(m)} ${plus(b)} = ${d}` },
-          { move: `Subtract ${b} from both sides`, line: `${xs(m)} = ${d - b}` },
-          { move: `Divide both sides by ${m}`, line: `x = ${x}` },
+          { move: `Subtract ${b} from both sides`, line: `${xs(m)} = ${d} − ${b}` },
+          { move: `Work out ${d} − ${b}`, line: `${xs(m)} = ${d - b}` },
+          { move: `Divide both sides by ${m}`, line: `x = {${d - b}/${m}}` },
+          { move: `Work out ${d - b} ÷ ${m}`, line: `x = ${x}` },
         ],
       },
       {
         name: `Beth: take off ${xs(a)}`,
         lines: [
           { move: `Subtract ${xs(a)} from both sides`, line: `${b} = ${xs(-m)} ${plus(d)}` },
-          { move: `Subtract ${d} from both sides`, line: `${n(b - d)} = ${xs(-m)}` },
-          { move: `Divide both sides by −${m}`, line: `${x} = x` },
+          { move: `Subtract ${d} from both sides`, line: `${b} − ${d} = ${xs(-m)}` },
+          { move: `Work out ${b} − ${d}`, line: `${n(b - d)} = ${xs(-m)}` },
+          { move: `Divide both sides by −${m}`, line: `{${n(b - d)}/−${m}} = x` },
+          { move: `Work out ${n(b - d)} ÷ −${m}`, line: `${x} = x` },
         ],
       },
     ],
@@ -926,12 +950,14 @@ function stageFour(p: Params): Stage {
       `Ali took off the smaller x term, ${xs(c)}, which left ${xs(m)}: positive.`,
       `Beth took off the larger, ${xs(a)}, which left ${xs(-m)} — and had to divide by a negative, `
         + 'where one dropped minus sign makes the answer wrong.',
+      // Review, 2026-12-01.
+      'Keeping the numbers positive is usually easier: there are fewer minus signs to lose.',
     ],
   }
   const own: Block = {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'Choose the first line, then type the numbers.',
+    intro: 'Choose each line, then type the number it comes to.',
     // In bars too (review, 2026-12-01): each line drawn at x's true value.
     bars: { letter: 'x' },
     start: `${xs(oa)} − ${ob} = ${xs(oc)} + ${od}`,
@@ -957,33 +983,52 @@ function stageFour(p: Params): Stage {
       },
       {
         move: `Add ${ob} to both sides`,
-        line: `${xs(om)} = ${od + ob}`,
+        line: `${xs(om)} = ${od} + ${ob}`,
         ask: {
-          kind: 'type',
-          before: `${xs(om)} = `,
-          answer: od + ob,
-          after: '',
-          wrong: [{
-            value: od - ob,
-            why: `${n(od - ob)} takes ${ob} away. It was taken away from ${xs(om)}, so add it to both sides.`,
-            misconception: 'sign_error',
-          }],
+          kind: 'choose',
+          wrong: [
+            {
+              line: `${xs(om)} = ${od} − ${ob}`,
+              why: `That takes ${ob} away. It was taken away from ${xs(om)}, so add it to both sides.`,
+              misconception: 'sign_error',
+            },
+            {
+              line: `x − ${ob} = {${od}/${om}}`,
+              why: `That divides only the ${xs(om)} by ${om}. Dividing first would mean dividing the ${ob} `
+                + `too — add the ${ob} first instead.`,
+              misconception: '',
+            },
+          ],
         },
       },
       {
+        move: `Work out ${od} + ${ob}`,
+        line: `${xs(om)} = ${od + ob}`,
+        ask: { kind: 'type', before: `${xs(om)} = `, answer: od + ob, after: '' },
+      },
+      {
         move: `Divide both sides by ${om}`,
-        line: `x = ${ox}`,
+        line: `x = {${od + ob}/${om}}`,
         ask: {
-          kind: 'type',
-          before: 'x = ',
-          answer: ox,
-          after: '',
-          wrong: [{
-            value: od + ob - om,
-            why: `${od + ob - om} takes ${om} away. ${xs(om)} means ${om} × x, so divide by ${om}.`,
-            misconception: '',
-          }],
+          kind: 'choose',
+          wrong: [
+            {
+              line: `x = ${od + ob} − ${om}`,
+              why: `That takes ${om} away. ${xs(om)} means ${om} × x, so divide by ${om}.`,
+              misconception: '',
+            },
+            {
+              line: `x = ${od + ob} × ${om}`,
+              why: `That multiplies by ${om}. ${xs(om)} is already ${om} × x: a multiply is undone by a divide.`,
+              misconception: '',
+            },
+          ],
         },
+      },
+      {
+        move: `Work out ${od + ob} ÷ ${om}`,
+        line: `x = ${ox}`,
+        ask: { kind: 'type', before: 'x = ', answer: ox, after: '' },
       },
     ],
     after: `Check: ${oa} × ${ox} − ${ob} = ${oa * ox - ob}, and ${oc} × ${ox} + ${od} = ${oc * ox + od} ✓`,
@@ -1006,7 +1051,7 @@ function stageFour(p: Params): Stage {
       }],
       because: `Either way is right — but taking off ${xs(c)} leaves ${xs(a)} − ${xs(c)} = ${xs(m)}, and `
         + `taking off ${xs(a)} leaves ${xs(c)} − ${xs(a)} = ${xs(-m)}. A positive x term means never `
-        + 'dividing by a negative.',
+        + 'dividing by a negative — and keeping the numbers positive is usually the easier way.',
     },
     check: [{
       questionId: Q_BOTH_SIDES,
@@ -1050,6 +1095,10 @@ export const solvingLinearEquationsInvestigation: Investigation = {
   // Published questions on the skill whose hard part is another skill — the
   // angle fact, the mean, the Venn diagram — so no section teaches them.
   questionSections: {
+    // The taxi in words: no longer section 2's check (nothing here shows how to
+    // make an equation from a story), but its trap — dividing before the fixed
+    // fee comes off — is section 2's order slip exactly.
+    '7e434e05-cd0c-4e42-8b35-a9d4e5aff88b': 2,
     '768ebac0-92c1-435b-a6c4-030218eabe2e': null,  // angles on a straight line
     '0f10dbc9-68d5-4dd6-ad64-eed2a1218ca5': null,  // a taxi formula, built then used
     '04098ba0-5c8c-48b8-b8c2-bea31b135224': null,  // the mean of four numbers
