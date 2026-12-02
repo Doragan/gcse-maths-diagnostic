@@ -404,6 +404,18 @@ export function readNumber(raw: string): number | null {
   return Number.isFinite(v) ? v : null
 }
 
+/**
+ * Whether what a student typed is a sum written out — "11+7", "18 ÷ 3",
+ * "2 × (4 + 1)" — rather than a number: only digits, points, brackets, spaces
+ * and the four operations, with an operation between two numbers. A "work it
+ * out" box answers that with "work it out", where a number box used to throw
+ * the "+" away and do nothing at all (review, 2026-12-01).
+ */
+export function typedSum(raw: string): boolean {
+  const s = raw.trim()
+  return /^[\d\s.()+\-−×*x÷/]+$/.test(s) && /\d\)?\s*[-−+×*x÷/]\s*\(?\d/.test(s)
+}
+
 /** A response to one typed box: right, and if not, why not and which mistake. */
 export type TableReply = { right: boolean; why: string; misconception: string }
 const RIGHT: TableReply = { right: true, why: '', misconception: '' }
