@@ -4,6 +4,9 @@ import { holdsAt, solutionOf, evaluateSide } from './equationLines'
 import { solvingLinearEquationsInvestigation as inv } from '../../data/investigations/solvingLinearEquations'
 import type { Block, Stage } from '../../data/investigations/types'
 import { colors } from '../styles'
+import { labelHalfWidth } from './investigationFigures'
+import { gridGeometry } from '../questions/gridSvg'
+import type { RenderedGrid } from '../questions/gridDraw'
 import { equationBars, barsLength, barsMissing, barEnds } from './equationBars'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -377,7 +380,11 @@ describe('every block\'s lines', () => {
         if (b.kind !== 'mistake') return
         const at = `${where} section ${i + 1} block ${k + 1}`
         const x = solutionOf(b.start, 'x')!
-        const slipped = named(b.lines.at(-1)!.line)
+        // The last line names the slipped answer — a whole number, or a fraction:
+        // Amir's divide the wrong way round ends x = 1/6 (2026-12-02).
+        const last = b.lines.at(-1)!.line
+        const frac = /^x = \{(\d+)\/(\d+)\}$/.exec(last)
+        const slipped = frac ? Number(frac[1]) / Number(frac[2]) : named(last)
         if (slipped === null || slipped === x) { problems.push(`${at}: the wrong answer is not wrong`); return }
         b.lines.forEach((l, j) => {
           if (j < b.wrongAt && !holdsAt(l.line, 'x', x)) problems.push(`${at} line ${j + 1} is wrong before the slip`)
@@ -476,6 +483,43 @@ describe('the bars in sections 2–4 (review, 2026-12-01)', () => {
     expect(problems.slice(0, 20)).toEqual([])
   })
 
+  it('keeps every label of every line\'s bars on the figure, and never on top of another', () => {
+    // As barModel.test does for the controls' figures: a box per label, the
+    // way the layout code places it. The total under a part-taken-off bar is
+    // new, and sits between the two bars (2026-12-02).
+    const problems: string[] = []
+    const box = (g: RenderedGrid, l: NonNullable<RenderedGrid['labels']>[number]) => {
+      const geo = gridGeometry(g.x, g.y)
+      const cx = geo.px(l.x) + (l.dx ?? 0)
+      const base = geo.py(l.y) + (l.dy ?? 0)
+      return { x0: cx - labelHalfWidth(l.text), x1: cx + labelHalfWidth(l.text), y0: base - 9, y1: base + 2, W: geo.W, H: geo.H }
+    }
+    each((stages, where) => {
+      stages.forEach((stage, i) => equationBlocks(stage).forEach(b => {
+        if (i === 0 || !b.bars) return
+        const x = solutionOf(b.start, 'x')!
+        const lines = b.kind === 'solve' ? [b.start, ...b.steps.map(s => s.line)]
+          : b.kind === 'mistake' ? [b.start, ...b.lines.map(l => l.line)]
+            : [b.start, ...b.methods.flatMap(m => m.lines.map(l => l.line))]
+        const length = barsLength(lines, 'x', x)
+        for (const line of lines) {
+          const g = equationBars(line, 'x', x, length)
+          if (!g) continue
+          const ls = g.labels ?? []
+          const bs = ls.map(l => box(g, l))
+          bs.forEach((p, a) => {
+            if (!(p.x0 >= 0 && p.x1 <= p.W && p.y0 >= 0 && p.y1 <= p.H)) problems.push(`${where} "${line}": "${ls[a].text}" is off the figure`)
+            for (let c = a + 1; c < bs.length; c++) {
+              const q = bs[c]
+              if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1) problems.push(`${where} "${line}": "${ls[a].text}" overlaps "${ls[c].text}"`)
+            }
+          })
+        }
+      }))
+    })
+    expect([...new Set(problems)].slice(0, 20)).toEqual([])
+  })
+
   it('draws −3x + 22 as 22 with three x\'s taken off its end, and −18 = −3x as two sides below zero', () => {
     type Rect = { x: number; w: number; y: number; svg: string }
     const rects = (svg: string): Rect[] =>
@@ -499,7 +543,6 @@ describe('the bars in sections 2–4 (review, 2026-12-01)', () => {
     const words = mixed.labels!.map(l => l.text)
     // Named over the bar, not inside it, where "22" landed on the dashed x's.
     expect(words).toContain('right side: 22, with 3x taken off')
-    expect(words).not.toContain('22')
     expect(words.some(w => /Not the same length/.test(w))).toBe(false)
 
     // −18 = −3x: both sides wholly dashed, the same length, and said to be below zero.
@@ -510,6 +553,16 @@ describe('the bars in sections 2–4 (review, 2026-12-01)', () => {
     expect(end(20)).toBeCloseTo(18 * s, 3)
     expect(end(7)).toBeCloseTo(18 * s, 3)
     expect(neg.labels!.map(l => l.text)).toContain('Both sides below zero, by the same amount')
+
+    // And the whole 22 named underneath, on a bracket the length of the whole
+    // bar, solid and taken off together (review, 2026-12-02).
+    const total = mixed.labels!.find(l => l.text === '22')!
+    expect(total).toBeDefined()
+    expect(total.x).toBeCloseTo((22 * s) / 2, 3)
+    expect(total.y).toBeLessThan(7)
+    const bracket = rects(mixed.background).find(r => r.y < 7)!
+    expect(bracket.x).toBe(0)
+    expect(bracket.w).toBeCloseTo(22 * s, 3)
 
     // Below zero only matches below zero: −6 = 6 is the same length, but not true.
     const opposite = equationBars('−6 = 6', 'x', x, 22)!
@@ -665,9 +718,13 @@ describe('the sections\' shapes', () => {
       const [jo, amir] = inv.build(p)[2].blocks!
       if (jo.kind !== 'mistake' || amir.kind !== 'mistake') throw new Error('expected mistakes')
       expect(jo.wrongAt, JSON.stringify(p)).not.toBe(amir.wrongAt)
-      // Amir's slip comes after a line that does the same move right.
-      expect(amir.lines[amir.wrongAt - 1].move, JSON.stringify(p)).toMatch(/^Halve both sides/)
-      expect(amir.lines[amir.wrongAt].move, JSON.stringify(p)).toMatch(/^Halve both sides/)
+      // Amir solves in the order expected — the number off first, then divide
+      // (halving first was fair, but not expected: review, 2026-12-02) — and
+      // slips at the divide, after two right lines.
+      expect(amir.lines[0].move, JSON.stringify(p)).toMatch(/^Subtract \d+ from both sides/)
+      expect(amir.lines[amir.wrongAt].move, JSON.stringify(p)).toMatch(/^Divide both sides/)
+      expect(amir.wrongAt, JSON.stringify(p)).toBeGreaterThanOrEqual(2)
+      expect(amir.reason.options[amir.reason.correct], JSON.stringify(p)).toMatch(/the wrong way round/)
       // Every line that is not the slip says why, when picked.
       amir.lines.forEach((_, i) => { if (i !== amir.wrongAt) expect(amir.notHere[i], `${JSON.stringify(p)} line ${i}`).not.toBe('') })
       jo.lines.forEach((_, i) => { if (i !== jo.wrongAt) expect(jo.notHere[i], `${JSON.stringify(p)} line ${i}`).not.toBe('') })

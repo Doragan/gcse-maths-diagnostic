@@ -127,6 +127,8 @@ type SideDrawing = {
   below: boolean
   /** What the side is, said over it after "left side:", where the pieces cannot say it themselves. */
   head?: string
+  /** Anything drawn with the side besides its bar: the bracket under a part-taken-off bar. */
+  extra?: BarModel[]
 }
 
 /** The bars of one side, from the left edge, at `s` axis units a unit of the letter's value. */
@@ -171,10 +173,16 @@ function sideBar(side: LinearSide, x: number, y: number, s: number, letter: stri
       inside(keep + j * xw, keep + (j + 1) * xw, letter)
     }
     // Named over the bar, not inside it: a 22 centred on the whole sat on top
-    // of the dashed x's and read "x22" (seen live, 2026-12-02).
+    // of the dashed x's and read "x22" (seen live, 2026-12-02). And its total
+    // underneath, on a bracket the length of the whole bar — solid and taken
+    // off alike — so 22 is seen as all of it (review, 2026-12-02).
+    const whole = side.q * s
+    const bracketY = y - 1.6
+    labels.push({ x: whole / 2, y: bracketY, text: String(side.q), dy: 12 })
     return {
       bar: { y, height: BAR_H, pieces }, labels, end: keep, below: false,
       head: `${side.q}, with ${xsText(-side.p, letter)} taken off`,
+      extra: [{ y: bracketY, height: 0.6, pieces: [{ from: 0, to: whole, fill: 'empty' }] }],
     }
   }
 
@@ -200,10 +208,14 @@ function sideBar(side: LinearSide, x: number, y: number, s: number, letter: stri
     pieces.push({ from: xs, to: xs + side.q * s, fill: 'shaded', tone: NUMBER })
     inside(xs, xs + side.q * s, String(side.q), 2.5)
     end = xs + side.q * s
-  } else if (side.q < 0) {
-    over(cut, xs, `−${-side.q}`)
   }
-  return { bar: { y, height: BAR_H, pieces }, labels, end, below: false }
+  // What is taken off said in the heading, as −3x + 22's is: a "−1" of its own
+  // over the dashed part sat on top of "left side" over a short bar (x/6 − 1;
+  // found by the label test, 2026-12-02).
+  const head = side.q < 0
+    ? `${share ? `{${letter}/${Math.round(1 / side.p)}}` : xsText(count, letter)}, with ${-side.q} taken off`
+    : undefined
+  return { bar: { y, height: BAR_H, pieces }, labels, end, below: false, ...(head ? { head } : {}) }
 }
 
 /** An x term as text: x, 3x. */
@@ -253,7 +265,7 @@ export function equationBars(line: string, letter: string, x: number, length: nu
   return barModelGrid({
     x: AX,
     y: AY,
-    bars: [left.bar, right.bar],
+    bars: [left.bar, right.bar, ...(left.extra ?? []), ...(right.extra ?? [])],
     guides: [{ x: left.end, from: BAR_Y[1] - 1, to: BAR_Y[0] + BAR_H + 1 }],
     labels,
   })

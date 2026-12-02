@@ -22,8 +22,8 @@ import type { BarModel } from '../../lib/skills/investigationFigures'
 //      line given), then one of their own: the order of inverse operations.
 //   3. Spot the mistake — two solutions with a slip in each, the two the coded
 //      papers' traps are full of: a number moved across without its sign
-//      changing, and halving one term of a side. Then the rule that catches
-//      both: check against the equation you were GIVEN.
+//      changing, and a divide done the wrong way round. Then the rule that
+//      catches both: check against the equation you were GIVEN.
 //   4. x on both sides — two correct solutions compared, then one of their own:
 //      take off the smaller x term, and nothing is negative.
 //
@@ -52,10 +52,9 @@ const Q_TWO_STEP = '66a8b913-93d4-491c-8710-fe6466fdeab1'
 const Q_DIVIDE_THEN_ADD = '318ac128-277e-445a-af52-efabef3ac653'
 /**
  * "Solve ax − b = c" (d2, numeric) — written for section 3
- * (scripts/draft-linear-equations.ts). Its traps are section 3's two slips —
- * the b taken away rather than added, and only the ax divided — and stopping
- * before the divide. A draft until the reviewer publishes it; an unpublished
- * check simply does not show.
+ * (scripts/draft-linear-equations.ts). Its traps are section 3's sign slip —
+ * the b taken away rather than added — dividing only the ax, and stopping
+ * before the divide.
  */
 const Q_TAKE_AWAY = '04369be6-719e-4442-8834-e520f3a30aca'
 /** "Solve ax + b = cx + d" (d2, numeric): section 4; traps the sign of b and adding the x terms. */
@@ -743,7 +742,7 @@ function stageTwo(p: Params): Stage {
 
 // ─── Stage 3: spot the mistake ───────────────────────────────────────────────
 //
-// The two slips the coded papers' traps keep finding, each in someone else's
+// Two slips the coded papers' traps keep finding, each in someone else's
 // working — easier to see there than in your own, and the student has to say
 // WHERE before saying why. The line AFTER each slip follows correctly from it,
 // which is the point the rule then makes: a wrong answer fits every line after
@@ -755,20 +754,22 @@ function stageTwo(p: Params): Stage {
  */
 const S3_SIGN = [[4, 6, 8], [3, 6, 5], [6, 3, 4], [2, 7, 9]] as const
 /**
- * [b, x]: 4x + b = c, halved twice — right the first time, the slip on the
- * second — so Amir's slip is not where Jo's is (review, 2026-12-01: every
- * slip was on the same line). b is a multiple of 4 so both halvings are whole.
+ * [a, b, x]: ax + b = c, solved in the order a teacher expects — take the b
+ * off, then divide — with the slip at the divide: a ÷ (c − b), the wrong way
+ * round. So Amir's slip is not where Jo's is (review, 2026-12-01: every slip
+ * was on the same line), and comes after two right lines. Halving first, the
+ * slip it replaces, was a fair move but not the one expected (review,
+ * 2026-12-02).
  */
-const S3_HALF = [[8, 6], [12, 5], [16, 5], [8, 9]] as const
+const S3_ROUND = [[5, 8, 6], [4, 9, 7], [3, 5, 8], [6, 4, 5]] as const
 
 function stageThree(p: Params): Stage {
   const [a, b, x] = S3_SIGN[p.s3]
   const c = a * x - b
   const w = (c - b) / a
-  const [hb, hx] = S3_HALF[p.s3]
-  const hc = 4 * hx + hb
-  // Amir's answer: halving 2x + hb/2 = hc/2 again, but only the 2x and the hc/2.
-  const hw = hc / 4 - hb / 2
+  const [ra, rb, rx] = S3_ROUND[p.s3]
+  const rc = ra * rx + rb
+  const rd = rc - rb
   const sign: Block = {
     kind: 'mistake',
     label: 'Spot the mistake',
@@ -811,55 +812,55 @@ function stageThree(p: Params): Stage {
         + `${n(a * w - b)}, not ${c}.`,
     ],
   }
-  const half: Block = {
+  const round: Block = {
     kind: 'mistake',
     label: 'And another',
     intro: 'Amir solved this one. Which is the first line that is wrong?',
     // In bars too (review, 2026-12-01): each line drawn at x's true value.
     bars: { letter: 'x' },
-    start: `4x + ${hb} = ${hc}`,
+    start: `${xs(ra)} + ${rb} = ${rc}`,
     lines: [
-      { move: 'Halve both sides', line: `2x + ${hb / 2} = ${hc / 2}` },
-      { move: 'Halve both sides again', line: `x + ${hb / 2} = ${hc / 4}` },
-      { move: `Subtract ${hb / 2} from both sides`, line: `x = ${hc / 4} − ${hb / 2}` },
-      { move: `Work out ${hc / 4} − ${hb / 2}`, line: `x = ${n(hw)}` },
+      { move: `Subtract ${rb} from both sides`, line: `${xs(ra)} = ${rc} − ${rb}` },
+      { move: `Work out ${rc} − ${rb}`, line: `${xs(ra)} = ${rd}` },
+      { move: `Divide both sides by ${ra}`, line: `x = {${ra}/${rd}}` },
+      { move: `Work out ${ra} ÷ ${rd}`, line: `x = {1/${rx}}` },
     ],
-    wrongAt: 1,
+    wrongAt: 2,
     notHere: [
-      `That one is right: every term of 4x + ${hb} = ${hc} was halved — the ${hb} too. Look further on.`,
+      `That one is right: ${rb} was added to ${xs(ra)}, so it comes off both sides. Look further on.`,
+      `${rc} − ${rb} is ${rd}, so that one is right too. Look further on.`,
       '',
-      `That follows from x + ${hb / 2} = ${hc / 4}: take ${hb / 2} off both sides. The slip is earlier.`,
-      `${hc / 4} − ${hb / 2} is ${n(hw)}, so that follows from the line before. The slip is earlier.`,
+      `${ra} ÷ ${rd} is {1/${rx}}, so that follows from the line before. The slip is earlier.`,
     ],
     reason: {
       prompt: 'What went wrong in that line?',
       options: [
-        `Only the 2x was halved — the ${hb / 2} should have been halved too`,
-        `The ${hc / 2} should have been doubled, not halved`,
-        'Both sides can only be halved once',
+        `It divides ${ra} by ${rd} — the wrong way round: ${rd} should be divided by ${ra}`,
+        `The ${rb} should have been added, not taken away`,
+        `It should have multiplied by ${ra}, not divided`,
       ],
       correct: 0,
       wrong: [
         '',
-        'Doubling one side while halving the other would make them unequal. Halving both is fine — '
-          + 'but all of each side.',
-        `Halving again is fine — the line before did it right. But every term has to be halved each time, `
-          + `and the ${hb / 2} wasn't.`,
+        `${rb} was added to ${xs(ra)}, so taking it off both sides was right — that line is fine.`,
+        `${xs(ra)} means ${ra} × x, and a multiply is undone by a divide — so dividing was right. `
+          + 'Which way round was it done?',
       ],
-      misconception: ['', '', ''],
+      // Tagged on the wrong choices, as every reason is: thinking a multiply
+      // is undone by a multiply.
+      misconception: ['', '', 'multiplied_instead_of_divided'],
     },
     fix: [
-      `Halving all of 2x + ${hb / 2} = ${hc / 2} gives x + ${hb / 4} = ${hc / 4}, so x = ${hx}.`,
-      `Or take the ${hb} off first: 4x = ${hc - hb}, so x = ${hx}.`,
-      `Check: 4 × ${hx} + ${hb} = ${hc} ✓ — and Amir's answer fails it: 4 × ${n(hw)} + ${hb} = `
-        + `${4 * hw + hb}, not ${hc}.`,
+      `${xs(ra)} = ${rd} says ${ra} lots of x make ${rd}, so divide ${rd} by ${ra}: x = ${rx}.`,
+      `Check: ${ra} × ${rx} + ${rb} = ${rc} ✓ — and Amir's answer fails it: ${ra} × {1/${rx}} + ${rb} = `
+        + `{${ra}/${rx}} + ${rb}, not ${rc}.`,
     ],
   }
   return {
     title: 'Spot the mistake',
     ask: 'Two solutions, each with a slip in it. Find where each one goes wrong — and how you could '
       + 'have caught it.',
-    blocks: [sign, half],
+    blocks: [sign, round],
     conclude: {
       sentence: ['To check an answer, put it back into ', '.'],
       slots: [{
@@ -877,7 +878,7 @@ function stageThree(p: Params): Stage {
     },
     check: [{
       questionId: Q_TAKE_AWAY,
-      because: 'ax − b = c, whose traps are section 3\'s two slips and stopping before the divide.',
+      because: 'ax − b = c: its traps take the b away, divide only the ax, or stop before the divide.',
     }],
   }
 }
