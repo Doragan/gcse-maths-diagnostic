@@ -161,6 +161,13 @@ export type Control = {
    */
   rows?: (drawn: readonly number[]) => readonly (readonly string[])[]
   /**
+   * The order `row`'s table lists the values in: as tried (the default), or
+   * highest first. Powers going down are a pattern only in order — each row
+   * the one above divided by the base — and typed out of order it did not
+   * show (negative and fractional indices, 2026-12-03).
+   */
+  order?: 'descending'
+  /**
    * null when the conclusion may open, else what is still missing, said to the
    * student.
    *

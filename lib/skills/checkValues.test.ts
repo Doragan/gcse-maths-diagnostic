@@ -12,6 +12,13 @@ describe('numbersIn', () => {
     expect(numbersIn('3, 5 and 7')).toEqual([3, 5, 7])
     expect(numbersIn('What fraction are red?')).toEqual([])
   })
+
+  it('reads a power as a number of its own, never joined to its base (2026-12-03)', () => {
+    expect(numbersIn('5² = 25, 5¹ = 5')).toEqual([5, 2, 25, 5, 1, 5])
+    expect(numbersIn('2⁻¹⁰')).toEqual([2, 10])
+    // The section's 5² and the check's 5⁻²: the same two numbers.
+    expect(repeatsNumbers('<p>Write <strong>5<sup>−2</sup></strong> as a fraction.</p>', 'the powers of 5: 5² = 25')).toBe(true)
+  })
 })
 
 describe('repeatsNumbers', () => {

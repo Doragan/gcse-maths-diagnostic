@@ -1237,12 +1237,15 @@ describe('student-facing copy', () => {
     // without exactly one slash — would reach the student as a literal brace.
     // The pattern is the page's own: one slash, no braces or slashes inside.
     const fraction = /[{][^{}/]+[/][^{}/]+[}]/g
+    // And 27^{⅔}: a power the page raises (2026-12-03), taken out first so the
+    // ⅔ inside is not read as a fraction or a stray brace.
+    const power = /\^[{][^{}]+[}]/g
     const problems: string[] = []
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           for (const [field, text] of Object.entries(prose(stage))) {
-            if (/[{}]/.test(text.replace(fraction, ''))) {
+            if (/[{}]/.test(text.replace(power, '').replace(fraction, ''))) {
               problems.push(`${inv.skillId} section ${i + 1} ${field}: a stray brace in "${text}"`)
             }
           }

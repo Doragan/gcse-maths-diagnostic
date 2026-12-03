@@ -11,9 +11,10 @@ import BarBuilder, { blankBarBuild, type BarBuildState } from './BarBuilder'
 import { skillsById } from '../../../../lib/skills/skillGraph'
 import { slugToSkillId, skillPath, investigatePath } from '../../../../lib/skills/slug'
 import { getInvestigation } from '../../../../data/investigations'
+import { getBriefing } from '../../../../data/skillBriefings'
 import {
   resolveInvestigation, predictionCorrect, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
-  sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale,
+  sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale, tableOrder,
   blockDone,
   type SectionEntry,
 } from '../../../../lib/skills/investigation'
@@ -25,10 +26,11 @@ import { recordInvestigationCompletion } from '../../../../lib/investigationComp
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 
 /**
- * The two pieces of markup investigation prose gets:
+ * The three pieces of markup investigation prose gets:
  *
  *   *word*     italics
  *   {P/100}    a stacked fraction, P over 100
+ *   27^{⅔}     a power a superscript character cannot write, raised (2026-12-03)
  *
  * Authored strings are plain text everywhere else, and should stay that way —
  * HTML in a data file is a door nobody needs open. But the copy sometimes has
@@ -37,7 +39,10 @@ import { colors, font, radius, primaryButton, secondaryButton } from '../../../.
  * is applied to select options or table cells, which cannot hold markup; a test
  * keeps both out of those, and fails on a brace that is not a fraction.
  */
-const MARKUP = /\*([^*]+)\*|\{([^{}/]+)\/([^{}/]+)\}/g
+const MARKUP = /\^\{([^{}]+)\}|\*([^*]+)\*|\{([^{}/]+)\/([^{}/]+)\}/g
+
+/** What stays on the same line as a superscript: the number or letter it is a power of. */
+const SUP_BASE = /\(?[^\s(]*\)?$/
 
 /**
  * What stays on the same line as a fraction. A browser may wrap just before a
@@ -57,8 +62,15 @@ function prose(text: string): ReactNode {
     let end = at + m[0].length
     let before = text.slice(last, at)
     if (m[1] !== undefined) {
+      // A power that a superscript character cannot write — 27^{⅔}, 16^{−½} —
+      // kept on the line with the number it is a power of.
+      const base = before.match(SUP_BASE)?.[0] ?? ''
+      before = before.slice(0, before.length - base.length)
       if (before) out.push(before)
-      out.push(<em key={at}>{m[1]}</em>)
+      out.push(<span key={at} style={styles.nowrap}>{base}<sup style={styles.sup}>{m[1]}</sup></span>)
+    } else if (m[2] !== undefined) {
+      if (before) out.push(before)
+      out.push(<em key={at}>{m[2]}</em>)
     } else {
       const lead = before.match(GLUE_BEFORE)?.[0] ?? ''
       const trail = text.slice(end).match(GLUE_AFTER)?.[0] ?? ''
@@ -66,7 +78,7 @@ function prose(text: string): ReactNode {
       if (before) out.push(before)
       out.push(
         <span key={at} style={styles.nowrap}>
-          {lead}<Frac num={m[2].trim()} den={m[3].trim()} />{trail}
+          {lead}<Frac num={m[3].trim()} den={m[4].trim()} />{trail}
         </span>,
       )
       end += trail.length
@@ -505,7 +517,8 @@ export default function InvestigatePage() {
             style={{ ...secondaryButton, width: 'auto', alignSelf: 'flex-start' }}
             onClick={() => router.push(skillPath(resolved.skillId))}
           >
-            ← Briefing
+            {/* An investigation can come before its briefing (2026-12-03). */}
+            {getBriefing(resolved.skillId) ? '← Briefing' : `← ${skill?.name ?? 'Back'}`}
           </button>
         )}
 
@@ -1102,7 +1115,7 @@ export default function InvestigatePage() {
                                 </tr>
                               ) : (stage.control!.rows
                                 ? stage.control!.rows(st.drawn)
-                                : st.drawn.map(v => stage.control!.row?.(v) ?? [])
+                                : tableOrder(stage.control!, st.drawn).map(v => stage.control!.row?.(v) ?? [])
                               ).map((cells, r) => (
                                 <tr key={r}>
                                   {cells.map((cell, c) => (
@@ -1406,12 +1419,14 @@ export default function InvestigatePage() {
               >
                 Try some questions
               </button>
-              <button
-                style={{ ...secondaryButton, width: 'auto' }}
-                onClick={() => router.push(skillPath(resolved.skillId))}
-              >
-                How to prepare for this in an exam
-              </button>
+              {getBriefing(resolved.skillId) && (
+                <button
+                  style={{ ...secondaryButton, width: 'auto' }}
+                  onClick={() => router.push(skillPath(resolved.skillId))}
+                >
+                  How to prepare for this in an exam
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -1633,6 +1648,12 @@ const styles: Record<string, React.CSSProperties> = {
   fracNum: { borderBottom: '1px solid currentColor', padding: '0 4px', textAlign: 'center' },
   fracDen: { padding: '0 4px', textAlign: 'center' },
   nowrap: { whiteSpace: 'nowrap' },
+  /**
+   * A power written with ^{…}, raised. Larger than a superscript digit: what
+   * goes in it is mostly a fraction character, ½ or ⅔, already small, and at
+   * 0.72em it could barely be read (seen live, 2026-12-03).
+   */
+  sup: { fontSize: '0.9em', lineHeight: 0, verticalAlign: 'super' },
   namingMeans: { fontSize: font.base, fontWeight: '600', margin: 0, color: colors.textPrimary },
   namingElse: { fontSize: font.base, margin: 0, color: colors.textSecondary, lineHeight: 1.55 },
   namingPaper: {

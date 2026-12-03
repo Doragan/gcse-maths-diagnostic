@@ -395,6 +395,23 @@ export default function SkillBriefingPage() {
           There&apos;s no exam briefing for this skill yet — we&apos;re writing them a few
           skills at a time. You can still practise it.
         </p>
+        {/* An investigation can come before its briefing — fractional and
+            negative indices did (2026-12-03) — and this page was the only
+            way to it from the skill. */}
+        {hasInvestigation(skillId) && (
+          <p style={{ ...styles.muted, marginBottom: '14px' }}>
+            New to {skill.name.toLowerCase()}?{' '}
+            <a
+              href={investigatePath(skillId)}
+              onClick={() => trackEvent('investigation_prompt_click', {
+                skill: skillId, from: 'no_briefing',
+              })}
+              style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+            >
+              Work it out for yourself first →
+            </a>
+          </p>
+        )}
         <button
           onClick={() => router.push(`/practice?skillId=${skillId}`)}
           style={{ ...primaryButton, width: 'auto' }}
