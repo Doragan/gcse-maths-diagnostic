@@ -17,6 +17,10 @@
 export function numbersIn(text: string): number[] {
   const plain = text
     .replace(/<[^>]*>/g, ' ')
+    // A power is a number too: "5² = 25" shows a 2. Read as a separate number,
+    // never joined to its base — 5² is 5 and 2, not 52. Without this a check
+    // asking for 5⁻² sat under a section that had just worked 5² (2026-12-03).
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, sup => ` ${[...sup].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')} `)
     // A thousands comma joins one number, not two.
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
   return (plain.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)

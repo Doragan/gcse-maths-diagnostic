@@ -243,6 +243,15 @@ export function splitInputs(v: number, n: number, base = 100): number[] {
   return out
 }
 
+/**
+ * The tried values in the order the table lists them: the order tried, unless
+ * the control says otherwise (`order`). A value tried twice is listed once.
+ */
+export function tableOrder(control: Control, drawn: readonly number[]): number[] {
+  const once = [...new Set(drawn)]
+  return control.order === 'descending' ? once.sort((x, y) => y - x) : once
+}
+
 /** Every value a control allows: each number of its domain, or each set of them that is valid. */
 export function controlValues(control: Control): number[] {
   const { min, max, step } = control.domain
