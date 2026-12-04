@@ -1360,6 +1360,21 @@ describe('checkerAdvice', () => {
     expect(advice('x2', 'x^2', 'expression', null)).toMatch(/\^/)
   })
 
+  it('passes on a right value in the wrong form, which carries a misconception but no words', () => {
+    // Seen live, 2026-12-04: 1/10000 for "write 10⁻⁴ as a decimal" said only
+    // "Not quite." in the investigation's check.
+    const form = (student: string, correct: string, type: 'numeric' | 'fraction', f: 'decimal' | 'mixed') =>
+      checkerAdvice(checkAnswer(student, correct, type, 0, [], false, undefined, undefined, f), correct)
+    expect(form('1/10000', '0.0001', 'numeric', 'decimal')).toMatch(/decimal/)
+    expect(form('7/3', '2 1/3', 'fraction', 'mixed')).toMatch(/mixed number/)
+  })
+
+  it('passes on a poor estimate of π', () => {
+    const r = checkAnswer('314', '314.16 cm²', 'numeric', 0.005, [], false, '{{round(Math.PI * r * r, 2)}} cm²')
+    expect(r.trap?.misconception).toBe('used_a_poor_pi_estimate')
+    expect(checkerAdvice(r, '314.16 cm²')).toMatch(/π/)
+  })
+
   it('opens every piece of advice with its own verdict, so it can stand alone', () => {
     // The investigation check drops its "Correct." / "Not quite." when there is
     // advice; that only reads right if the advice says how the student did.
@@ -1367,6 +1382,8 @@ describe('checkerAdvice', () => {
       advice('400', '400 litres', 'numeric', 0.01),
       advice('400 cm³', '400 litres', 'numeric', 0.01),
       advice('12.36', '12.35', 'numeric', 0.005),
+      checkerAdvice(checkAnswer('1/100', '0.01', 'numeric', 0, [], false, undefined, undefined, 'decimal'), '0.01'),
+      checkerAdvice(checkAnswer('314', '314.16 cm²', 'numeric', 0.005, [], false, '{{round(Math.PI * r * r, 2)}} cm²'), '314.16 cm²'),
     ]) {
       expect(a).toMatch(/^(Correct|Right value|Not quite|Almost)/)
     }
