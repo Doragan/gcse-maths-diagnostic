@@ -1411,6 +1411,8 @@ const WRONG_FRACTION_FORM: Record<FractionForm, string> = {
   improper: 'Almost — that’s the right value, but the question asks for an <strong>improper fraction</strong>: '
     + 'a single fraction, top heavier than the bottom, like 7/4. Multiply the whole number by the '
     + 'denominator and add the numerator you already have.',
+  decimal: 'Almost — that’s the right value, but written as a fraction. The question asks for a '
+    + '<strong>decimal</strong>: divide the top by the bottom to write it as one.',
 }
 
 export function checkAnswer(
@@ -1657,6 +1659,19 @@ export function checkAnswer(
       // trap can still pay for it.
       trap: { response: '', misconception: 'answer_not_in_requested_form' },
       message: WRONG_FRACTION_FORM[formIssue],
+    }
+  }
+
+  // Right value, written as a FRACTION where the question asked for a decimal
+  // ("1/100" for "write 10⁻² as a decimal"). numericMatch reads a typed
+  // fraction as its value on purpose, so only a question that declares the
+  // decimal form refuses one. Same shape as the fraction-form branch above.
+  if (isCorrect && answerType === 'numeric' && requireFractionForm === 'decimal'
+    && /\d\s*\/\s*\d/.test(normalise(stripUnits(studentAnswer)))) {
+    return {
+      correct: false,
+      trap: { response: '', misconception: 'answer_not_in_requested_form' },
+      message: WRONG_FRACTION_FORM.decimal,
     }
   }
 

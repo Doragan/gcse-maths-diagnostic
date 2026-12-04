@@ -56,13 +56,20 @@ export function isScalarAnswerType(t: string): t is ScalarAnswerType {
  * note states which form the scheme credits, 15 demand the mixed form and 1
  * the improper one. The improper value is here because that one part exists and
  * the question cannot otherwise be authored — not for symmetry's sake.
+ *
+ *   decimal  — for a NUMERIC answer: "write 10⁻² as a decimal": 0.01 only.
+ *              A numeric answer otherwise accepts a fraction of the same
+ *              value, on purpose (a probability of 3/10 is 0.3), so a
+ *              question whose skill IS writing the decimal has to say so
+ *              (review, 2026-12-04: 1/100 was marked right).
  */
-export const FRACTION_FORMS = ['mixed', 'improper'] as const
+export const FRACTION_FORMS = ['mixed', 'improper', 'decimal'] as const
 export type FractionForm = typeof FRACTION_FORMS[number]
 
 export const FRACTION_FORM_LABELS: Record<FractionForm, string> = {
   mixed: 'Mixed number (2 1/3)',
   improper: 'Improper fraction (7/3)',
+  decimal: 'Decimal, not a fraction (0.01)',
 }
 
 export function isFractionForm(t: unknown): t is FractionForm {

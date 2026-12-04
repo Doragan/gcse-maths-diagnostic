@@ -751,6 +751,13 @@ function verifyQuestion(q: Q, label: string, draws: number): { fails: string[]; 
         catch { fail(`${k}:text`, `${k}: prompt/explanation throws at ${JSON.stringify(c)}`) }
       }
 
+      // A form the answer type cannot use is silently ignored by the grader —
+      // a question that quietly stops assessing what it was written for.
+      const form = u.requires_fraction_form
+      if (form && (form === 'decimal' ? u.answer_type !== 'numeric' : u.answer_type !== 'fraction')) {
+        fail(`${k}:form`, `${k}: requires_fraction_form '${form}' does nothing on a ${u.answer_type} answer`)
+      }
+
       if (u.answer_type === 'numeric' && decimalPlaces(ans) > 4 && (u.tolerance == null || u.tolerance < 0.001)) {
         fail(`${k}:dp`, `${k}: numeric answer "${ans}" has ${decimalPlaces(ans)} dp with tight tolerance — likely unmatchable (missing round()?)`)
       }

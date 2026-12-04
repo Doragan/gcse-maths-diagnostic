@@ -261,6 +261,9 @@ const QUESTIONS = [
     calculator: 'non_calc',
     question_type: 'numeric',
     answer_type: 'numeric',
+    // 1/100 is the right value, and numeric would take it: the question asks
+    // for the decimal (review, 2026-12-04; 20261204_question_decimal_form.sql).
+    requires_fraction_form: 'decimal',
     tolerance: 0,
     question_template: `<p>Write <strong>${power4}</strong> as a decimal.</p>`,
     answer_template: `{{${ANS4}}}`,
