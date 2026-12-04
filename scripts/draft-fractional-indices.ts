@@ -147,11 +147,13 @@ const swap1Response = (form: string) => `{{${form}}} comes from {{${A1}}}<sup>{{
 // 2. a^(−m/n): explanation, and the swap a^(−n/m) as a fraction and a decimal.
 const EXPL2 = pickText(S2.map(([a, m, n]) => {
   const v = Math.round(a ** (m / n))
+  // Fraction notation, not divide signs (review, 2026-12-04): 1 over the power
+  // is written as the fraction it is.
   return [
-    `The minus in the power means 1 over: ${a}${sup(`${MINUS}${m}/${n}`)} = 1 &#247; ${a}${sup(`${m}/${n}`)}.`,
+    `The minus in the power means 1 over: ${a}${sup(`${MINUS}${m}/${n}`)} = ${fracH(1, `${a}${sup(`${m}/${n}`)}`)}.`,
     `Now ${a}${sup(`${m}/${n}`)}. The bottom of the fraction, ${n}, means the ${ROOT_OF[n]}; the top, ${m}, means the ${POWER_OF[m]}. Root first.`,
     ...rootThenPower(a, m, n),
-    `So ${a}${sup(`${m}/${n}`)} = ${v}, and ${a}${sup(`${MINUS}${m}/${n}`)} = 1 &#247; ${v} = <strong>1/${v}</strong>.`,
+    `So ${a}${sup(`${m}/${n}`)} = ${v}, and ${a}${sup(`${MINUS}${m}/${n}`)} = <strong>${fracH(1, v)}</strong>.`,
   ].join('<br>')
 }))
 const SWAP2 = S2.map(([a, m, n]) => {
