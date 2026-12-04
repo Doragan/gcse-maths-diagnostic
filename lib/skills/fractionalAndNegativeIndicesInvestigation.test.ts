@@ -62,6 +62,14 @@ describe('section 1: powers of 10', () => {
     expect(order).toEqual([2, 3, 4, 'up', 'down', ...ladder.down])
   })
 
+  it('multiplies 10s all the way down to 10¹, and divides only from 10⁰, where there are none left', () => {
+    expect(rows.map(n => rowWorking(ladder, n))).toEqual([
+      '10 × 10', '10 × 10 × 10', '10 × 10 × 10 × 10', '10', '10 ÷ 10', '1 ÷ 10', '0.1 ÷ 10', '0.01 ÷ 10',
+    ])
+    expect(ladderRowResponse(ladder, 1, '1')).toMatchObject({ right: false, why: expect.stringMatching(/^That's 10⁰\. 10¹ is one 10 on its own/) })
+    expect(ladderRowResponse(ladder, 1, '90')).toMatchObject({ right: false, why: expect.stringMatching(/^10¹ is one 10 on its own/) })
+  })
+
   it('works every row out right, and shows a negative power as its decimal and its fraction', () => {
     const problems: string[] = []
     for (const n of rows) {

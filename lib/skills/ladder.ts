@@ -41,11 +41,13 @@ export const show = (v: number) => String(+v.toFixed(6)).replace('-', '−')
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b))
 
 /**
- * The working beside a row, before its number: b × b × b for an up row, the
- * row above ÷ b for a down row.
+ * The working beside a row, before its number: b × b × b for a positive power
+ * — b¹ is one b on its own, even when it is reached coming down, so the
+ * multiplications run unbroken from the top to b¹ (review, 2026-12-04) — and
+ * the row above ÷ b from b⁰ down, where there is nothing left to multiply.
  */
 export function rowWorking(b: Ladder, n: number): string {
-  if (b.up.includes(n)) return Array.from({ length: n }, () => String(b.base)).join(' × ')
+  if (n >= 1) return Array.from({ length: n }, () => String(b.base)).join(' × ')
   return `${show(powerValue(b.base, n + 1))} ÷ ${b.base}`
 }
 
@@ -91,8 +93,12 @@ export function ladderRowResponse(b: Ladder, n: number, raw: string): LadderRepl
   if (close(value, want)) return right()
   const name = powerName(base, n)
 
-  if (b.up.includes(n)) {
+  if (n >= 1) {
     const working = rowWorking(b, n)
+    if (n === 1) {
+      const m = powerOf(base, value)
+      return wrong(`${m === null ? '' : `That's ${powerName(base, m)}. `}${name} is one ${base} on its own, with nothing to multiply it by.`)
+    }
     if (n >= 2 && close(value, base * n)) {
       return wrong(`That's ${base} × ${n}. ${name} is ${COUNT[n] ?? n} ${base}s multiplied together: ${working}.`,
         'power_confused_with_multiply')
