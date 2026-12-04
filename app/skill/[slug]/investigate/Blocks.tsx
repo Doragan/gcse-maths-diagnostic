@@ -7,10 +7,13 @@ import {
   lineOptions, typedResponse, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
   tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse, typedSum,
 } from '../../../../lib/skills/investigation'
-import { colors, font, radius, primaryButton } from '../../../../lib/styles'
+import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
 import { solutionOf } from '../../../../lib/skills/equationLines'
+import {
+  ladderSteps, ladderRowResponse, ruleResponse, ruleAnswer, ruleLabel, rowWorking, rowValue, powerName,
+} from '../../../../lib/skills/ladder'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The other kinds of step a section can be made of (data/investigations/types,
@@ -42,8 +45,14 @@ export type BlockState = {
   table2: TableState
   /** Ratio table: the column read backwards, where the block has one. */
   table3: TableState
-  /** Ratio table: the new column is right, every row of it. */
+  /** Ratio table: the new column is right, every row of it. Ladder: the last row is in. */
   reached: boolean
+  /** Ladder: wrong tries at the step in hand — two, and "Show me" is offered. */
+  misses: number
+  /** Ladder: the live box's mark, red until it is changed. */
+  mark: boolean | null
+  /** Ladder: a rule shown rather than found, said until the next check. */
+  note: string
 }
 
 /** The ratio table's new column as the student fills it in. */
@@ -80,6 +89,9 @@ export const blankBlock = (block: Block): BlockState => ({
   table2: blankColumn(block),
   table3: blankColumn(block),
   reached: false,
+  misses: 0,
+  mark: null,
+  note: '',
 })
 
 /** One move, for the page's events: which step, whether it was right, and the tag it carries. */
@@ -108,6 +120,7 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'ladder' && <LadderBlock {...{ block, state, update, onMove, prose, styles }} />}
     </>
   )
 }
@@ -365,6 +378,194 @@ function RatioTable({ block, state, update, onMove, prose, styles }: Omit<Props,
       )}
     </>
   )
+}
+
+/**
+ * The ladder: the powers of one base, a row each, highest at the top. It opens
+ * with one row to work out; each row typed brings the next. Then what takes a
+ * row up, then down, in the student's own words — once found, it is written
+ * between the rows — and on down past the first power, a row at a time.
+ *
+ * Plain rows of numbers, not a grid of digits: the grid's columns confused more
+ * than they showed, and no grid holds the powers of 2 (review, 2026-12-04).
+ */
+function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'ladder' }> }) {
+  const steps = ladderSteps(block)
+  const { at } = state
+  const step = steps[at] ?? null
+  const done = steps.slice(0, at)
+  const rowsIn = done.flatMap(s => (s.kind === 'row' ? [s.n] : []))
+  const live = step?.kind === 'row' ? step.n : null
+  const rows = [...rowsIn, ...(live === null ? [] : [live])].sort((a, b) => b - a)
+  const found = (dir: 'up' | 'down') => done.some(s => s.kind === 'rule' && s.dir === dir)
+  const upFound = found('up')
+  const downFound = found('down')
+  const lowestUp = Math.min(...block.up)
+
+  // Each new box takes the focus, so typing carries on down the ladder — but
+  // not on arrival, which would scroll the page past the section's opening.
+  const inputRef = useRef<HTMLInputElement>(null)
+  // And the ladder grows downwards past the screen's edge: keep what to do now,
+  // the Check button and any response in view (seen in the browser, 2026-12-04).
+  const controlsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (at > 0) inputRef.current?.focus({ preventScroll: true })
+  }, [at])
+  useEffect(() => {
+    if (at > 0 || state.said) controlsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [at, state.said])
+
+  const next = (patch: Partial<BlockState> = {}) => update({
+    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '',
+    reached: at + 1 >= steps.length, ...patch,
+  })
+
+  function check() {
+    if (!step) return
+    if (!state.typed.trim()) {
+      update({ said: step.kind === 'row' ? 'Type the number first.' : 'Write what you do first: in words, or as a calculation.' })
+      return
+    }
+    if (step.kind === 'row') {
+      const r = ladderRowResponse(block, step.n, state.typed)
+      if ('unread' in r) { update({ said: r.unread, note: '' }); return }
+      onMove({ step: at + 1, correct: r.right, misconception: r.misconception || null })
+      if (r.right) next()
+      else update({ said: r.why, mark: false, misses: state.misses + 1, note: '' })
+      return
+    }
+    const r = ruleResponse(block, step.dir, state.typed)
+    onMove({ step: at + 1, correct: r.right, misconception: r.misconception || null })
+    if (r.right) next()
+    else update({ said: r.why, mark: false, misses: state.misses + 1, note: '' })
+  }
+
+  /** What to do now. */
+  function prompt(): string {
+    if (!step) return ''
+    if (step.kind === 'rule') {
+      return step.dir === 'up'
+        ? 'What do you do to the number in a row to get the number in the row above it?'
+        : 'And what do you do to get the number in the row below?'
+    }
+    const name = powerName(block.base, step.n)
+    if (at === 0) return `Work out ${name}, and type the number.`
+    if (block.up.includes(step.n)) return `Now the row above: ${name}.`
+    if (step.n === block.down[0]) return `Now carry on down the ladder, below ${powerName(block.base, lowestUp)}: work out ${name}.`
+    return `Keep going down: ${name}.`
+  }
+
+  const marked = (m: boolean | null): CSSProperties => ({
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: m === false ? colors.danger : colors.primary,
+    background: m === false ? colors.dangerLight : colors.card,
+  })
+  const onKey = (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter') { e.preventDefault(); check() } }
+  const typing = (v: string) => update({ typed: v, mark: null })
+
+  return (
+    <>
+      <div style={lad.ladder}>
+        {rows.map((n, j) => (
+          <div key={n}>
+            {/* Between two rows, the rule once it is found: up × b, down ÷ b. */}
+            {j > 0 && (upFound || downFound) && (
+              <p style={lad.link}>
+                {upFound && <span>↑ {ruleLabel(block, 'up')}</span>}
+                {downFound && <span>↓ {ruleLabel(block, 'down')}</span>}
+              </p>
+            )}
+            <div style={{ ...lad.row, ...(n === live ? lad.live : {}) }}>
+              <span style={lad.power}>{powerName(block.base, n)}</span>
+              <span style={lad.working}>= {prose(rowWorking(block, n))} =</span>
+              {n === live ? (
+                <input
+                  ref={inputRef}
+                  aria-label={`${powerName(block.base, n)} as a number`}
+                  aria-invalid={state.mark === false || undefined}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={state.typed}
+                  onChange={e => typing(e.target.value)}
+                  onKeyDown={onKey}
+                  style={{ ...styles.numberInput, border: undefined, width: '6.5rem', ...marked(state.mark) }}
+                />
+              ) : (
+                <span style={lad.value}>{prose(rowValue(block, n))}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* One box, so it can be kept in view: the card's own gap, repeated inside. */}
+      <div ref={controlsRef} style={lad.controls}>
+      {step && (
+        <>
+          <p style={{ ...styles.prompt, fontWeight: 600 }}>{prompt()}</p>
+          {step.kind === 'rule' && (
+            <>
+              <p style={styles.hint}>In words, or as a calculation.</p>
+              <input
+                ref={inputRef}
+                aria-label={step.dir === 'up' ? 'What you do to go up a row' : 'What you do to go down a row'}
+                aria-invalid={state.mark === false || undefined}
+                type="text"
+                autoComplete="off"
+                value={state.typed}
+                onChange={e => typing(e.target.value)}
+                onKeyDown={onKey}
+                style={{ ...styles.numberInput, border: undefined, width: '100%', maxWidth: '340px', boxSizing: 'border-box', ...marked(state.mark) }}
+              />
+            </>
+          )}
+          <div style={styles.row}>
+            <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check</button>
+            {step.kind === 'rule' && state.misses >= 2 && (
+              <button
+                style={{ ...secondaryButton, width: 'auto' }}
+                onClick={() => next({ note: ruleAnswer(block, step.dir) })}
+              >
+                Show me
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
+      {state.note && (
+        <div style={styles.explain}>
+          <p style={styles.explainLine}>{prose(state.note)}</p>
+        </div>
+      )}
+      </div>
+    </>
+  )
+}
+
+const lad: Record<string, CSSProperties> = {
+  controls: { display: 'flex', flexDirection: 'column', gap: '12px', scrollMarginBottom: '16px' },
+  ladder: {
+    display: 'flex', flexDirection: 'column',
+    border: `1px solid ${colors.border}`, borderRadius: radius.sm, padding: '8px 12px', background: colors.card,
+  },
+  row: {
+    display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
+    // Longhand: the live row changes only the colour (see `own.line`).
+    borderWidth: '1px', borderStyle: 'solid', borderColor: 'transparent', borderRadius: radius.sm,
+    padding: '4px 8px', minHeight: '44px', fontVariantNumeric: 'tabular-nums',
+  },
+  live: { borderColor: colors.primary, background: colors.cardAlt },
+  power: { fontSize: font.lg, fontWeight: 700, color: colors.textPrimary, minWidth: '2.6em' },
+  working: { fontSize: font.base, color: colors.textSecondary },
+  value: { fontSize: font.lg, fontWeight: 700, color: colors.textPrimary },
+  /** The rule between two rows: small, and set in under the powers. */
+  link: {
+    display: 'flex', gap: '16px', margin: 0, padding: '0 8px 0 3.2em',
+    fontSize: font.sm, color: colors.primaryHover, lineHeight: 1.4,
+  },
 }
 
 /** A line of working with its move beside it — or, for the equation given, no move. */

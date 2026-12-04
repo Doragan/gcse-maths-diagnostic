@@ -1,7 +1,7 @@
 import type { Block, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
-import type { BarModel, BarPiece } from '../../lib/skills/investigationFigures'
+import type { BarModel } from '../../lib/skills/investigationFigures'
 import { colors } from '../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,9 +14,9 @@ import { colors } from '../../lib/styles'
 // multiplying adds the powers — and each section finds what the new kind of
 // index MUST mean for those to keep working:
 //
-//   1. Powers of 10 — the table built up from 10¹ to 10⁴, the student finds
-//      the rule both ways (up ×10, down ÷10), then carries it on past 10¹ on
-//      a place-value chart: 10⁰ = 1, 10⁻¹ = 0.1 = 1/10. Ten first because the
+//   1. Powers of 10 — a ladder the student types, 10² up to 10⁴; then the
+//      rule in their own words, up (×10) and then down (÷10); then on down
+//      past 10¹: 10⁰ = 1, 10⁻¹ = 0.1 = 1/10. Ten first because the
 //      numbers below 1 are ones the student already knows (the reviewer's own
 //      way in, 2026-12-04).
 //   2. Other bases — was 10 special? Keep dividing by the base past a¹, and
@@ -91,146 +91,44 @@ const THE_POWER = colors.warning
 
 // ─── Stage 1: powers of 10 ───────────────────────────────────────────────────
 //
-// The reviewer's own way in (2026-12-04): 10², 10³ and 10⁴ built up on a
-// place-value chart, the rule found both ways — up a row × 10, down a row
-// ÷ 10 — then carried on down past 10¹. Ten first, because every number it
-// lands on below 1 is a decimal the student can already read, and the chart's
-// column headings ARE the fractions: the 1 in 10⁻² sits under {1/100}.
+// The reviewer's own way in (2026-12-04): 10² on screen, worked out by the
+// student, then 10³ and 10⁴ above it; then, in their own words, what takes a
+// row up and what takes it down — up first, then down, never both at once —
+// and on down past 10¹ a row at a time (lib/skills/ladder.ts). Ten first,
+// because every number it lands on below 1 is a decimal the student can
+// already read.
+//
+// It was a place-value chart with the digits in a strict grid, built for the
+// student before anything was asked. The review found the grid confusing, the
+// Next button easy to miss, and a grid that could not hold another base; and
+// the "try any power" box under it is now the ladder's own lower rows.
 
-/** The chart has room for 10⁴ at the top down to 10⁻⁴ at the bottom. */
-const TEN_TOP = 4
-const AX_TEN: RenderedAxis = { min: 0, max: 78, step: 6, label: '' }
-const AY_TEN: RenderedAxis = { min: 0, max: 54, step: 6, label: '' }
-/** Where the columns start, after the row names, and how wide each is. */
-const COL_X = 9
-const COL_W = 7.5
-const ROW_H = 5
-/** The column headings, ten thousands to ten-thousandths: each column is 1 of these. */
-const HEADS = ['10000', '1000', '100', '10', '1', '{1/10}', '{1/100}', '{1/1000}', '{1/10000}'] as const
-/** The ones column. */
-const ONES = TEN_TOP
-/** The rows built for the student before anything is asked, in the order they arrive. */
-const BUILT = [2, 3, 4, 1] as const
-
-/** The bottom edge of 10ⁿ's row: 10⁴ at the top. */
-const rowY = (n: number) => 2 + (n + TEN_TOP) * ROW_H
-/** The column 10ⁿ's 1 sits in: 0 the ten thousands, 4 the ones, 8 the ten-thousandths. */
-const colOf = (n: number) => TEN_TOP - n
-const colMid = (c: number) => COL_X + (c + 0.5) * COL_W
-
-/** 10ⁿ as an ordinary number: 1000, or 0.01. */
-export const tenValue = (n: number) => (n >= 0 ? String(10 ** n) : `0.${'0'.repeat(-n - 1)}1`)
-
-/**
- * The place-value chart, a row per power of 10, each a 1 and the zeros that
- * hold it in place. The newest row's 1 is shaded: where it lands is the thing
- * to look at. Rows not reached yet are drawn dashed and empty, so the chart
- * carries on below the last row filled in.
- */
-function tenChart(shown: readonly number[], newest?: number): RenderedGrid {
-  const bars: BarModel[] = []
-  const labels: GridLabel[] = []
-  const right = COL_X + HEADS.length * COL_W
-  const dividers = HEADS.slice(1).map((_, j) => COL_X + (j + 1) * COL_W)
-  for (let n = TEN_TOP; n >= -TEN_TOP; n--) {
-    const y = rowY(n)
-    if (!shown.includes(n)) {
-      bars.push({ y, height: ROW_H, pieces: [{ from: COL_X, to: right, fill: 'removed' }], dividers })
-      continue
-    }
-    const c = colOf(n)
-    const pieces: BarPiece[] = [{ from: COL_X, to: right, fill: 'light', tone: ONE }]
-    if (n === newest) {
-      pieces.push({ from: COL_X + c * COL_W, to: COL_X + (c + 1) * COL_W, fill: 'shaded', tone: THE_POWER, appear: 0.2 })
-    }
-    bars.push({ y, height: ROW_H, pieces, dividers })
-    const name = `10${sup(n)}`
-    labels.push({ x: fitLabel(COL_X / 2, name, AX_TEN), y, text: name, dy: -7 })
-    // The 1, and a 0 in every column between it and the ones.
-    for (let k = Math.min(c, ONES); k <= Math.max(c, ONES); k++) {
-      labels.push({ x: colMid(k), y, text: k === c ? '1' : '0', dy: -7 })
-    }
-  }
-  HEADS.forEach((text, j) => labels.push({ x: colMid(j), y: rowY(TEN_TOP) + ROW_H, text, dy: -9 }))
-  const point = COL_X + (ONES + 1) * COL_W
-  labels.push({ x: fitLabel(point, 'decimal point', AX_TEN), y: rowY(-TEN_TOP), text: 'decimal point', dy: 14 })
-  return barModelGrid({
-    x: AX_TEN,
-    y: AY_TEN,
-    bars,
-    guides: [{ x: point, from: rowY(-TEN_TOP), to: rowY(TEN_TOP) + ROW_H }],
-    labels,
-  })
-}
+/** The ladder's rows: 10² first, up to 10⁴, then down from 10¹ to 10⁻³. */
+const LADDER_UP = [2, 3, 4] as const
+const LADDER_DOWN = [1, 0, -1, -2, -3] as const
 
 function powersOfTen(): Stage {
   return {
     title: 'Powers of 10',
-    ask: 'Each row of the chart is a power of 10, written as an ordinary number. '
-      + 'What happens to the number from one row to the next?',
-    axes: { x: AX_TEN, y: AY_TEN },
-    build: {
-      steps: [
-        '10² = 10 × 10 = 100: a 1 in the hundreds column',
-        '10³ = 10 × 10 × 10 = 1000',
-        '10⁴ = 10 × 10 × 10 × 10 = 10000',
-        'And 10¹ is just one 10: 10¹ = 10',
-      ],
-      render: step => tenChart(BUILT.slice(0, step + 1), BUILT[step]),
-    },
-    predict: {
-      prompt: 'Going from one row to the next, what happens to the number?',
-      on: {
-        kind: 'choice',
-        options: [
-          'Up a row: × 10. Down a row: ÷ 10.',
-          'Up a row: + 10. Down a row: − 10.',
-          'Up a row: × 10. Down a row: − 10.',
-        ],
-        correct: 0,
-        wrong: [
-          '',
-          '+ 10 would take 100 to 110, not 1000. Going up a row, the 1 moves a whole column to the left.',
-          'Going up is × 10, so going down has to undo it: − 10 would take 1000 to 990, not 100.',
-        ],
-      },
-      right: 'Up a row multiplies by 10, and down a row divides by 10.',
-      explain: [
-        '10² = 100 and 10³ = 1000: going up a row multiplies by 10, and the 1 moves a column to the left.',
-        'So going down a row divides by 10, and the 1 moves a column to the right: 1000 ÷ 10 = 100.',
-      ],
-    },
-    control: {
-      name: 'power',
-      verb: 'try',
-      prompt: 'Now keep going down, past 10¹. Type any power of 10 — positive, zero or negative — and see '
-        + 'where the 1 lands.',
-      hint: `A whole number from −${TEN_TOP} to ${TEN_TOP}.`,
-      domain: { min: -TEN_TOP, max: TEN_TOP, step: 1 },
-      render: (drawn, current) => tenChart([...BUILT, ...drawn], drawn[current]),
-      label: v => `10${sup(v)} = ${tenValue(v)}`,
-      row: v => [`10${sup(v)}`, tenValue(v), v < 0 ? `1/${10 ** -v}` : '–'],
-      order: 'descending',
-      coverage: drawn => {
-        if (!drawn.includes(0)) return 'Now try a power of 0.'
-        if (!drawn.some(v => v < 0)) return 'Now try a negative power.'
-        return new Set(drawn.filter(v => v < 0)).size < 2
-          ? 'Try one more negative power, to see the pattern carry on.'
-          : null
-      },
-    },
-    observe: { headers: ['power', 'value', 'as a fraction'] },
+    ask: 'Each row of the ladder is a power of 10, written as an ordinary number. Fill them in, and find '
+      + 'what takes you from one row to the next.',
+    blocks: [{
+      kind: 'ladder',
+      label: 'The ladder',
+      intro: 'A power says how many 10s are multiplied together: 10² is two of them.',
+      base: 10,
+      up: LADDER_UP,
+      down: LADDER_DOWN,
+    }],
     conclude: {
-      // 'one', not '1': the working is full of 1s — it is where the 1 lands
-      // — and a blank's answer may not appear in it (shared test).
       sentence: ['10⁰ is ', ', and 10 to a negative power is ', ' 10 to the same positive power.'],
       slots: [
         {
-          options: ['one', 'zero'],
+          options: ['1', '0'],
           correct: 0,
           diagnosis: [
             '',
-            'Your chart says otherwise: one row down from 10¹ = 10 is 10 ÷ 10 = 1, a 1 in the ones column.',
+            'Your ladder says otherwise: one row down from 10¹ = 10 is 10 ÷ 10 = 1.',
           ],
           misconception: ['', 'power_confused_with_multiply'],
         },
@@ -245,15 +143,15 @@ function powersOfTen(): Stage {
           misconception: ['', 'sign_error'],
         },
       ],
-      because: 'Going down a row divides by 10, which moves the 1 one column to the right. From 10¹ = 10 '
-        + 'that gives 10⁰ = 1, then 10⁻¹ = 0.1 = {1/10} and 10⁻² = 0.01 = {1/100}: each negative power is '
-        + '1 over the positive one, and its 1 sits that many places after the decimal point.',
+      because: 'Going down a row divides by 10. From 10¹ = 10 that gives 10⁰ = 1, then 10⁻¹ = 0.1 = {1/10} '
+        + 'and 10⁻² = 0.01 = {1/100}: each negative power is 1 over the positive one, and its 1 sits that '
+        + 'many places after the decimal point.',
       algebraLead: 'For n a whole number:',
       algebra: '10⁰ = 1\n10⁻ⁿ = {1/10ⁿ}',
     },
     check: [{
       questionId: Q_POWER_OF_TEN,
-      because: 'Write a negative power of 10 as a decimal — where the 1 lands on the chart. Its traps '
+      because: 'Write a negative power of 10 as a decimal — one of the ladder\'s lower rows. Its traps '
         + 'make the answer negative, multiply 10 by the power, or put the 1 a place too far or too near.',
     }],
   }

@@ -649,6 +649,31 @@ export type Block =
       /** Once the column is right: other ways to the same column, one line each. */
       after: readonly string[]
     }
+  /**
+   * The powers of one base as a ladder, highest at the top, each row typed by
+   * the student (review, 2026-12-04 — it replaced a place-value chart whose
+   * strict grid of digits confused more than it showed, and could not hold
+   * another base):
+   *
+   *   1. the `up` rows, in order, each written out as the base multiplied by
+   *      itself: b² = b × b = [box], then the row above it, and so on;
+   *   2. in words or symbols, what takes a row to the one ABOVE it — then,
+   *      only once that is right, to the one BELOW;
+   *   3. the `down` rows, one at a time below the lowest typed, each worked
+   *      as the row above ÷ the base — on past b¹ to b⁰ and the negative powers.
+   *
+   * lib/skills/ladder.ts marks every step and reads the free text.
+   */
+  | {
+      kind: 'ladder'
+      label: string
+      intro: string
+      base: number
+      /** The powers typed first, going up, from the one on screen at the start: [2, 3, 4]. */
+      up: readonly number[]
+      /** Then the powers carried on downward, from the row below the lowest of `up`: [1, 0, −1]. */
+      down: readonly number[]
+    }
 
 export type Investigation = {
   /** Must exist in data/skills.ts. */
