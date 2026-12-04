@@ -824,6 +824,19 @@ function unitsMismatch(studentAnswer: string, correctAnswer: string): boolean {
 
 // ── Answer normalisation ──────────────────────────────────────────────────────
 
+/**
+ * A decimal point that starts a number: at the start, or after anything that
+ * is not a digit or another point — ".5", "-.5", "x=.25", "£.50".
+ *
+ * Students write ".5" for 0.5, and every number reader here needs a digit
+ * before the point: ".01" was read as 1 and ".5" as 5, so a right answer was
+ * marked wrong across the bank (found 2026-12-04). Writing the zero in, once,
+ * fixes every answer type at the same time. A point AFTER a digit is the
+ * middle of a number ("3.5") and is left alone.
+ */
+const LEADING_POINT = /(^|[^\d.])\.(?=\d)/g
+const withLeadingZero = (s: string) => s.replace(LEADING_POINT, '$10.')
+
 export function normalise(value: string): string {
   return value
     .trim()
@@ -887,6 +900,8 @@ export function normalise(value: string): string {
     .replace(/(^|[^\d.])(\d+)\s+(\d+)\s*\/\s*(\d+)/g, '$1$2_$3/$4')
     // Remove all whitespace
     .replace(/\s+/g, '')
+    // A decimal typed with no leading zero: ".5" → "0.5". See withLeadingZero.
+    .replace(LEADING_POINT, '$10.')
     // Standard form typed with the LETTER x: "4.15 x 10^5" → "4.15*10^5".
     //
     // '×' is converted above, but a keyboard does not offer it, so students
@@ -928,7 +943,10 @@ export function normalise(value: string): string {
  * otherwise be glued onto the number. Thousands separators are preserved:
  * "1,000" → 1000.
  */
-function extractNumber(s: string): number {
+function extractNumber(raw: string): number {
+  // Some callers pass the student's raw answer (the rounding and π checks), so
+  // the leading zero normalise() writes in has to be written in here too.
+  const s = withLeadingZero(raw)
   // A bare fraction is ONE value, not a number followed by noise. Taking the
   // first number would read "3/15" as 3 — which silently turned a student's
   // fraction into a different answer entirely and then fired the trap written
@@ -965,7 +983,7 @@ function numericMatch(
 
 /** Decimal places in a rendered answer's FIRST number ("157.08 cm³" → 2, "157" → 0). */
 function decimalPlaces(s: string): number {
-  const m = s.match(/-?\d+(?:\.(\d+))?/)
+  const m = withLeadingZero(s).match(/-?\d+(?:\.(\d+))?/)
   return m && m[1] ? m[1].length : 0
 }
 

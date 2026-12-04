@@ -1006,6 +1006,48 @@ describe('mixed numbers: equivalence is the default', () => {
   })
 })
 
+describe('a decimal typed with no leading zero', () => {
+  // ".5" was read as 5 and ".01" as 1, so a right answer was marked wrong
+  // across the bank (found 2026-12-04).
+  it('is the same number as with the zero, on a numeric answer', () => {
+    expect(checkAnswer('.5', '0.5', 'numeric', 0, []).correct).toBe(true)
+    expect(checkAnswer('-.25', '-0.25', 'numeric', 0, []).correct).toBe(true)
+    expect(checkAnswer('.5 cm', '0.5 cm', 'numeric', 0, []).correct).toBe(true)
+    expect(checkAnswer('£.50', '£0.50', 'numeric', 0, []).correct).toBe(true)
+  })
+
+  it('and is still wrong when it is the wrong number', () => {
+    expect(checkAnswer('.5', '5', 'numeric', 0, []).correct).toBe(false)
+    expect(checkAnswer('.05', '0.5', 'numeric', 0, []).correct).toBe(false)
+  })
+
+  it('fires the trap written for its value', () => {
+    const traps = [{ answer: '0.25', response: 'You halved it twice.' }]
+    const r = checkAnswer('.25', '0.5', 'numeric', 0, traps)
+    expect(r.correct).toBe(false)
+    expect(r.trap?.response).toBe('You halved it twice.')
+  })
+
+  it('gets the rounding nudge, not a wrong mark, when it is over-precise', () => {
+    const r = checkAnswer('.3333', '0.33', 'numeric', 0, [])
+    expect(r.correct).toBe(true)
+    expect(r.message).toMatch(/2 decimal places|round/i)
+  })
+
+  it('works on the other answer types too', () => {
+    expect(checkAnswer('.75', '3/4', 'fraction', null, [], false).correct).toBe(true)
+    expect(checkAnswer('(.5, 2)', '(0.5, 2)', 'coordinate', 0, []).correct).toBe(true)
+    expect(checkAnswer('x = .5', 'x = 0.5', 'exact', null, []).correct).toBe(true)
+  })
+
+  it('leaves a point in the middle of a number alone', () => {
+    expect(normalise('3.5')).toBe('3.5')
+    expect(normalise('.5')).toBe('0.5')
+    expect(normalise('-.5')).toBe('-0.5')
+    expect(checkAnswer('3.5', '3.5', 'numeric', 0, []).correct).toBe(true)
+  })
+})
+
 describe('a numeric question that demands a decimal', () => {
   const traps = [{ answer: '0.001', response: '0.001 has one zero too many.' }]
   const decimal = (student: string, form?: 'decimal') =>
@@ -1022,8 +1064,7 @@ describe('a numeric question that demands a decimal', () => {
   })
 
   it('accepts the decimal, however it is written', () => {
-    // Not ".01": numeric reads a missing leading zero as 1, demand or no demand.
-    for (const typed of ['0.01', '0.010']) expect(decimal(typed, 'decimal').correct, typed).toBe(true)
+    for (const typed of ['0.01', '.01', '0.010']) expect(decimal(typed, 'decimal').correct, typed).toBe(true)
   })
 
   it('still answers a wrong fraction with its trap, not the form message', () => {
