@@ -1,7 +1,7 @@
 import type { Block, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
-import type { BarModel } from '../../lib/skills/investigationFigures'
+import type { BarModel, BarPiece } from '../../lib/skills/investigationFigures'
 import { colors } from '../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,15 +14,20 @@ import { colors } from '../../lib/styles'
 // multiplying adds the powers — and each section finds what the new kind of
 // index MUST mean for those to keep working:
 //
-//   1. Zero and below — keep dividing by the base past a¹, and a⁰ = 1 and
-//      a⁻ⁿ = 1/aⁿ fall out. Seen as bars: a positive power is that many ones,
-//      a negative power one part of one.
-//   2. Half a power — a^½ × a^½ = a¹, so a^½ is the number that multiplies by
+//   1. Powers of 10 — the table built up from 10¹ to 10⁴, the student finds
+//      the rule both ways (up ×10, down ÷10), then carries it on past 10¹ on
+//      a place-value chart: 10⁰ = 1, 10⁻¹ = 0.1 = 1/10. Ten first because the
+//      numbers below 1 are ones the student already knows (the reviewer's own
+//      way in, 2026-12-04).
+//   2. Other bases — was 10 special? Keep dividing by the base past a¹, and
+//      a⁰ = 1 and a⁻ⁿ = 1/aⁿ fall out for any base. Seen as bars: a positive
+//      power is that many ones, a negative power one part of one.
+//   3. Half a power — a^½ × a^½ = a¹, so a^½ is the number that multiplies by
 //      itself to make a: the side of a square of area a. Then thirds, the
 //      same way, worked through.
-//   3. Root first — a power like ⅔ is a root and a power together; two ways
+//   4. Root first — a power like ⅔ is a root and a power together; two ways
 //      compared, then two of their own, one negative.
-//   4. Spot the mistake — a negative power made negative, and a square done
+//   5. Spot the mistake — a negative power made negative, and a square done
 //      as times 2: the two slips the paper's traps are full of.
 //
 // Powers are written with Unicode superscripts where a whole number will do
@@ -32,14 +37,20 @@ import { colors } from '../../lib/styles'
 
 // ─── Section checks ──────────────────────────────────────────────────────────
 
-/** "Write a^(−b) as a fraction" (d3, exact): section 1, asked straight. */
+/**
+ * "Write 10^(−n) as a decimal" (d2, numeric) — written for section 1
+ * (scripts/draft-fractional-indices.ts). Its traps make the answer negative,
+ * multiply 10 by the power, and put the 1 one place too far or too near.
+ */
+const Q_POWER_OF_TEN = '1debd2c5-0983-4eb7-b0f8-e092455a26cd'
+/** "Write a^(−b) as a fraction" (d3, exact): section 2, asked straight. */
 const Q_NEGATIVE = '43dfa472-da7c-4e0a-b835-c25850f7a01f'
-/** "Evaluate a^(½)" (d3, numeric): section 2's half power. */
+/** "Evaluate a^(½)" (d3, numeric): section 3's half power. */
 const Q_HALF = '27a0fc43-b290-409e-826a-c4866292cf02'
-/** "Evaluate a^(⅓)" (d3, numeric): section 2's third. */
+/** "Evaluate a^(⅓)" (d3, numeric): section 3's third. */
 const Q_THIRD = '282dc022-3a4c-4c3d-b162-0a1fa9609950'
 /**
- * "Evaluate a^(m/n)" (d3, numeric) — written for section 3
+ * "Evaluate a^(m/n)" (d3, numeric) — written for section 4
  * (scripts/draft-fractional-indices.ts). Its traps multiply by the fraction,
  * stop at the root, power without rooting, and double where they should
  * square. A draft until the reviewer publishes it; an unpublished check
@@ -47,7 +58,7 @@ const Q_THIRD = '282dc022-3a4c-4c3d-b162-0a1fa9609950'
  */
 const Q_ROOT_THEN_POWER = 'b6a3e0f2-5c1d-4a8e-9f27-3d4c8b1e6a05'
 /**
- * "Evaluate a^(−m/n)" (d4, fraction) — written for section 4. Its traps make
+ * "Evaluate a^(−m/n)" (d4, fraction) — written for section 5. Its traps make
  * the answer negative, forget the 1 over, and stop at the root.
  */
 const Q_NEGATIVE_FRACTION = 'c7e1d9a4-2b6f-4f3e-8a15-6e9b2d4c7f18'
@@ -74,7 +85,181 @@ export const vulgar = (m: number, n: number) => VULGAR[`${m}/${n}`] ?? `${m}/${n
 const ROOT: Readonly<Record<number, string>> = { 2: 'square root', 3: 'cube root', 4: 'fourth root', 5: 'fifth root' }
 const POWER: Readonly<Record<number, string>> = { 2: 'square', 3: 'cube', 4: 'fourth power' }
 
-// ─── Stage 1: zero and below ─────────────────────────────────────────────────
+/** The kinds of piece: one, and the power. Every piece is named too, never only coloured. */
+const ONE = colors.primary
+const THE_POWER = colors.warning
+
+// ─── Stage 1: powers of 10 ───────────────────────────────────────────────────
+//
+// The reviewer's own way in (2026-12-04): 10², 10³ and 10⁴ built up on a
+// place-value chart, the rule found both ways — up a row × 10, down a row
+// ÷ 10 — then carried on down past 10¹. Ten first, because every number it
+// lands on below 1 is a decimal the student can already read, and the chart's
+// column headings ARE the fractions: the 1 in 10⁻² sits under {1/100}.
+
+/** The chart has room for 10⁴ at the top down to 10⁻⁴ at the bottom. */
+const TEN_TOP = 4
+const AX_TEN: RenderedAxis = { min: 0, max: 78, step: 6, label: '' }
+const AY_TEN: RenderedAxis = { min: 0, max: 54, step: 6, label: '' }
+/** Where the columns start, after the row names, and how wide each is. */
+const COL_X = 9
+const COL_W = 7.5
+const ROW_H = 5
+/** The column headings, ten thousands to ten-thousandths: each column is 1 of these. */
+const HEADS = ['10000', '1000', '100', '10', '1', '{1/10}', '{1/100}', '{1/1000}', '{1/10000}'] as const
+/** The ones column. */
+const ONES = TEN_TOP
+/** The rows built for the student before anything is asked, in the order they arrive. */
+const BUILT = [2, 3, 4, 1] as const
+
+/** The bottom edge of 10ⁿ's row: 10⁴ at the top. */
+const rowY = (n: number) => 2 + (n + TEN_TOP) * ROW_H
+/** The column 10ⁿ's 1 sits in: 0 the ten thousands, 4 the ones, 8 the ten-thousandths. */
+const colOf = (n: number) => TEN_TOP - n
+const colMid = (c: number) => COL_X + (c + 0.5) * COL_W
+
+/** 10ⁿ as an ordinary number: 1000, or 0.01. */
+export const tenValue = (n: number) => (n >= 0 ? String(10 ** n) : `0.${'0'.repeat(-n - 1)}1`)
+
+/**
+ * The place-value chart, a row per power of 10, each a 1 and the zeros that
+ * hold it in place. The newest row's 1 is shaded: where it lands is the thing
+ * to look at. Rows not reached yet are drawn dashed and empty, so the chart
+ * carries on below the last row filled in.
+ */
+function tenChart(shown: readonly number[], newest?: number): RenderedGrid {
+  const bars: BarModel[] = []
+  const labels: GridLabel[] = []
+  const right = COL_X + HEADS.length * COL_W
+  const dividers = HEADS.slice(1).map((_, j) => COL_X + (j + 1) * COL_W)
+  for (let n = TEN_TOP; n >= -TEN_TOP; n--) {
+    const y = rowY(n)
+    if (!shown.includes(n)) {
+      bars.push({ y, height: ROW_H, pieces: [{ from: COL_X, to: right, fill: 'removed' }], dividers })
+      continue
+    }
+    const c = colOf(n)
+    const pieces: BarPiece[] = [{ from: COL_X, to: right, fill: 'light', tone: ONE }]
+    if (n === newest) {
+      pieces.push({ from: COL_X + c * COL_W, to: COL_X + (c + 1) * COL_W, fill: 'shaded', tone: THE_POWER, appear: 0.2 })
+    }
+    bars.push({ y, height: ROW_H, pieces, dividers })
+    const name = `10${sup(n)}`
+    labels.push({ x: fitLabel(COL_X / 2, name, AX_TEN), y, text: name, dy: -7 })
+    // The 1, and a 0 in every column between it and the ones.
+    for (let k = Math.min(c, ONES); k <= Math.max(c, ONES); k++) {
+      labels.push({ x: colMid(k), y, text: k === c ? '1' : '0', dy: -7 })
+    }
+  }
+  HEADS.forEach((text, j) => labels.push({ x: colMid(j), y: rowY(TEN_TOP) + ROW_H, text, dy: -9 }))
+  const point = COL_X + (ONES + 1) * COL_W
+  labels.push({ x: fitLabel(point, 'decimal point', AX_TEN), y: rowY(-TEN_TOP), text: 'decimal point', dy: 14 })
+  return barModelGrid({
+    x: AX_TEN,
+    y: AY_TEN,
+    bars,
+    guides: [{ x: point, from: rowY(-TEN_TOP), to: rowY(TEN_TOP) + ROW_H }],
+    labels,
+  })
+}
+
+function powersOfTen(): Stage {
+  return {
+    title: 'Powers of 10',
+    ask: 'Each row of the chart is a power of 10, written as an ordinary number. '
+      + 'What happens to the number from one row to the next?',
+    axes: { x: AX_TEN, y: AY_TEN },
+    build: {
+      steps: [
+        '10² = 10 × 10 = 100: a 1 in the hundreds column',
+        '10³ = 10 × 10 × 10 = 1000',
+        '10⁴ = 10 × 10 × 10 × 10 = 10000',
+        'And 10¹ is just one 10: 10¹ = 10',
+      ],
+      render: step => tenChart(BUILT.slice(0, step + 1), BUILT[step]),
+    },
+    predict: {
+      prompt: 'Going from one row to the next, what happens to the number?',
+      on: {
+        kind: 'choice',
+        options: [
+          'Up a row: × 10. Down a row: ÷ 10.',
+          'Up a row: + 10. Down a row: − 10.',
+          'Up a row: × 10. Down a row: − 10.',
+        ],
+        correct: 0,
+        wrong: [
+          '',
+          '+ 10 would take 100 to 110, not 1000. Going up a row, the 1 moves a whole column to the left.',
+          'Going up is × 10, so going down has to undo it: − 10 would take 1000 to 990, not 100.',
+        ],
+      },
+      right: 'Up a row multiplies by 10, and down a row divides by 10.',
+      explain: [
+        '10² = 100 and 10³ = 1000: going up a row multiplies by 10, and the 1 moves a column to the left.',
+        'So going down a row divides by 10, and the 1 moves a column to the right: 1000 ÷ 10 = 100.',
+      ],
+    },
+    control: {
+      name: 'power',
+      verb: 'try',
+      prompt: 'Now keep going down, past 10¹. Type any power of 10 — positive, zero or negative — and see '
+        + 'where the 1 lands.',
+      hint: `A whole number from −${TEN_TOP} to ${TEN_TOP}.`,
+      domain: { min: -TEN_TOP, max: TEN_TOP, step: 1 },
+      render: (drawn, current) => tenChart([...BUILT, ...drawn], drawn[current]),
+      label: v => `10${sup(v)} = ${tenValue(v)}`,
+      row: v => [`10${sup(v)}`, tenValue(v), v < 0 ? `1/${10 ** -v}` : '–'],
+      order: 'descending',
+      coverage: drawn => {
+        if (!drawn.includes(0)) return 'Now try a power of 0.'
+        if (!drawn.some(v => v < 0)) return 'Now try a negative power.'
+        return new Set(drawn.filter(v => v < 0)).size < 2
+          ? 'Try one more negative power, to see the pattern carry on.'
+          : null
+      },
+    },
+    observe: { headers: ['power', 'value', 'as a fraction'] },
+    conclude: {
+      // 'one', not '1': the working is full of 1s — it is where the 1 lands
+      // — and a blank's answer may not appear in it (shared test).
+      sentence: ['10⁰ is ', ', and 10 to a negative power is ', ' 10 to the same positive power.'],
+      slots: [
+        {
+          options: ['one', 'zero'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'Your chart says otherwise: one row down from 10¹ = 10 is 10 ÷ 10 = 1, a 1 in the ones column.',
+          ],
+          misconception: ['', 'power_confused_with_multiply'],
+        },
+        {
+          options: ['1 over', 'minus'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'None of your rows went below zero: 10⁻¹ was 0.1, a small positive number. The minus in the '
+              + 'power means 1 over, not a negative answer.',
+          ],
+          misconception: ['', 'sign_error'],
+        },
+      ],
+      because: 'Going down a row divides by 10, which moves the 1 one column to the right. From 10¹ = 10 '
+        + 'that gives 10⁰ = 1, then 10⁻¹ = 0.1 = {1/10} and 10⁻² = 0.01 = {1/100}: each negative power is '
+        + '1 over the positive one, and its 1 sits that many places after the decimal point.',
+      algebraLead: 'For n a whole number:',
+      algebra: '10⁰ = 1\n10⁻ⁿ = {1/10ⁿ}',
+    },
+    check: [{
+      questionId: Q_POWER_OF_TEN,
+      because: 'Write a negative power of 10 as a decimal — where the 1 lands on the chart. Its traps '
+        + 'make the answer negative, multiply 10 by the power, or put the 1 a place too far or too near.',
+    }],
+  }
+}
+
+// ─── Stage 2: other bases ───────────────────────────────────────────────────
 //
 // Going down the powers of a divides by a each time. Carried on past a¹ —
 // which is all a⁰ and a negative power are — a⁰ = a ÷ a = 1 and a⁻ⁿ = 1/aⁿ.
@@ -93,10 +278,6 @@ const BAR_X = 6
 const BAR_W = 60
 const BAR_H = 5
 const BAR_Y = [20, 7] as const
-
-/** The kinds of piece: one, and the power. Every piece is named too, never only coloured. */
-const ONE = colors.primary
-const THE_POWER = colors.warning
 
 /** a to the n as plain text: 8, or 1/9. */
 const valuePlain = (a: number, n: number) => (n >= 0 ? String(a ** n) : `1/${a ** -n}`)
@@ -159,13 +340,15 @@ function onesBars(a: number, n: number): RenderedGrid {
   return barModelGrid({ x: AX, y: AY, bars, labels })
 }
 
-function stageOne(p: Params): Stage {
+function otherBases(p: Params): Stage {
   const a = S1[p.s1]
   const top = topPower(a)
   const down = [2, 1].map(n => `${a}${sup(n)} = ${a ** n}`).join(', ')
   return {
-    title: 'Zero and below',
-    ask: `Going down the powers of ${a}, each one is the one above it divided by ${a}: ${down}. `
+    title: 'Other bases',
+    ask: `Does the same happen with other numbers? Going down the powers of ${a}, each one is the one above it divided by ${a}: `
+      + `${down}. What happens if you keep going, below ${a}¹?`,
+    coldAsk: `Going down the powers of ${a}, each one is the one above it divided by ${a}: ${down}. `
       + `What happens if you keep going, below ${a}¹?`,
     axes: { x: AX, y: AY },
     predict: {
@@ -257,7 +440,7 @@ function stageOne(p: Params): Stage {
   }
 }
 
-// ─── Stage 2: half a power ───────────────────────────────────────────────────
+// ─── Stage 3: half a power ───────────────────────────────────────────────────
 //
 // Multiplying adds the powers, so a^½ × a^½ = a^(½ + ½) = a¹ = a: a^½ is the
 // number that makes a when two of it multiply — the side of a square whose
@@ -318,7 +501,7 @@ function squareOf(v: number): RenderedGrid {
   return barModelGrid({ x: AX, y: AY_SQUARE, bars, labels })
 }
 
-function stageTwo(p: Params): Stage {
+function halfAPower(p: Params): Stage {
   const [b, c, d] = S2[p.s2]
   const rb = Math.round(Math.sqrt(b))
   const rc = Math.round(Math.cbrt(c))
@@ -447,16 +630,16 @@ function stageTwo(p: Params): Stage {
   }
 }
 
-// ─── Stage 3: root first ─────────────────────────────────────────────────────
+// ─── Stage 4: root first ─────────────────────────────────────────────────────
 //
 // A power like ⅔ is a root and a power together: the bottom is the root, the
 // top the power, and they go in either order. Ali roots first, Beth powers
 // first; both are right, and Ali's numbers stay small. Then two of their own:
-// a fraction, and a negative fraction — the minus is 1 over, from section 1.
+// a fraction, and a negative fraction — the minus is 1 over, from sections 1 and 2.
 
 /**
  * [base, top, bottom] compared, then the student's own. No root is 2 where the
- * power is 2: 2² = 2 × 2 would make section 4's slip — a square done as times
+ * power is 2: 2² = 2 × 2 would make section 5's slip — a square done as times
  * 2 — read as right. 8^⅔ did it, caught by the test.
  */
 const S3 = [
@@ -472,7 +655,7 @@ const fracPower = (a: number, m: number, n: number) => {
   return { r, value: r ** m }
 }
 
-function stageThree(p: Params): Stage {
+function rootFirst(p: Params): Stage {
   const { compare: [a, m, n], own: [e, em, en], neg: [g, gm, gn] } = S3[p.s3]
   const { r, value } = fracPower(a, m, n)
   const ro = fracPower(e, em, en)
@@ -564,7 +747,7 @@ function stageThree(p: Params): Stage {
   const ownNegative: Block = {
     kind: 'solve',
     label: 'And a negative one',
-    intro: 'The minus first: from section 1, a negative power is 1 over the positive power.',
+    intro: 'The minus first: from the first two sections, a negative power is 1 over the positive power.',
     start: `${g}^{−${negFrac}}`,
     steps: [
       {
@@ -630,7 +813,7 @@ function stageThree(p: Params): Stage {
   }
 }
 
-// ─── Stage 4: spot the mistake ───────────────────────────────────────────────
+// ─── Stage 5: spot the mistake ───────────────────────────────────────────────
 //
 // The two slips the coded papers' traps keep finding, each in someone else's
 // working: a negative power made into a negative answer (Jo, on the first
@@ -640,7 +823,7 @@ function stageThree(p: Params): Stage {
 /** [Jo's square number, Amir's cube]. Amir's root is never 2, where 2² = 2 × 2 would hide his slip. */
 const S4 = [[16, 27], [25, 64], [36, 125], [49, 216]] as const
 
-function stageFour(p: Params): Stage {
+function spotTheMistake(p: Params): Stage {
   const [jn, kn] = S4[p.s4]
   const j = Math.round(Math.sqrt(jn))
   const k = Math.round(Math.cbrt(kn))
@@ -692,7 +875,7 @@ function stageFour(p: Params): Stage {
     ],
     wrongAt: 2,
     notHere: [
-      'That one is right: ⅔ is a cube root, then a square — root first, as in section 3. Look further on.',
+      'That one is right: ⅔ is a cube root, then a square — root first, as in section 4. Look further on.',
       `${k} × ${k} × ${k} = ${kn}, so ${kn}^{⅓} is ${k}. That one is right too. Look further on.`,
       '',
     ],
@@ -758,8 +941,8 @@ function stageFour(p: Params): Stage {
 export const fractionalAndNegativeIndicesInvestigation: Investigation = {
   skillId: 'fractional_and_negative_indices',
   title: 'Fractional and Negative Indices',
-  invite: 'you take powers below zero yourself, work out what half a power has to be, and spot two '
-    + 'slips in someone else\'s working.',
+  invite: 'you take powers of 10 below zero, then other numbers, work out what half a power has to be, and '
+    + 'spot two slips.',
   outcomes: {
     lead: 'An index says how many of a number multiply together. Zero, negative and fractional indices '
       + 'carry on from the whole-number ones — and Higher papers ask for them plainly: "Find the value '
@@ -767,6 +950,7 @@ export const fractionalAndNegativeIndicesInvestigation: Investigation = {
     // One measurable verb each (lib/skills/bloom.ts): explain (understand),
     // write (remember), find (apply), evaluate and check (evaluate).
     points: [
+      'write a negative power of 10 as a decimal and as a fraction',
       'explain why any number to the power 0 is 1',
       'write a negative power as a fraction',
       'find a power of ½ or ⅓ as a square or cube root',
@@ -774,17 +958,17 @@ export const fractionalAndNegativeIndicesInvestigation: Investigation = {
       'check working with these powers for the two commonest slips',
     ],
   },
-  underConstruction: 'New, and still being checked. Its sections are not all the same shape: two change '
+  underConstruction: 'New, and still being checked. Its sections are not all the same shape: three change '
     + 'a number, one compares two methods, and one hunts for mistakes.',
   parameters: {
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
   },
-  build: p => [stageOne(p), stageTwo(p), stageThree(p), stageFour(p)],
+  build: p => [powersOfTen(), otherBases(p), halfAPower(p), rootFirst(p), spotTheMistake(p)],
   transferQuestionIds: [Q_FRACTION_BASE],
   questionSections: {
     // (p/q)^(−m/n), handed over at the end — published 2026-12-04. A wrong
-    // answer opens section 3, whose "and a negative one" is the same move on a
+    // answer opens section 4, whose "and a negative one" is the same move on a
     // whole number: the minus is 1 over, then the root, then the power.
-    [Q_FRACTION_BASE]: 3,
+    [Q_FRACTION_BASE]: 4,
   },
 }
