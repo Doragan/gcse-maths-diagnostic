@@ -139,7 +139,7 @@ function powersOfTen(): Stage {
       because: 'Going down a row divides by 10. From 10¹ = 10 that gives 10⁰ = 1, then 10⁻¹ = 0.1 = {1/10} '
         + 'and 10⁻² = 0.01 = {1/100}: each negative power is 1 over the positive one, and its 1 sits that '
         + 'many places after the decimal point.',
-      algebraLead: 'For n a whole number:',
+      algebraLead: 'For 10 to the power of a whole number, n:',
       algebra: '10⁰ = 1\n10⁻ⁿ = {1/10ⁿ}',
     },
     check: [{
@@ -162,6 +162,43 @@ function powersOfTen(): Stage {
 /** The base. */
 const S1 = [2, 3, 4, 5] as const
 
+/**
+ * Then the ladder for 0, one row down: the rule says "any number except 0",
+ * and the student sees why before they are asked to say it (review,
+ * 2026-12-04 — the rule named the exception before anything had shown it).
+ * Every other ladder got a⁰ = 1 as a ÷ a; going down from 0¹ = 0 is ÷ 0.
+ */
+const ZERO: Block = {
+  kind: 'solve',
+  label: 'What about 0?',
+  intro: 'Every ladder so far goes down a row by dividing by its number. Try it with 0: going up, '
+    + '0² = 0 × 0 = 0, and 0¹ = 0. What is one row down from 0¹?',
+  start: '0¹ = 0',
+  steps: [{
+    move: 'Down a row: ÷ 0',
+    line: '0⁰ = 0 ÷ 0, which cannot be worked out',
+    ask: {
+      kind: 'choose',
+      wrong: [
+        {
+          line: '0⁰ = 1',
+          why: 'The other ladders got 1 as a number divided by itself. Here the row above is 0, so going '
+            + 'down divides by 0 — and ÷ 0 would have to undo × 0, which turns every number into 0.',
+          misconception: '',
+        },
+        {
+          line: '0⁰ = 0',
+          why: '0 divided by a number is 0, but here 0 is what you divide BY. ÷ 0 would have to undo × 0, '
+            + 'which turns every number into 0, so there is no way back to just one of them.',
+          misconception: '',
+        },
+      ],
+    },
+  }],
+  after: 'Dividing by 0 cannot be done, so the ladder for 0 stops at 0¹: 0⁰ and the negative powers of 0 '
+    + 'have no value. That is why the rule below leaves 0 out.',
+}
+
 function otherBases(p: Params): Stage {
   const a = S1[p.s1]
   return {
@@ -178,7 +215,7 @@ function otherBases(p: Params): Stage {
       up: [2, 3, 4],
       down: [1, 0, -1, -2],
       rules: ['down'],
-    }],
+    }, ZERO],
     conclude: {
       // "Any number except 0": 0⁰ and 0⁻¹ are not defined, and a rule stated
       // for all numbers has to be true of all of them (review lesson 8).
@@ -208,7 +245,7 @@ function otherBases(p: Params): Stage {
         + 'so a⁰ = 1 whatever a is — as long as it is not 0, which cannot be divided by. The next step '
         + 'gives 1 ÷ a, and every step after divides again — so a negative power is 1 over the same '
         + 'positive power.',
-      algebraLead: 'For any number a except 0, and n a whole number:',
+      algebraLead: 'For any number a except 0, to the power of a whole number, n:',
       algebra: 'a⁰ = 1\na⁻ⁿ = {1/aⁿ}',
     },
     naming: {
@@ -249,8 +286,8 @@ function halfAPower(p: Params): Stage {
   const halves: Block = {
     kind: 'split',
     label: 'Halfway up a row',
-    intro: `On the ladder for ${b}, one row up from ${b}⁰ = 1 to ${b}¹ = ${b} multiplies by ${b}. Halfway up `
-      + `that row is ${b}^{½}: two equal steps, each multiplying by the same number.`,
+    intro: `On the ladder for ${b}, going up from ${b}⁰ = 1 to ${b}¹ = ${b} multiplies by ${b}, all in one go. `
+      + `${b}^{½} sits halfway: the climb made in two equal steps instead, each multiplying by the same number.`,
     base: b,
     parts: 2,
     after: `${rb} × ${rb} = ${b}, so ${b}^{½} = ${rb}: the number that makes ${b} when it multiplies by itself.`,

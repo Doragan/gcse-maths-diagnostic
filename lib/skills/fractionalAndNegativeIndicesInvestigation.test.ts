@@ -112,11 +112,11 @@ describe('section 2: other bases', () => {
     return m ? 1 / Number(m[1]) : Number(text)
   }
 
-  it('is the ladder for another base, asking only the rule going down', () => {
+  it('is the ladder for another base, asking only the rule going down, then the ladder for 0', () => {
     each((stages, where) => {
       const [ladder] = blocks(stages[1])
       if (ladder?.kind !== 'ladder') throw new Error(`${where}: expected the ladder`)
-      expect(blocks(stages[1]).length, where).toBe(1)
+      expect(blocks(stages[1]).map(b => b.kind), where).toEqual(['ladder', 'solve'])
       expect([2, 3, 4, 5], where).toContain(ladder.base)
       expect(stages[1].predict, where).toBeUndefined()
       expect(stages[1].control, where).toBeUndefined()
@@ -153,6 +153,18 @@ describe('section 2: other bases', () => {
     const ladder = { kind: 'ladder' as const, label: 'l', intro: 'i', base: 3, up: [2, 3, 4], down: [1, 0, -1, -2] }
     expect(ladderRowResponse(ladder, -1, '0.33')).toEqual({ unread: expect.stringMatching(/fraction/) })
     expect(ladderRowResponse(ladder, -2, '0.11')).toEqual({ unread: expect.stringMatching(/fraction/) })
+  })
+
+  it('shows 0 cannot be divided by before the rule leaves it out', () => {
+    each((stages, where) => {
+      const zero = solve(blocks(stages[1])[1])
+      const ask = zero.steps[0].ask
+      if (ask?.kind !== 'choose') throw new Error('expected a choice')
+      // The two values students give 0⁰ are both offered, and both answered.
+      expect(ask.wrong.map(w => w.line), where).toEqual(['0⁰ = 1', '0⁰ = 0'])
+      expect(zero.steps[0].line, where).toMatch(/0 ÷ 0/)
+      expect(stages[1].conclude!.sentence[0], where).toMatch(/except 0/)
+    })
   })
 
   it('names the reciprocal with the numbers on this ladder', () => {

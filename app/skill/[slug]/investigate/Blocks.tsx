@@ -588,12 +588,19 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
     />
   )
 
-  // Top to bottom: b¹, the rows between, b⁰.
+  // Top to bottom: b¹, the rows between, b⁰. Each step is drawn from the
+  // start, "× ?" until it is found, beside a bracket for the whole row's
+  // "× b" — so what is asked is on the ladder, not only in words (review,
+  // 2026-12-04: "Split the row" alone did not say what a step was).
   const between = Array.from({ length: parts - 1 }, (_, k) => parts - 1 - k)
-  const link = stepFound && <p style={lad.link}><span>↑ × {r}</span></p>
+  const link = <p style={lad.link}><span>↑ × {stepFound ? r : '?'}</span></p>
+  // The number typed, repeated in the other steps of 1 × ☐ × ☐ = b.
+  const typed = state.typed.trim()
+  const echo = typed.length > 0 && typed.length <= 6 ? typed : '?'
   return (
     <>
-      <div style={lad.ladder}>
+      <div style={{ ...lad.ladder, flexDirection: 'row', alignItems: 'stretch' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flex: '0 1 auto', minWidth: 0 }}>
         <div style={lad.row}>
           <span style={lad.power}>{powerName(base, 1)}</span>
           <span style={lad.working}>=</span>
@@ -621,15 +628,24 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
           <span style={lad.working}>=</span>
           <span style={lad.value}>1</span>
         </div>
+        </div>
+        {/* From the middle of the bottom row to the middle of the top. */}
+        <div style={lad.whole} aria-label={`The whole row in one go: × ${base}`}>
+          <span style={lad.bracket} />
+          <span>↑ × {base}</span>
+        </div>
       </div>
 
       <div ref={controlsRef} style={lad.controls}>
         {at === 0 && (
           <>
             <p style={{ ...styles.prompt, fontWeight: 600 }}>
-              Split the row into {parts} equal steps. What does each step multiply by?
+              The {parts} steps multiply by the same number, and together they make × {base}. What is the number?
             </p>
-            <span style={own.times}>× {box('What each step multiplies by')}</span>
+            <span style={own.times}>
+              1 × {box('What each step multiplies by')}
+              {Array.from({ length: parts - 1 }, () => ` × ${echo}`).join('')} = {base}
+            </span>
           </>
         )}
         {live !== null && (
@@ -702,6 +718,16 @@ const lad: Record<string, CSSProperties> = {
   link: {
     display: 'flex', gap: '16px', margin: 0, padding: '0 8px 0 3.2em',
     fontSize: font.sm, color: colors.primaryHover, lineHeight: 1.4,
+  },
+  /** Beside a split row: the whole row's × b, bracketed from b⁰ to b¹. */
+  whole: {
+    display: 'flex', alignItems: 'center', gap: '6px', margin: '26px 0 26px 4px',
+    fontSize: font.sm, color: colors.primaryHover, whiteSpace: 'nowrap',
+  },
+  bracket: {
+    alignSelf: 'stretch', width: '8px',
+    borderWidth: '2px 2px 2px 0', borderStyle: 'solid', borderColor: colors.primaryHover,
+    borderRadius: `0 ${radius.sm} ${radius.sm} 0`,
   },
 }
 
