@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { titleForPath, normalizePath, DEFAULT_TITLE } from './pageTitles'
-import { readdirSync, statSync } from 'fs'
+import { titleForPath, normalizePath, hasRouteTitle, DEFAULT_TITLE } from './pageTitles'
+import { readdirSync, readFileSync, existsSync, statSync } from 'fs'
 import { join } from 'path'
 
 describe('titleForPath', () => {
@@ -169,6 +169,42 @@ describe('every route is mapped', () => {
       .filter(r => r.includes('['))
       .filter(r => normalizePath(concrete(r)).includes('abc123'))
     expect(leaking, 'dynamic routes whose ids reach analytics_events').toEqual([])
+  })
+})
+
+describe('hasRouteTitle', () => {
+  // These routes serve their own <title> from a server layout. Analytics.tsx
+  // must not overwrite it with the coarse map title after hydration.
+  const own = ['/skills', '/skill/ratio', '/skill/ratio/investigate', '/about', '/for-teachers']
+
+  it('is true for the routes with a server-side title, with or without a trailing slash', () => {
+    for (const p of own) {
+      expect(hasRouteTitle(p), p).toBe(true)
+      expect(hasRouteTitle(p + '/'), p + '/').toBe(true)
+    }
+  })
+
+  it('is false for everything else, so those routes keep the map title', () => {
+    for (const p of ['/', '/practice', '/demo', '/demo/marking', '/skill', '/skill/ratio/other', '/skills/extra', '/dashboard']) {
+      expect(hasRouteTitle(p), p).toBe(false)
+    }
+  })
+
+  it('has a server layout exporting metadata for every route it claims', () => {
+    // If the list claimed a route whose layout was missing, the browser title
+    // would silently stop updating there and nothing would replace it.
+    const layoutFor = (p: string) =>
+      join(process.cwd(), 'app', ...p.split('/').filter(Boolean).map(seg => (seg === 'ratio' ? '[slug]' : seg)), 'layout.tsx')
+    for (const p of own) {
+      const file = layoutFor(p)
+      expect(existsSync(file), file).toBe(true)
+      expect(readFileSync(file, 'utf8'), file).toMatch(/export (const metadata|async function generateMetadata)/)
+    }
+  })
+
+  it('does not change the stored page_title: the map still titles these routes', () => {
+    expect(titleForPath('/skill/ratio')).toBe('Exam briefing — Mathsense')
+    expect(titleForPath('/skills')).toBe('All skills — Mathsense')
   })
 })
 

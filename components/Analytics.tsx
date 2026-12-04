@@ -8,7 +8,7 @@
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { trackEvent, captureAttribution } from '../lib/analytics'
-import { titleForPath, normalizePath } from '../lib/pageTitles'
+import { titleForPath, normalizePath, hasRouteTitle } from '../lib/pageTitles'
 
 export default function Analytics() {
   const pathname = usePathname()
@@ -19,7 +19,8 @@ export default function Analytics() {
     // page_title property too, so the stored title is right regardless of tab
     // timing.
     const title = titleForPath(pathname)
-    document.title = title
+    // A route with its own server-side title keeps it (see hasRouteTitle).
+    if (!hasRouteTitle(pathname)) document.title = title
 
     // First-touch campaign capture (idempotent — first hit of the session wins),
     // so the landing utm_*/gclid is recorded before the page_view fires.

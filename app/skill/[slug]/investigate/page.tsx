@@ -205,6 +205,26 @@ const blockFacts = (b: BlockState) => ({
 /** The board's option letters: a class calls out B more easily than "the second one". */
 const LETTERS = 'ABCDEFGH'
 
+/**
+ * What the student will be able to do by the end. Shown in the loaded view AND
+ * while the page is still drawing their version, so the HTML a crawler (or a
+ * reader with scripts off) is served says what this investigation is for,
+ * instead of just a title and "Setting up your version…".
+ */
+function OutcomesIntro({ outcomes }: { outcomes: { lead: string; points: readonly string[] } }) {
+  return (
+    <>
+      <p style={styles.lede}>{prose(outcomes.lead)}</p>
+      <p style={styles.outcomesHead}>By the end of this you will be able to:</p>
+      <ul style={styles.outcomes}>
+        {outcomes.points.map((o, i) => (
+          <li key={i} style={styles.outcome}>{prose(o)}</li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 export default function InvestigatePage() {
   const router = useRouter()
   const params = useParams()
@@ -344,6 +364,7 @@ export default function InvestigatePage() {
         <div style={styles.wrap}>
           <p style={styles.eyebrow}>Investigation · {skill.topic}</p>
           <h1 style={styles.title}>{investigation.title}</h1>
+          <OutcomesIntro outcomes={investigation.outcomes} />
           <p style={styles.lede}>Setting up your version…</p>
         </div>
       </main>
@@ -536,13 +557,7 @@ export default function InvestigatePage() {
               on a tap. The title stays: it says where the student is. */}
           {(!introFolded || introOpen) && (
             <div id="investigation-intro">
-              <p style={styles.lede}>{prose(investigation.outcomes.lead)}</p>
-              <p style={styles.outcomesHead}>By the end of this you will be able to:</p>
-              <ul style={styles.outcomes}>
-                {investigation.outcomes.points.map((o, i) => (
-                  <li key={i} style={styles.outcome}>{prose(o)}</li>
-                ))}
-              </ul>
+              <OutcomesIntro outcomes={investigation.outcomes} />
             </div>
           )}
           {introFolded && (
