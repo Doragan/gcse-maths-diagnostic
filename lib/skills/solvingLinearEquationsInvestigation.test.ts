@@ -19,9 +19,9 @@ const draws = allDraws(inv.parameters)
 const each = (fn: (stages: readonly Stage[], where: string) => void) => {
   for (const p of draws) fn(inv.build(p), JSON.stringify(p))
 }
-/** A section's blocks that start from an equation — all of them here; a ratio table has none. */
+/** A section's blocks that start from an equation — all of them here; a ratio table and a ladder have none. */
 const equationBlocks = (stage: Stage) =>
-  (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' }> => b.kind !== 'ratioTable')
+  (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' | 'ladder' }> => b.kind !== 'ratioTable' && b.kind !== 'ladder')
 
 /**
  * The equation section 1 is about once its build-up is over: the one the

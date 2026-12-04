@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { allDraws, controlValues, tableOrder } from './investigation'
 import { fractionalAndNegativeIndicesInvestigation as inv, sup, vulgar } from '../../data/investigations/fractionalAndNegativeIndices'
 import type { Block, Stage } from '../../data/investigations/types'
+import { ladderSteps, ladderRowResponse, rowWorking, rowValue } from './ladder'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Negative and fractional indices: every number it shows is the right number,
@@ -39,61 +40,60 @@ describe('writing powers', () => {
 
 describe('section 1: powers of 10', () => {
   const s = inv.build(draws[0])[0]
-  const c = s.control!
-  /** A heading's value: 1000, or {1/100} read as 0.01. */
-  const worth = (text: string) => {
-    const m = /^\{1\/(\d+)\}$/.exec(text)
-    return m ? 1 / Number(m[1]) : Number(text)
-  }
-  /** One row of the chart as it reads, left to right, with the point after the ones column. */
-  const readRow = (v: number) => {
-    const labels = c.render!([v], 0).labels ?? []
-    const name = labels.find(l => l.text === `10${sup(v)}`)!
-    const top = Math.max(...labels.map(l => l.y))
-    const heads = labels.filter(l => l.y === top)
-    const ones = heads.find(h => h.text === '1')!.x
-    const digits = labels.filter(l => l.y === name.y && /^[01]$/.test(l.text)).sort((p, q) => p.x - q.x)
-    const text = digits.map(d => (d.x > ones && !digits.some(e => e.x > ones && e.x < d.x) ? `.${d.text}` : d.text)).join('')
-    const one = digits.find(d => d.text === '1')!
-    return { text, under: worth(heads.find(h => h.x === one.x)!.text) }
-  }
+  const ladder = blocks(s)[0]
+  if (ladder?.kind !== 'ladder') throw new Error('expected the ladder')
+  const rows = [...ladder.up, ...ladder.down]
 
-  it('writes every power as its decimal and its fraction, and each is right', () => {
+  it('is the ladder and nothing else: no chart, no prediction, no box to try a power in', () => {
+    expect(blocks(s).map(b => b.kind)).toEqual(['ladder'])
+    expect(s.build).toBeUndefined()
+    expect(s.predict).toBeUndefined()
+    expect(s.control).toBeUndefined()
+    expect(s.figure).toBeUndefined()
+  })
+
+  it('opens on 10², climbs to 10⁴, then carries on down through 10⁰ to two negative powers', () => {
+    expect(ladder.base).toBe(10)
+    expect(ladder.up).toEqual([2, 3, 4])
+    expect(ladder.down).toContain(0)
+    expect(ladder.down.filter(n => n < 0).length).toBeGreaterThanOrEqual(2)
+    // The rule up is asked before the rule down, and both before any row below.
+    const order = ladderSteps(ladder).map(st => (st.kind === 'row' ? st.n : st.dir))
+    expect(order).toEqual([2, 3, 4, 'up', 'down', ...ladder.down])
+  })
+
+  it('works every row out right, and shows a negative power as its decimal and its fraction', () => {
     const problems: string[] = []
-    for (const v of controlValues(c)) {
-      const [power, value, fraction] = c.row!(v)
-      if (power !== `10${sup(v)}`) problems.push(`${v}: power "${power}"`)
-      if (Math.abs(Number(value) - 10 ** v) > 1e-12) problems.push(`${v}: ${value} is not ${10 ** v}`)
-      if (v < 0 && fraction !== `1/${10 ** -v}`) problems.push(`${v}: fraction "${fraction}"`)
+    for (const n of rows) {
+      const working = rowWorking(ladder, n).replace(/−/g, '-')
+      const made = working.includes('÷')
+        ? working.split(' ÷ ').map(Number).reduce((a, b) => a / b)
+        : working.split(' × ').map(Number).reduce((a, b) => a * b)
+      if (Math.abs(made - 10 ** n) > 1e-12) problems.push(`10^${n}: ${working} makes ${made}`)
+      const [decimal, fraction] = rowValue(ladder, n).split(' = ')
+      if (Math.abs(Number(decimal) - 10 ** n) > 1e-12) problems.push(`10^${n}: shown as ${decimal}`)
+      if (n < 0 ? fraction !== `{1/${10 ** -n}}` : fraction !== undefined) problems.push(`10^${n}: fraction ${fraction}`)
     }
     expect(problems).toEqual([])
   })
 
-  it('puts the 1 under the heading worth the power, with the right zeros either side of the point', () => {
+  it('takes each row as a decimal or a fraction, and none of the check question\'s traps', () => {
     const problems: string[] = []
-    for (const v of controlValues(c)) {
-      const { text, under } = readRow(v)
-      if (Math.abs(under - 10 ** v) > 1e-12) problems.push(`${v}: the 1 is under ${under}`)
-      if (text !== String(c.row!(v)[1])) problems.push(`${v}: the row reads ${text}, not ${c.row!(v)[1]}`)
+    const reply = (n: number, typed: string) => {
+      const r = ladderRowResponse(ladder, n, typed)
+      return 'unread' in r ? null : r.right
+    }
+    for (const n of rows) {
+      const v = 10 ** n
+      if (reply(n, String(+v.toFixed(6))) !== true) problems.push(`10^${n}: ${v} refused`)
+      if (n < 0 && reply(n, `1/${10 ** -n}`) !== true) problems.push(`10^${n}: 1/${10 ** -n} refused`)
+      // The check question's traps, here as rows: negative, 10 × n, a place too far or too near.
+      for (const trap of [-v, -(10 ** Math.abs(n)), 10 * n, v / 10, v * 10]) {
+        if (Math.abs(trap - v) < 1e-12) continue
+        if (reply(n, String(+trap.toFixed(8))) !== false) problems.push(`10^${n}: ${trap} not marked wrong`)
+      }
     }
     expect(problems).toEqual([])
-  })
-
-  it('builds 10², 10³ and 10⁴ before anything is asked, and each caption is right', () => {
-    const steps = s.build!.steps
-    expect(steps.map(t => t.match(/10([²³⁴¹])/)![0])).toEqual(['10²', '10³', '10⁴', '10¹'])
-    for (const t of steps) {
-      const n = '¹²³⁴'.indexOf(t.match(/10([¹²³⁴])/)![1]) + 1
-      expect(t, t).toContain(`= ${10 ** n}`)
-    }
-  })
-
-  it('opens the rule only on a power of 0 and two negative ones', () => {
-    expect(c.coverage([1, 2])).not.toBeNull()
-    expect(c.coverage([-1, -3])).not.toBeNull()
-    expect(c.coverage([0])).not.toBeNull()
-    expect(c.coverage([0, -1, -1])).not.toBeNull()
-    expect(c.coverage([0, -1, -3])).toBeNull()
   })
 })
 

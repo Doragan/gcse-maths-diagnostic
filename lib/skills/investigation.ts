@@ -385,7 +385,7 @@ export function blockDone(
 ): boolean {
   if (block.kind === 'solve') return st.at >= block.steps.length
   if (block.kind === 'mistake') return st.found && st.reasoned
-  if (block.kind === 'ratioTable') return st.reached === true
+  if (block.kind === 'ratioTable' || block.kind === 'ladder') return st.reached === true
   return st.answered
 }
 

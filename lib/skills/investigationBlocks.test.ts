@@ -89,10 +89,25 @@ function checkTable(b: Extract<Block, { kind: 'ratioTable' }>, where: string, pr
   if (b.after.length === 0) problems.push(`${where}: nothing shown after`)
 }
 
+/**
+ * A ladder climbs from its first row, one power at a time, then carries on
+ * down from just below it without a gap — each row is the one above ÷ the base.
+ */
+function checkLadder(b: Extract<Block, { kind: 'ladder' }>, where: string, problems: string[]) {
+  if (!Number.isInteger(b.base) || b.base < 2) problems.push(`${where}: base ${b.base}`)
+  if (b.up.length < 2) problems.push(`${where}: fewer than two rows going up, so no rule to find`)
+  if (b.up.some((n, j) => !Number.isInteger(n) || n < 2 || (j > 0 && n !== b.up[j - 1] + 1))) {
+    problems.push(`${where}: up rows ${b.up.join(', ')}`)
+  }
+  if (b.down.length === 0 || b.down[0] !== b.up[0] - 1) problems.push(`${where}: the down rows do not start just below the first`)
+  if (b.down.some((n, j) => j > 0 && n !== b.down[j - 1] - 1)) problems.push(`${where}: down rows ${b.down.join(', ')}`)
+}
+
 function checkBlock(b: Block, where: string, problems: string[]) {
   if (!b.label.trim() || !b.intro.trim()) problems.push(`${where}: no label or intro`)
-  if (b.kind !== 'ratioTable' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
+  if (b.kind !== 'ratioTable' && b.kind !== 'ladder' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
   if (b.kind === 'ratioTable') checkTable(b, where, problems)
+  if (b.kind === 'ladder') checkLadder(b, where, problems)
   if (b.kind === 'solve') {
     if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
     b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))
