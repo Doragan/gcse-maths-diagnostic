@@ -194,6 +194,31 @@ const RULES: [RegExp, string, string?][] = [
   [/^\/demo$/, 'Demo – guided tour'],
 ]
 
+/**
+ * Routes that serve their OWN title and description from a server layout
+ * (lib/seo/pageMetadata.ts), so each page says what it is in the HTML a crawler
+ * fetches. components/Analytics.tsx must leave their <title> alone: it sets the
+ * title from this map after every navigation, and the map is deliberately coarse
+ * ("Exam briefing" for every skill), so it would overwrite the specific title
+ * with the generic one. A crawler that runs JavaScript would then index that.
+ *
+ * The map above is still what the stored `page_title` analytics property uses,
+ * for every route, so reporting does not change.
+ */
+const ROUTE_TITLED: RegExp[] = [
+  /^\/skills$/,
+  /^\/skill\/[^/]+$/,
+  /^\/skill\/[^/]+\/investigate$/,
+  /^\/about$/,
+  /^\/for-teachers$/,
+]
+
+/** Whether this route's <title> comes from its own server layout and must not be overwritten. */
+export function hasRouteTitle(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, '') || '/'
+  return ROUTE_TITLED.some(re => re.test(clean))
+}
+
 /** Full document <title> for a pathname. Unmapped routes get the brand default. */
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return DEFAULT_TITLE
