@@ -9,9 +9,13 @@ import { writeFileSync } from 'fs'
 // sections 1 and 2's checks. Nothing asked for a power like ⅔, a negative one,
 // or the fraction base the exam favours.
 //
-//   1. "Evaluate a^(m/n)"        — section 3's check
-//   2. "Evaluate a^(−m/n)"       — section 4's check
+//   0. "Write 10^(−n) as a decimal" — section 1's check (added 2026-12-04,
+//      when powers of 10 became the first section)
+//   1. "Evaluate a^(m/n)"        — section 4's check
+//   2. "Evaluate a^(−m/n)"       — section 5's check
 //   3. "Evaluate (p/q)^(−m/n)"   — handed over at the end
+//
+// The three numbered 1–3 are published; --insert skips any row that exists.
 //
 // Every trap response opens with the student's own value; every misreading of
 // the power has a trap (review lessons 11 and 12). No root of 2 is ever
@@ -219,7 +223,80 @@ const swap3Response = (form: string) => `{{${form}}} comes from turning the frac
   + `as well as the base: the power {{${SWPOW3}}} instead of {{${M3}}}/{{${N3}}}. The bottom of the power is `
   + `the root and the top is the power, so the answer is {{${ANS3}}}.`
 
+// ── 4. 10^(−n) as a decimal ─────────────────────────────────────────────────
+// Section 1's check (2026-12-04), written when the investigation took the
+// reviewer's way in: powers of 10 on a place-value chart first. n from 2, so
+// −10ⁿ and −10n are never the same number (they are both −10 at n = 1).
+const S4 = [2, 3, 4, 2, 3, 4] as const
+const PLACE: Record<number, string> = {
+  2: 'hundredths', 3: 'thousandths', 4: 'ten-thousandths', 5: 'hundred-thousandths', 6: 'millionths',
+}
+const NTH: Record<number, string> = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th' }
+/** 10^(−n) written out: 0.001. */
+const dec = (n: number) => `0.${'0'.repeat(n - 1)}1`
+const N4 = pick(S4)
+const BIG4 = pick(S4.map(n => 10 ** n))
+const ANS4 = pickText(S4.map(dec))
+const FAR4 = pickText(S4.map(n => dec(n + 1)))
+const NEAR4 = pickText(S4.map(n => dec(n - 1)))
+const SUP4 = pickText(S4.map(n => sup(`${MINUS}${n}`)))
+const NTH4 = pickText(S4.map(n => NTH[n]))
+const EXPL4 = pickText(S4.map(n => [
+  `The minus in the power means 1 over: 10${sup(`${MINUS}${n}`)} = ${fracH(1, `10${sup(n)}`)} = ${fracH(1, 10 ** n)}.`,
+  `10${sup(n)} = ${times(10, n)} = ${10 ** n}.`,
+  `${fracH(1, 10 ** n)} is a 1 in the ${PLACE[n]} column, the ${NTH[n]} place after the decimal point.`,
+  `So 10${sup(`${MINUS}${n}`)} = <strong>${dec(n)}</strong>.`,
+].join('<br>')))
+const power4 = `10{{${SUP4}}}`
+
 const QUESTIONS = [
+  {
+    id: '1debd2c5-0983-4eb7-b0f8-e092455a26cd',
+    skill_ids: ['fractional_and_negative_indices'],
+    kind: 'mastery',
+    is_published: false,
+    parameters: sel,
+    requires_simplest: false,
+    difficulty: 2,
+    calculator: 'non_calc',
+    question_type: 'numeric',
+    answer_type: 'numeric',
+    tolerance: 0,
+    question_template: `<p>Write <strong>${power4}</strong> as a decimal.</p>`,
+    answer_template: `{{${ANS4}}}`,
+    explanation: `{{${EXPL4}}}`,
+    traps: [
+      {
+        answer_template: `-{{${BIG4}}}`,
+        misconception: 'sign_error',
+        response: `&#8722;{{${BIG4}}} makes the answer negative, as if the minus belonged in front of `
+          + `10<sup>{{${N4}}}</sup>. The minus in a power means 1 over: 1/{{${BIG4}}} = {{${ANS4}}}, `
+          + `a small positive number.`,
+      },
+      {
+        answer_template: `-{{10*${N4}}}`,
+        misconception: 'power_confused_with_multiply',
+        response: `&#8722;{{10*${N4}}} is 10 × &#8722;{{${N4}}}: the power used as a multiplier. The power `
+          + `says how many 10s, and the minus says 1 over them: 1/{{${BIG4}}} = {{${ANS4}}}.`,
+      },
+      {
+        answer_template: `{{${BIG4}}}`,
+        misconception: 'omitted_a_final_step',
+        response: `{{${BIG4}}} is 10<sup>{{${N4}}}</sup>, with the minus left out. A negative power is `
+          + `1 over the positive one: 1/{{${BIG4}}} = {{${ANS4}}}.`,
+      },
+      {
+        answer_template: `{{${FAR4}}}`,
+        response: `{{${FAR4}}} has one zero too many: the 1 is a place too far from the point. `
+          + `1/{{${BIG4}}} puts the 1 in the {{${NTH4}}} place after the point, so {{${ANS4}}}.`,
+      },
+      {
+        answer_template: `{{${NEAR4}}}`,
+        response: `{{${NEAR4}}} has one zero too few: the 1 is a place too near the point. `
+          + `1/{{${BIG4}}} puts the 1 in the {{${NTH4}}} place after the point, so {{${ANS4}}}.`,
+      },
+    ],
+  },
   {
     id: 'b6a3e0f2-5c1d-4a8e-9f27-3d4c8b1e6a05',
     skill_ids: ['fractional_and_negative_indices'],

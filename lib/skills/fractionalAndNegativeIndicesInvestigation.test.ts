@@ -37,11 +37,71 @@ describe('writing powers', () => {
   })
 })
 
-describe('section 1: zero and below', () => {
+describe('section 1: powers of 10', () => {
+  const s = inv.build(draws[0])[0]
+  const c = s.control!
+  /** A heading's value: 1000, or {1/100} read as 0.01. */
+  const worth = (text: string) => {
+    const m = /^\{1\/(\d+)\}$/.exec(text)
+    return m ? 1 / Number(m[1]) : Number(text)
+  }
+  /** One row of the chart as it reads, left to right, with the point after the ones column. */
+  const readRow = (v: number) => {
+    const labels = c.render!([v], 0).labels ?? []
+    const name = labels.find(l => l.text === `10${sup(v)}`)!
+    const top = Math.max(...labels.map(l => l.y))
+    const heads = labels.filter(l => l.y === top)
+    const ones = heads.find(h => h.text === '1')!.x
+    const digits = labels.filter(l => l.y === name.y && /^[01]$/.test(l.text)).sort((p, q) => p.x - q.x)
+    const text = digits.map(d => (d.x > ones && !digits.some(e => e.x > ones && e.x < d.x) ? `.${d.text}` : d.text)).join('')
+    const one = digits.find(d => d.text === '1')!
+    return { text, under: worth(heads.find(h => h.x === one.x)!.text) }
+  }
+
+  it('writes every power as its decimal and its fraction, and each is right', () => {
+    const problems: string[] = []
+    for (const v of controlValues(c)) {
+      const [power, value, fraction] = c.row!(v)
+      if (power !== `10${sup(v)}`) problems.push(`${v}: power "${power}"`)
+      if (Math.abs(Number(value) - 10 ** v) > 1e-12) problems.push(`${v}: ${value} is not ${10 ** v}`)
+      if (v < 0 && fraction !== `1/${10 ** -v}`) problems.push(`${v}: fraction "${fraction}"`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('puts the 1 under the heading worth the power, with the right zeros either side of the point', () => {
+    const problems: string[] = []
+    for (const v of controlValues(c)) {
+      const { text, under } = readRow(v)
+      if (Math.abs(under - 10 ** v) > 1e-12) problems.push(`${v}: the 1 is under ${under}`)
+      if (text !== String(c.row!(v)[1])) problems.push(`${v}: the row reads ${text}, not ${c.row!(v)[1]}`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('builds 10², 10³ and 10⁴ before anything is asked, and each caption is right', () => {
+    const steps = s.build!.steps
+    expect(steps.map(t => t.match(/10([²³⁴¹])/)![0])).toEqual(['10²', '10³', '10⁴', '10¹'])
+    for (const t of steps) {
+      const n = '¹²³⁴'.indexOf(t.match(/10([¹²³⁴])/)![1]) + 1
+      expect(t, t).toContain(`= ${10 ** n}`)
+    }
+  })
+
+  it('opens the rule only on a power of 0 and two negative ones', () => {
+    expect(c.coverage([1, 2])).not.toBeNull()
+    expect(c.coverage([-1, -3])).not.toBeNull()
+    expect(c.coverage([0])).not.toBeNull()
+    expect(c.coverage([0, -1, -1])).not.toBeNull()
+    expect(c.coverage([0, -1, -3])).toBeNull()
+  })
+})
+
+describe('section 2: other bases', () => {
   it('shows every power as the one above divided by the base, and the value right', () => {
     const problems: string[] = []
     each((stages, where) => {
-      const s = stages[0]
+      const s = stages[1]
       const c = s.control!
       const a = Number(s.ask.match(/powers of (\d+)/)![1])
       for (const v of controlValues(c)) {
@@ -63,18 +123,19 @@ describe('section 1: zero and below', () => {
 
   it('lists the powers highest first, whatever order they were tried in', () => {
     each((stages, where) => {
-      const c = stages[0].control!
+      const c = stages[1].control!
       expect(c.order, where).toBe('descending')
       expect(tableOrder(c, [2, -2, 0, -1, 2]), where).toEqual([2, 0, -1, -2])
     })
     // And a control that does not say keeps the order tried.
-    expect(tableOrder({ ...inv.build(draws[0])[0].control!, order: undefined }, [2, -2, 0])).toEqual([2, -2, 0])
+    expect(tableOrder({ ...inv.build(draws[0])[1].control!, order: undefined }, [2, -2, 0])).toEqual([2, -2, 0])
   })
 
   it('opens the rule only on a power of 0 and a negative one', () => {
     each((stages, where) => {
-      const cov = stages[0].control!.coverage
+      const cov = stages[1].control!.coverage
       expect(cov([2, 1, 3]), where).not.toBeNull()
+      expect(cov([-1, -2, 1]), where).not.toBeNull()
       expect(cov([2, 0, 1]), where).not.toBeNull()
       expect(cov([2, 0, -1]), where).toBeNull()
     })
@@ -82,8 +143,8 @@ describe('section 1: zero and below', () => {
 
   it('draws a positive power as ones and a negative power as one part of 1', () => {
     each((stages, where) => {
-      const c = stages[0].control!
-      const a = Number(stages[0].ask.match(/powers of (\d+)/)![1])
+      const c = stages[1].control!
+      const a = Number(stages[1].ask.match(/powers of (\d+)/)![1])
       const words = (v: number) => (c.render!([v], 0).labels ?? []).map(l => l.text)
       expect(words(2), where).toContain(`${a}² = ${a ** 2}: ${a ** 2} ones`)
       expect(words(-2), where).toContain(`${a}⁻² = {1/${a ** 2}}: one of the ${a ** 2} parts`)
@@ -92,11 +153,11 @@ describe('section 1: zero and below', () => {
   })
 })
 
-describe('section 2: half a power', () => {
+describe('section 3: half a power', () => {
   it('gives every number its power ½, exactly when it is whole', () => {
     const problems: string[] = []
     each((stages, where) => {
-      const c = stages[1].control!
+      const c = stages[2].control!
       for (const v of controlValues(c)) {
         const root = c.row!(v)[1]
         const r = Number(root.replace('…', ''))
@@ -110,18 +171,18 @@ describe('section 2: half a power', () => {
 
   it('predicts on a square number whose root is not a number in the question', () => {
     each((stages, where) => {
-      const pr = stages[1].predict!
+      const pr = stages[2].predict!
       if (pr.on.kind !== 'choice') throw new Error('expected a choice')
       const b = base(pr.prompt)
       const right = Number(pr.on.options[pr.on.correct])
       expect(right * right, where).toBe(b)
-      expect(numbers(stages[1].ask).filter(n => n !== b && n !== 2 && n !== 3 && n !== 5), where).not.toContain(right)
+      expect(numbers(stages[2].ask).filter(n => n !== b && n !== 2 && n !== 3 && n !== 5), where).not.toContain(right)
     })
   })
 
   it('works the cube root through, then asks for one: right, and each wrong line wrong', () => {
     each((stages, where) => {
-      const [worked, own] = blocks(stages[1]).map(solve)
+      const [worked, own] = blocks(stages[2]).map(solve)
       const c = base(worked.start)
       const rc = Number(/= (\d+)$/.exec(worked.steps.at(-1)!.line)![1])
       expect(rc ** 3, where).toBe(c)
@@ -138,10 +199,10 @@ describe('section 2: half a power', () => {
   })
 })
 
-describe('section 3: root first', () => {
+describe('section 4: root first', () => {
   it('has Ali and Beth reach the same, right, answer', () => {
     each((stages, where) => {
-      const cmp = blocks(stages[2])[0]
+      const cmp = blocks(stages[3])[0]
       if (cmp.kind !== 'compare') throw new Error('expected the comparison')
       const a = base(cmp.start)
       const [m, n] = [...cmp.start.matchAll(/\^\{(.)\}/g)].map(x => x[1]).flatMap(ch => {
@@ -160,7 +221,7 @@ describe('section 3: root first', () => {
 
   it('types only whole numbers in their own two, and each comes to the right value', () => {
     each((stages, where) => {
-      const [own, neg] = blocks(stages[2]).slice(1).map(solve)
+      const [own, neg] = blocks(stages[3]).slice(1).map(solve)
       const typed = [...own.steps, ...neg.steps].flatMap(s => (s.ask?.kind === 'type' ? [s.ask.answer] : []))
       for (const t of typed) expect(Number.isInteger(t), `${where}: ${t}`).toBe(true)
       // own: root then power: e^(m/n) = r^m.
@@ -176,10 +237,10 @@ describe('section 3: root first', () => {
   })
 })
 
-describe('section 4: spot the mistake', () => {
+describe('section 5: spot the mistake', () => {
   it('puts the two slips on different lines, and neither reads as right', () => {
     each((stages, where) => {
-      const [jo, amir] = blocks(stages[3]).map(mistake)
+      const [jo, amir] = blocks(stages[4]).map(mistake)
       expect(jo.wrongAt, where).not.toBe(amir.wrongAt)
       // Jo's −j is not 1/j.
       const j = Number(/= −(\d+)$/.exec(jo.lines.at(-1)!.line)![1])
