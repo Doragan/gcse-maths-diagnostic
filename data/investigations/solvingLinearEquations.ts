@@ -1081,8 +1081,7 @@ export const solvingLinearEquationsInvestigation: Investigation = {
       'compare two ways of solving an equation with x on both sides',
     ],
   },
-  underConstruction: 'New, and still being checked. Its sections are not all the same shape: one '
-    + 'changes a number, one works through examples, one hunts for mistakes and one compares two methods.',
+  // Out of construction 2026-12-04, after review rounds #320–#334.
   parameters: {
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
   },
