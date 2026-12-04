@@ -212,6 +212,13 @@ export type MethodRoute = {
 
 export type SkillBriefing = {
   skillId: string
+  /**
+   * Shown as a banner at the top of the page while the briefing is still being
+   * checked, as an investigation's is. Deleting the line is how it stops being
+   * under construction (first used by fractional and negative indices,
+   * 2026-12-04).
+   */
+  underConstruction?: string
   /** One line under the title: what this skill actually is. */
   summary: string
   recognise: Cue[]
