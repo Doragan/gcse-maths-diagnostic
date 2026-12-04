@@ -21,7 +21,7 @@ const each = (fn: (stages: readonly Stage[], where: string) => void) => {
 }
 /** A section's blocks that start from an equation — all of them here; a ratio table and a ladder have none. */
 const equationBlocks = (stage: Stage) =>
-  (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' | 'ladder' }> => b.kind !== 'ratioTable' && b.kind !== 'ladder')
+  (stage.blocks ?? []).filter((b): b is Exclude<Block, { kind: 'ratioTable' | 'ladder' | 'split' }> => b.kind !== 'ratioTable' && b.kind !== 'ladder' && b.kind !== 'split')
 
 /**
  * The equation section 1 is about once its build-up is over: the one the

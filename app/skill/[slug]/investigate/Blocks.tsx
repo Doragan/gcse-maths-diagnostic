@@ -13,6 +13,8 @@ import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/eq
 import { solutionOf } from '../../../../lib/skills/equationLines'
 import {
   ladderSteps, ladderRowResponse, ruleResponse, ruleAnswer, ruleLabel, rowWorking, rowValue, powerName,
+  ladderRules, wantsFraction,
+  splitRoot, splitName, splitLabel, splitValue, splitWorking, splitStepResponse, splitStepAnswer, splitRowResponse,
 } from '../../../../lib/skills/ladder'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,6 +123,7 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ladder' && <LadderBlock {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'split' && <SplitBlock {...{ block, state, update, onMove, prose, styles }} />}
     </>
   )
 }
@@ -402,18 +405,7 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
   const downFound = found('down')
   const lowestUp = Math.min(...block.up)
 
-  // Each new box takes the focus, so typing carries on down the ladder — but
-  // not on arrival, which would scroll the page past the section's opening.
-  const inputRef = useRef<HTMLInputElement>(null)
-  // And the ladder grows downwards past the screen's edge: keep what to do now,
-  // the Check button and any response in view (seen in the browser, 2026-12-04).
-  const controlsRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (at > 0) inputRef.current?.focus({ preventScroll: true })
-  }, [at])
-  useEffect(() => {
-    if (at > 0 || state.said) controlsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [at, state.said])
+  const { inputRef, controlsRef } = useStepFocus(at, state.said)
 
   const next = (patch: Partial<BlockState> = {}) => update({
     at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '',
@@ -446,7 +438,9 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
     if (step.kind === 'rule') {
       return step.dir === 'up'
         ? 'What do you do to the number in a row to get the number in the row above it?'
-        : 'And what do you do to get the number in the row below?'
+        : ladderRules(block).includes('up')
+          ? 'And what do you do to get the number in the row below?'
+          : 'What do you do to the number in a row to get the number in the row below it?'
     }
     const name = powerName(block.base, step.n)
     if (at === 0) return `Work out ${name}, and type the number.`
@@ -484,7 +478,8 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
                   ref={inputRef}
                   aria-label={`${powerName(block.base, n)} as a number`}
                   aria-invalid={state.mark === false || undefined}
-                  inputMode="decimal"
+                  // A fraction needs its /, which a phone's number pad does not have.
+                  inputMode={wantsFraction(block, n) ? 'text' : 'decimal'}
                   autoComplete="off"
                   value={state.typed}
                   onChange={e => typing(e.target.value)}
@@ -504,6 +499,9 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
       {step && (
         <>
           <p style={{ ...styles.prompt, fontWeight: 600 }}>{prompt()}</p>
+          {step.kind === 'row' && wantsFraction(block, step.n) && (
+            <p style={styles.hint}>A fraction, with / for the line.</p>
+          )}
           {step.kind === 'rule' && (
             <>
               <p style={styles.hint}>In words, or as a calculation.</p>
@@ -543,6 +541,145 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
       </div>
     </>
   )
+}
+
+/**
+ * One row of a ladder, b⁰ = 1 up to b¹ = b, split into equal steps: the student
+ * finds what each step multiplies by, then types the rows in between, b^½ or
+ * b^⅓ and b^⅔ — drawn as the ladder is, so it reads as the same thing.
+ */
+function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'split' }> }) {
+  const { at } = state
+  const { base, parts } = block
+  const r = splitRoot(block)
+  /** 0: the step; 1 … parts − 1: the rows between; parts: done. */
+  const stepFound = at >= 1
+  const live = at >= 1 && at < parts ? at : null
+  const { inputRef, controlsRef } = useStepFocus(at, state.said)
+
+  const next = (patch: Partial<BlockState> = {}) => update({
+    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '', reached: at + 1 >= parts, ...patch,
+  })
+  function check() {
+    if (at >= parts) return
+    if (!state.typed.trim()) { update({ said: 'Type the number first.' }); return }
+    const r2 = at === 0 ? splitStepResponse(block, state.typed) : splitRowResponse(block, at, state.typed)
+    if ('unread' in r2) { update({ said: r2.unread, note: '' }); return }
+    onMove({ step: at + 1, correct: r2.right, misconception: r2.misconception || null })
+    if (r2.right) next()
+    else update({ said: r2.why, mark: false, misses: state.misses + 1, note: '' })
+  }
+  const marked = (m: boolean | null): CSSProperties => ({
+    borderWidth: '1px', borderStyle: 'solid',
+    borderColor: m === false ? colors.danger : colors.primary,
+    background: m === false ? colors.dangerLight : colors.card,
+  })
+  const box = (label: string) => (
+    <input
+      ref={inputRef}
+      aria-label={label}
+      aria-invalid={state.mark === false || undefined}
+      inputMode="decimal"
+      autoComplete="off"
+      value={state.typed}
+      onChange={e => update({ typed: e.target.value, mark: null })}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); check() } }}
+      style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked(state.mark) }}
+    />
+  )
+
+  // Top to bottom: b¹, the rows between, b⁰.
+  const between = Array.from({ length: parts - 1 }, (_, k) => parts - 1 - k)
+  const link = stepFound && <p style={lad.link}><span>↑ × {r}</span></p>
+  return (
+    <>
+      <div style={lad.ladder}>
+        <div style={lad.row}>
+          <span style={lad.power}>{powerName(base, 1)}</span>
+          <span style={lad.working}>=</span>
+          <span style={lad.value}>{base}</span>
+        </div>
+        {between.map(j => (
+          <div key={j}>
+            {link}
+            <div style={{ ...lad.row, ...(j === live ? lad.live : {}) }}>
+              <span style={lad.power}>{prose(splitName(block, j))}</span>
+              {!stepFound || j > at ? (
+                <span style={lad.working}>= ?</span>
+              ) : (
+                <>
+                  <span style={lad.working}>= {splitWorking(block, j)} =</span>
+                  {j === live ? box(`${splitLabel(block, j)} as a number`) : <span style={lad.value}>{splitValue(block, j)}</span>}
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+        {link}
+        <div style={lad.row}>
+          <span style={lad.power}>{powerName(base, 0)}</span>
+          <span style={lad.working}>=</span>
+          <span style={lad.value}>1</span>
+        </div>
+      </div>
+
+      <div ref={controlsRef} style={lad.controls}>
+        {at === 0 && (
+          <>
+            <p style={{ ...styles.prompt, fontWeight: 600 }}>
+              Split the row into {parts} equal steps. What does each step multiply by?
+            </p>
+            <span style={own.times}>× {box('What each step multiplies by')}</span>
+          </>
+        )}
+        {live !== null && (
+          <p style={{ ...styles.prompt, fontWeight: 600 }}>
+            {live > 1 ? 'And the next row up: ' : parts === 2 ? 'Now the row in between: ' : 'Now the rows in between, from the bottom: '}
+            {prose(splitName(block, live))}.
+          </p>
+        )}
+        {at < parts && (
+          <div style={styles.row}>
+            <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check</button>
+            {at === 0 && state.misses >= 2 && (
+              <button style={{ ...secondaryButton, width: 'auto' }} onClick={() => next({ note: splitStepAnswer(block) })}>
+                Show me
+              </button>
+            )}
+          </div>
+        )}
+        {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
+        {state.note && (
+          <div style={styles.explain}>
+            <p style={styles.explainLine}>{prose(state.note)}</p>
+          </div>
+        )}
+        {state.reached && (
+          <div style={styles.explain}>
+            <p style={styles.explainLine}>{prose(block.after)}</p>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * Each new box takes the focus, so typing carries on — but not on arrival,
+ * which would scroll the page past the section's opening. And as the rows
+ * grow past the screen's edge, keep what to do now, the Check button and any
+ * response in view (seen in the browser, 2026-12-04).
+ */
+function useStepFocus(at: number, said: string) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const controlsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (at > 0) inputRef.current?.focus({ preventScroll: true })
+  }, [at])
+  useEffect(() => {
+    if (at > 0 || said) controlsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [at, said])
+  return { inputRef, controlsRef }
 }
 
 const lad: Record<string, CSSProperties> = {

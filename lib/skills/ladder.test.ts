@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { readRule, ruleResponse, ruleAnswer, ladderRowResponse, ladderSteps, powerValue, show } from './ladder'
-import type { Ladder } from './ladder'
+import {
+  readRule, ruleResponse, ruleAnswer, ladderRowResponse, ladderSteps, powerValue, show,
+  splitStepResponse, splitStepAnswer, splitRowResponse, rowValue, valueText,
+} from './ladder'
+import type { Ladder, Split } from './ladder'
 import { misconceptions } from '../../data/misconceptions'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -131,5 +134,57 @@ describe('the rows', () => {
     expect(ladderRowResponse(two, -2, '0.25')).toMatchObject({ right: true })
     expect(ladderRowResponse(ten, -1, '1 ÷ 10')).toHaveProperty('unread')
     expect(ladderRowResponse(ten, 2, 'ten')).toHaveProperty('unread')
+  })
+})
+
+describe('a ladder in another base', () => {
+  const three: Ladder = { kind: 'ladder', label: 'l', intro: 'i', base: 3, up: [2, 3, 4], down: [1, 0, -1, -2], rules: ['down'] }
+
+  it('asks only the rules it names', () => {
+    expect(ladderSteps(three).filter(s => s.kind === 'rule')).toEqual([{ kind: 'rule', dir: 'down' }])
+  })
+
+  it('writes a negative power as a fraction, in the working and the row', () => {
+    expect(valueText(three, -1)).toBe('{1/3}')
+    expect(rowValue(three, -2)).toBe('{1/9}')
+    expect(ladderRowResponse(three, -2, '-9')).toMatchObject({ right: false, why: expect.stringContaining('{1/3} ÷ 3') })
+  })
+})
+
+describe('a row split into equal steps', () => {
+  const nine: Split = { kind: 'split', label: 'l', intro: 'i', base: 9, parts: 2, after: 'a' }
+  const eight: Split = { kind: 'split', label: 'l', intro: 'i', base: 8, parts: 3, after: 'a' }
+
+  it('answers every wrong step with where it lands and which way to go, never with the step itself', () => {
+    const problems: string[] = []
+    for (const [b, r] of [[nine, 3], [eight, 2]] as const) {
+      const giveaway = new RegExp(`× ${r}(?!\\d|\\.\\d)|= ${r}(?!\\d|\\.\\d)`)
+      for (let k = 0; k <= b.base + 2; k += 0.5) {
+        if (k === r) continue
+        const reply = splitStepResponse(b, String(k))
+        if ('unread' in reply) { problems.push(`${b.base} × ${k}: unread`); continue }
+        if (reply.right) problems.push(`${b.base} × ${k}: right`)
+        if (reply.why.length < 15) problems.push(`${b.base} × ${k}: no response`)
+        if (giveaway.test(reply.why)) problems.push(`${b.base} × ${k} gives the step away: ${reply.why}`)
+        if (reply.misconception && !known.has(reply.misconception)) problems.push(`unknown ${reply.misconception}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('says which way to go, and names the whole row taken in one step', () => {
+    expect(splitStepResponse(nine, '2')).toMatchObject({ why: expect.stringMatching(/takes 1 to 4, not 9\. Try a bigger number/) })
+    expect(splitStepResponse(nine, '4')).toMatchObject({ why: expect.stringMatching(/takes 1 to 16, not 9\. Try a smaller number/) })
+    expect(splitStepResponse(nine, '9')).toMatchObject({ why: expect.stringMatching(/whole row in one go/) })
+    expect(splitStepResponse(eight, '3')).toMatchObject({ why: expect.stringMatching(/three times takes 1 to 27, not 8/) })
+    expect(splitStepAnswer(eight)).toBe('Each step multiplies by 2: 2 × 2 × 2 = 8.')
+  })
+
+  it('takes each row between as the row below times the step, and names a fraction of the base', () => {
+    expect(splitRowResponse(eight, 1, '2')).toMatchObject({ right: true })
+    expect(splitRowResponse(eight, 2, '4')).toMatchObject({ right: true })
+    expect(splitRowResponse(nine, 1, '4.5')).toMatchObject({ right: false, misconception: 'power_confused_with_multiply' })
+    expect(splitRowResponse(eight, 2, '6')).toMatchObject({ right: false, why: expect.stringContaining('2 × 2') })
+    expect(splitRowResponse(eight, 2, '2x2')).toHaveProperty('unread')
   })
 })
