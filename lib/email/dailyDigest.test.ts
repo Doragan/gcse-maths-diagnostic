@@ -36,6 +36,18 @@ describe('summariseTraffic', () => {
     expect(t.yesterday).toMatchObject({ visits: 2, engaged: 0 })
   })
 
+  it('does not count an investigation visit that only loaded and left as engaged', () => {
+    // investigation_leave fires on tab-hide for EVERY visit that loaded the page, bots
+    // included, so counting it would put every crawler visit back into "engaged".
+    const t = summariseTraffic(
+      [
+        ev('a', 'page_view', at(1)), ev('a', 'investigation_start', at(1)), ev('a', 'investigation_leave', at(1)),
+      ],
+      TODAY,
+    )
+    expect(t.yesterday).toMatchObject({ visits: 1, engaged: 0 })
+  })
+
   it('counts a visit with a click or an answer as engaged', () => {
     const t = summariseTraffic(
       [

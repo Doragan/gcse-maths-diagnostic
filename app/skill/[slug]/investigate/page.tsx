@@ -21,6 +21,7 @@ import {
 import type { Stage, ResolvedInvestigation } from '../../../../data/investigations/types'
 import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
 import { trackEvent } from '../../../../lib/analytics'
+import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
 import { getCachedStudentId } from '../../../../lib/auth'
 import { recordInvestigationCompletion } from '../../../../lib/investigationCompletions'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
@@ -260,6 +261,13 @@ export default function InvestigatePage() {
   const [board, setBoard] = useState(false)
   // A ref as well, for `track`, which effects call before state settles.
   const boardRef = useRef(false)
+  // How long the page was seen, how far it was scrolled, whether anything was
+  // touched: the first-screen question that start events alone could not answer.
+  useLeaveEvent(
+    'investigation_leave',
+    () => ({ skill: skillId, board: boardRef.current }),
+    Boolean(skill && investigation),
+  )
   /**
    * How much bigger the board draws the page: as much as 1.35×, never more
    * than the window holds. A fixed 1.35× ran 1,026px wide and cut off the right
