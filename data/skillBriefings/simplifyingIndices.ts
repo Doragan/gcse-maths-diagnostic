@@ -62,6 +62,19 @@ export const simplifyingIndicesBriefing: SkillBriefing = {
 
   confusableWith: [
     {
+      // Mirror of the entry in fractionalAndNegativeIndices.ts (2026-12-04).
+      skillId: 'fractional_and_negative_indices',
+      thisOne: 'Combine several powers of the same base into one, using the index laws. The answer is a '
+        + 'power.',
+      theOther: 'Find the VALUE of one power whose index is negative, zero or a fraction. The answer is a '
+        + 'number.',
+      ask: 'Is it asking for one tidy power, or for a number?',
+      pair: {
+        thisOne: 'Simplify 5⁻² × 5⁶, giving your answer as a power of 5.',
+        theOther: 'Work out 5⁻².',
+      },
+    },
+    {
       skillId: 'simplifying_expressions',
       thisOne: 'The terms are MULTIPLIED or divided, and the indices do the work.',
       theOther: 'The terms are ADDED or subtracted, and the indices do not move at all.',

@@ -24,6 +24,7 @@ import { standardFormBriefing } from './standardForm'
 import { areasOfSquaresAndRectanglesBriefing } from './areasOfSquaresAndRectangles'
 import { areaOfACircleBriefing } from './areaOfACircle'
 import { volumeOfAPrismBriefing } from './volumeOfAPrism'
+import { fractionalAndNegativeIndicesBriefing } from './fractionalAndNegativeIndices'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Registry of authored exam briefings.
@@ -89,6 +90,9 @@ export const skillBriefings: Record<string, SkillBriefing> = {
   [areasOfSquaresAndRectanglesBriefing.skillId]: areasOfSquaresAndRectanglesBriefing,
   [areaOfACircleBriefing.skillId]: areaOfACircleBriefing,
   [volumeOfAPrismBriefing.skillId]: volumeOfAPrismBriefing,
+  // Written after its investigation, which came first (2026-12-04): the first
+  // briefing on a skill that is mostly Higher, and the first under construction.
+  [fractionalAndNegativeIndicesBriefing.skillId]: fractionalAndNegativeIndicesBriefing,
 }
 
 export const getBriefing = (skillId: string): SkillBriefing | null => skillBriefings[skillId] ?? null

@@ -70,10 +70,30 @@ function MathText({ children }: { children: string }) {
           word down with it. */}
       {splitExpressions(children).flatMap((seg, i) => [
         i > 0 ? ' ' : null,
-        <span key={i} style={seg.nowrap ? { whiteSpace: 'nowrap' } : undefined}>{seg.text}</span>,
+        <span key={i} style={seg.nowrap ? { whiteSpace: 'nowrap' } : undefined}>{withPowers(seg.text)}</span>,
       ])}
     </>
   )
+}
+
+/**
+ * 27^{⅔} as 27 with ⅔ raised: a power no superscript character can write.
+ * Whole powers are written with superscript characters (5⁻²) and need none of
+ * this; a fraction in a power did, first in fractional and negative indices
+ * (2026-12-04). Kept with its base, so the two never break across a line.
+ */
+function withPowers(text: string): React.ReactNode {
+  const parts = text.split(/(\S*\^\{[^{}]+\})/g)
+  if (parts.length === 1) return text
+  return parts.map((part, i) => {
+    const m = /^(\S*)\^\{([^{}]+)\}$/.exec(part)
+    if (!m) return part
+    return (
+      <span key={i} style={{ whiteSpace: 'nowrap' }}>
+        {m[1]}<sup style={{ fontSize: '0.9em', lineHeight: 0, verticalAlign: '0.4em' }}>{m[2]}</sup>
+      </span>
+    )
+  })
 }
 
 /**
@@ -500,6 +520,13 @@ export default function SkillBriefingPage() {
         </a>
       </div>
 
+      {briefing.underConstruction && (
+        <div style={styles.construction} role="note">
+          <strong style={styles.constructionHead}>Under construction</strong>
+          {briefing.underConstruction}
+        </div>
+      )}
+
       {/* ── Title and standing ─────────────────────────────────────────────
           The tier switch lives up here as a small setting rather than a
           full-width control of its own. It is a once-per-student choice that
@@ -623,10 +650,10 @@ export default function SkillBriefingPage() {
       {stage === 'spot' && g.higherNote && (
         <section style={{ ...styles.card, background: colors.warningLight, borderColor: colors.warningBorder }}>
           <p style={{ ...styles.h, color: colors.warningText }}>What changes on Higher</p>
-          <p style={{ fontSize: font.base, color: colors.textPrimary, margin: 0 }}>{g.higherNote.text}</p>
+          <p style={{ fontSize: font.base, color: colors.textPrimary, margin: 0 }}><MathText>{g.higherNote.text}</MathText></p>
           {g.higherNote.example && (
             <p style={{ ...styles.specimen, borderColor: colors.warningBorder, background: '#fffdf5' }}>
-              {g.higherNote.example}
+              <MathText>{g.higherNote.example}</MathText>
             </p>
           )}
         </section>
@@ -647,14 +674,14 @@ export default function SkillBriefingPage() {
         <ul style={{ ...styles.list, gap: '14px' }}>
           {g.recognise.map((r, i) => (
             <li key={i} style={styles.li}>
-              {r.text}
+              <MathText>{r.text}</MathText>
               {/* One container, because on the paper they are one question:
                   the fragment names what to find and the diagram is what it
                   is found from. Two stacked boxes read as a question and an
                   unrelated illustration. */}
               {r.example ? (
                 <span style={styles.specimen}>
-                  {r.example}
+                  <MathText>{r.example}</MathText>
                   {r.figure && <BriefingFigure figure={r.figure} bare />}
                 </span>
               ) : (
@@ -687,10 +714,10 @@ export default function SkillBriefingPage() {
 
                 <div style={styles.contrast}>
                   <span style={{ ...styles.contrastLabel, color: colors.primary }}>{skill.name}</span>
-                  <span style={styles.contrastText}>{c.thisOne}</span>
+                  <span style={styles.contrastText}><MathText>{c.thisOne}</MathText></span>
 
                   <span style={{ ...styles.contrastLabel, color: colors.warningText }}>{otherName}</span>
-                  <span style={styles.contrastText}>{c.theOther}</span>
+                  <span style={styles.contrastText}><MathText>{c.theOther}</MathText></span>
                 </div>
 
                 {/* The minimal pair, in the same two-column grid as the
@@ -729,7 +756,7 @@ export default function SkillBriefingPage() {
                               background: show && o.isThisSkill ? colors.successLight : colors.card,
                             }}
                           >
-                            <span style={styles.pairText}>{o.question}</span>
+                            <span style={styles.pairText}><MathText>{o.question}</MathText></span>
                             {show && (
                               <span style={{
                                 ...styles.pairVerdict,
@@ -748,7 +775,7 @@ export default function SkillBriefingPage() {
 
                 <p style={styles.ask}>
                   <span style={styles.askLabel}>Ask yourself</span>
-                  {c.ask}
+                  <MathText>{c.ask}</MathText>
                 </p>
               </div>
             )
@@ -773,7 +800,7 @@ export default function SkillBriefingPage() {
             const other = ex.actuallySkillId ? skillsById[ex.actuallySkillId] : null
             return (
               <div key={i} style={styles.example}>
-                <p style={styles.exampleStem}>{ex.stem}</p>
+                <p style={styles.exampleStem}><MathText>{ex.stem}</MathText></p>
                 {ex.figure && <BriefingFigure figure={ex.figure} />}
 
                 {!isOpen ? (
@@ -820,7 +847,7 @@ export default function SkillBriefingPage() {
                         ? `Yes — ${skill.name.toLowerCase()}`
                         : `No — this is ${(other?.name ?? ex.actuallySkillId ?? 'something else').toLowerCase()}`}
                     </p>
-                    <p style={styles.exampleCue}>{ex.cue}</p>
+                    <p style={styles.exampleCue}><MathText>{ex.cue}</MathText></p>
 
                     {/* The working, for a stem that IS the skill. It sits
                         behind the same reveal as the verdict: showing it up
@@ -887,9 +914,9 @@ export default function SkillBriefingPage() {
                 >
                   <span style={styles.routeName}>
                     {r.higher && <span style={styles.routeHigher}>Higher</span>}
-                    {r.name}
+                    <MathText>{r.name}</MathText>
                   </span>
-                  <span style={styles.routeWhen}>{r.when}</span>
+                  <span style={styles.routeWhen}><MathText>{r.when}</MathText></span>
                 </button>
 
                 {/* The question stays out of the collapsible part. A student
@@ -960,7 +987,7 @@ export default function SkillBriefingPage() {
         {g.methodExample && (
           <p style={styles.methodRun}>
             <span style={styles.methodRunLabel}>Worked on</span>
-            {g.methodExample}
+            <MathText>{g.methodExample}</MathText>
           </p>
         )}
         {g.steps.map((s, i) => {
@@ -995,7 +1022,7 @@ export default function SkillBriefingPage() {
                 {g.higherMethodExample && (
                   <p style={styles.methodRun}>
                     <span style={styles.methodRunLabel}>Worked on</span>
-                    {g.higherMethodExample}
+                    <MathText>{g.higherMethodExample}</MathText>
                   </p>
                 )}
               </div>
@@ -1068,7 +1095,7 @@ export default function SkillBriefingPage() {
           {g.check.map((c, i) => (
             <li key={i} style={{ ...styles.li, display: 'flex', gap: '10px' }}>
               <span style={styles.checkMark}>?</span>
-              <span style={{ flex: 1 }}>{c}</span>
+              <span style={{ flex: 1 }}><MathText>{c}</MathText></span>
             </li>
           ))}
         </ul>
@@ -1360,6 +1387,17 @@ function Stat({ n, sub, label }: { n: string; sub?: string; label: string }) {
 const BAR_SHADES = ['#2563eb', '#60a5fa', '#bfdbfe', '#dbeafe']
 
 const styles: Record<string, React.CSSProperties> = {
+  /** The under-construction banner, the same as an investigation's. */
+  construction: {
+    border: `1px solid ${colors.warningBorder}`,
+    background: colors.warningLight,
+    color: colors.warningText,
+    borderRadius: radius.sm,
+    padding: '12px 15px',
+    fontSize: font.base,
+    lineHeight: 1.55,
+  },
+  constructionHead: { display: 'block', marginBottom: '3px' },
   // Width is set by the LINE, not by the window. Measured on this page at 14px,
   // the average character is 6.2px wide, so a card this wide holds:
   //    640px page -> 90 characters   720 -> 103   880 -> 129

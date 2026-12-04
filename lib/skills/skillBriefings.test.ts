@@ -550,3 +550,44 @@ describe('gated method steps', () => {
     expect(withQuestion.length, 'every step is gated').toBeLessThan(all.length)
   })
 })
+
+describe('powers written with ^{…} (2026-12-04)', () => {
+  /** Every string a briefing shows, with where it is. */
+  const texts = (g: (typeof skillBriefings)[string]): [string, string][] => {
+    const out: [string, string][] = []
+    const walk = (v: unknown, at: string) => {
+      if (typeof v === 'string') out.push([at, v])
+      else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`))
+      else if (v && typeof v === 'object') {
+        for (const [k, x] of Object.entries(v)) if (k !== 'figure' && k !== 'skillId' && k !== 'actuallySkillId') walk(x, `${at}.${k}`)
+      }
+    }
+    walk(g, g.skillId)
+    return out
+  }
+
+  it('keeps the summary plain: it is the page\'s meta description too', () => {
+    for (const g of Object.values(skillBriefings)) {
+      expect(g.summary, `${g.skillId} summary`).not.toMatch(/[\^{}]/)
+    }
+  })
+
+  it('writes every brace as a power the page can raise, and nothing else', () => {
+    const problems: string[] = []
+    for (const g of Object.values(skillBriefings)) {
+      for (const [at, text] of texts(g)) {
+        const rest = text.replace(/\S*\^\{[^{}]+\}/g, '')
+        if (/[{}^]/.test(rest)) problems.push(`${at}: "${text}"`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('says something in an under-construction note, where there is one', () => {
+    for (const g of Object.values(skillBriefings)) {
+      if (g.underConstruction === undefined) continue
+      expect(g.underConstruction.trim().length, g.skillId).toBeGreaterThan(10)
+    }
+    expect(skillBriefings.fractional_and_negative_indices.underConstruction).toBeTruthy()
+  })
+})
