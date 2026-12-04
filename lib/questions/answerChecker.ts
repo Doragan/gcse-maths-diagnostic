@@ -1320,7 +1320,12 @@ const PLAIN_WRONG = (correctAnswer: string) => `Not quite. The correct answer is
  * following it.
  */
 export function checkerAdvice(result: CheckResult, correctAnswer: string): string | null {
-  if (result.trap) return null
+  // A trap WITH words is the caller's to show. One without — the wrong-form
+  // and poor-π branches attach `response: ''` only so the misconception can be
+  // counted — has nothing to say but `message`, and dropping it left the
+  // student "Not quite." for a right value written as a fraction (seen live,
+  // 2026-12-04, and true of the mixed-number form since it shipped).
+  if (result.trap?.response) return null
   if (result.message === PLAIN_CORRECT || result.message === PLAIN_WRONG(correctAnswer)) return null
   return result.message || null
 }
@@ -1879,7 +1884,9 @@ export function checkAnswer(
         response: '',
         misconception: 'used_a_poor_pi_estimate',
       },
-      message: `Your method looks right — but ${piEstimate.label} is not an accurate enough value for π, `
+      // Opens with its verdict: a section check shows this in place of its
+      // own "Not quite." (see checkerAdvice).
+      message: `Not quite — your method looks right, but ${piEstimate.label} is not an accurate enough value for π, `
         + 'and the answer lands outside what the question accepts. Use the <strong>π</strong> key on your '
         + 'calculator; if you are working without one, 3.142 is the least you should use.',
     }
