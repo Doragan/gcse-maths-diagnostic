@@ -781,5 +781,10 @@ export const fractionalAndNegativeIndicesInvestigation: Investigation = {
   },
   build: p => [stageOne(p), stageTwo(p), stageThree(p), stageFour(p)],
   transferQuestionIds: [Q_FRACTION_BASE],
-  questionSections: {},
+  questionSections: {
+    // (p/q)^(−m/n), handed over at the end — published 2026-12-04. A wrong
+    // answer opens section 3, whose "and a negative one" is the same move on a
+    // whole number: the minus is 1 over, then the root, then the power.
+    [Q_FRACTION_BASE]: 3,
+  },
 }
