@@ -1006,6 +1006,38 @@ describe('mixed numbers: equivalence is the default', () => {
   })
 })
 
+describe('a numeric question that demands a decimal', () => {
+  const traps = [{ answer: '0.001', response: '0.001 has one zero too many.' }]
+  const decimal = (student: string, form?: 'decimal') =>
+    checkAnswer(student, '0.01', 'numeric', 0, traps, false, undefined, undefined, form)
+
+  it('rejects the right value written as a fraction', () => {
+    // "Write 10⁻² as a decimal": 1/100 was marked right (review, 2026-12-04).
+    for (const typed of ['1/100', '1 / 100', '2/200']) {
+      const r = decimal(typed, 'decimal')
+      expect(r.correct, typed).toBe(false)
+      expect(r.message, typed).toContain('decimal')
+      expect(r.trap?.misconception, typed).toBe('answer_not_in_requested_form')
+    }
+  })
+
+  it('accepts the decimal, however it is written', () => {
+    // Not ".01": numeric reads a missing leading zero as 1, demand or no demand.
+    for (const typed of ['0.01', '0.010']) expect(decimal(typed, 'decimal').correct, typed).toBe(true)
+  })
+
+  it('still answers a wrong fraction with its trap, not the form message', () => {
+    const r = decimal('1/1000', 'decimal')
+    expect(r.correct).toBe(false)
+    expect(r.trap?.response).toBe('0.001 has one zero too many.')
+  })
+
+  it('accepts a fraction where the question does not demand a decimal', () => {
+    // A probability of 3/10 is 0.3: the numeric default stays as it was.
+    expect(decimal('1/100').correct).toBe(true)
+  })
+})
+
 describe('mixed numbers: a question that demands one form', () => {
   const demand = (student: string, correct: string, form: 'mixed' | 'improper') =>
     checkAnswer(student, correct, 'fraction', null, [], false, undefined, undefined, form)
