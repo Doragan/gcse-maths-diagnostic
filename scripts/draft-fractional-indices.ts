@@ -76,6 +76,147 @@ const WORK3 = pick(S3.map(([p, q, m, n]) => {
 }))
 const power3 = `({{frac(${P3}, ${Q3})}})<sup>&#8722;{{${M3}}}/{{${N3}}}</sup>`
 
+// ── Explanations broken down, and the fraction the wrong way round ───────────
+// Review, 2026-12-04: the explanations a line at a time, every root and power
+// shown as the multiplication it is; and a trap for the power's fraction
+// turned upside down (27^(3/2) for 27^(2/3)). That value is usually
+// irrational, and a trap only fires on what the student actually types — so
+// each gets the forms a student would: on the numeric question its 2 dp and
+// 1 dp roundings (tolerance 0 matches only those), on the fraction questions
+// a fraction (matched within 0.001) and a decimal (matched exactly).
+
+/** Per-set text, quoted safely for a template expression: HTML in it uses single quotes. */
+const pickText = (xs: readonly string[]) => `[${xs.map(x => JSON.stringify(x)).join(',')}][sel]`
+const MINUS = '&#8722;'
+const TIMES = ' &#215; '
+const sup = (s: string | number) => `<sup>${s}</sup>`
+/** A stacked fraction, as the bank's frac() draws one — single quotes, so it can sit in pickText. */
+const fracH = (n: string | number, d: string | number) =>
+  `<span style='display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;`
+  + `margin:0 3px;font-size:0.9em;line-height:1.3;'><span style='border-bottom:1px solid currentColor;`
+  + `padding:0 4px;text-align:center;'>${n}</span><span style='padding:0 4px;text-align:center;'>${d}</span></span>`
+const ROOT_OF: Record<number, string> = { 2: 'square root', 3: 'cube root', 4: 'fourth root', 5: 'fifth root' }
+const POWER_OF: Record<number, string> = { 1: 'power 1', 2: 'square', 3: 'cube', 4: 'fourth power' }
+/** r × r × r, n of them. */
+const times = (r: number, n: number) => Array.from({ length: n }, () => r).join(TIMES)
+/** One root-then-power, as lines: the root and why, then the power as a multiplication. */
+const rootThenPower = (a: number, m: number, n: number) => {
+  const r = Math.round(a ** (1 / n))
+  const lines = [`The ${ROOT_OF[n]} of ${a} is ${r}, because ${times(r, n)} = ${a}.`]
+  if (m > 1) lines.push(`Then the ${POWER_OF[m]}: ${r}${sup(m)} = ${times(r, m)} = ${r ** m}.`)
+  return lines
+}
+
+/** A value as typed: no trailing zeros. */
+const typed = (v: number) => String(Number(v.toPrecision(12)))
+/** Two different roundings a student might type, neither one of `avoid`. */
+function twoForms(v: number, avoid: readonly number[], small = Math.abs(v) < 1): [number, number] {
+  const dp = (k: number) => Number(v.toFixed(k))
+  const sf = (k: number) => Number(v.toPrecision(k))
+  const cands = small ? [sf(3), sf(2), sf(4)] : [dp(2), dp(1), dp(0), sf(3), dp(3)]
+  const out: number[] = []
+  for (const c of cands) {
+    if (out.includes(c) || avoid.some(a => Math.abs(a - c) < 1e-9)) continue
+    out.push(c)
+    if (out.length === 2) break
+  }
+  if (out.length < 2) throw new Error(`no two forms for ${v}`)
+  return [out[0], out[1]]
+}
+const isWhole = (v: number) => Math.abs(v - Math.round(v)) < 1e-9
+
+// 1. a^(m/n): explanation, and the swap a^(n/m) at two roundings.
+const EXPL1 = pickText(S1.map(([a, m, n]) => [
+  `The power is a fraction, ${m}/${n}. The bottom, ${n}, means the ${ROOT_OF[n]}; the top, ${m}, means the ${POWER_OF[m]}.`,
+  `Take the root first, while the number is small.`,
+  ...rootThenPower(a, m, n),
+  `So ${a}${sup(`${m}/${n}`)} = <strong>${Math.round(a ** (m / n))}</strong>.`,
+].join('<br>')))
+const SWAP1 = S1.map(([a, m, n]) => {
+  const v = Math.round(a ** (m / n))
+  const r = Math.round(a ** (1 / n))
+  return twoForms(a ** (n / m), [v, a * m / n, r, a ** m, r * m])
+})
+const SWAP1_2 = pickText(SWAP1.map(f => typed(f[0])))
+const SWAP1_1 = pickText(SWAP1.map(f => typed(f[1])))
+const swap1Response = (form: string) => `{{${form}}} comes from {{${A1}}}<sup>{{${N1}}}/{{${M1}}}</sup>: the fraction in `
+  + `the power turned upside down. The bottom of the fraction is the root and the top is the power, so in `
+  + `{{${A1}}}<sup>{{${M1}}}/{{${N1}}}</sup> the {{${N1}}} is the root: {{${A1}}}<sup>1/{{${N1}}}</sup> = `
+  + `{{${R1}}}, then {{${R1}}}<sup>{{${M1}}}</sup> = {{${V1}}}.`
+
+// 2. a^(−m/n): explanation, and the swap a^(−n/m) as a fraction and a decimal.
+const EXPL2 = pickText(S2.map(([a, m, n]) => {
+  const v = Math.round(a ** (m / n))
+  return [
+    `The minus in the power means 1 over: ${a}${sup(`${MINUS}${m}/${n}`)} = 1 &#247; ${a}${sup(`${m}/${n}`)}.`,
+    `Now ${a}${sup(`${m}/${n}`)}. The bottom of the fraction, ${n}, means the ${ROOT_OF[n]}; the top, ${m}, means the ${POWER_OF[m]}. Root first.`,
+    ...rootThenPower(a, m, n),
+    `So ${a}${sup(`${m}/${n}`)} = ${v}, and ${a}${sup(`${MINUS}${m}/${n}`)} = 1 &#247; ${v} = <strong>1/${v}</strong>.`,
+  ].join('<br>')
+}))
+const SWAP2 = S2.map(([a, m, n]) => {
+  const big = a ** (n / m)
+  const others = [1 / Math.round(a ** (m / n)), Math.round(a ** (m / n)), -Math.round(a ** (m / n)),
+    -1 / Math.round(a ** (m / n)), 1 / Math.round(a ** (1 / n))]
+  // A fraction: exact where the swap is whole, else 1 over it to 1 dp — and a decimal.
+  const fraction = isWhole(big) ? `1/${Math.round(big)}` : `1/${typed(Number(big.toFixed(1)))}`
+  const decimal = typed(Number((1 / big).toPrecision(2)))
+  for (const o of others) {
+    if (Math.abs(1 / big - o) <= 0.001) throw new Error(`a^(-n/m) = ${1 / big} is within 0.001 of another trap ${o}`)
+  }
+  return [fraction, decimal] as const
+})
+const SWAP2_F = pickText(SWAP2.map(s => s[0]))
+const SWAP2_D = pickText(SWAP2.map(s => s[1]))
+const swap2Response = (form: string) => `{{${form}}} comes from {{${A2}}}<sup>&#8722;{{${N2}}}/{{${M2}}}</sup>: the `
+  + `fraction in the power turned upside down. The bottom of the fraction is the root and the top is the power: `
+  + `{{${A2}}}<sup>1/{{${N2}}}</sup> = {{${R2}}}, then {{${R2}}}<sup>{{${M2}}}</sup> = {{${V2}}}, so the answer is 1/{{${V2}}}.`
+
+// 3. (p/q)^(−m/n): explanation, and the swap (q/p)^(n/m) in the forms a student types.
+const EXPL3 = pickText(S3.map(([p, q, m, n]) => {
+  const [top, bottom] = pw(q, p, m, n)
+  const part = (x: number) => (m === 1
+    ? `${x}${sup(`1/${n}`)}: the ${ROOT_OF[n]} of ${x} is ${Math.round(x ** (1 / n))}, because ${times(Math.round(x ** (1 / n)), n)} = ${x}.`
+    : `${x}${sup(`${m}/${n}`)}: the ${ROOT_OF[n]} of ${x} is ${Math.round(x ** (1 / n))}, because `
+      + `${times(Math.round(x ** (1 / n)), n)} = ${x}; then ${Math.round(x ** (1 / n))}${sup(m)} = `
+      + `${times(Math.round(x ** (1 / n)), m)} = ${Math.round(x ** (m / n))}.`)
+  return [
+    `The minus in the power means 1 over, and 1 over a fraction turns it upside down: `
+      + `(${fracH(p, q)})${sup(`${MINUS}${m}/${n}`)} = (${fracH(q, p)})${sup(`${m}/${n}`)}.`,
+    `The power works on the top and the bottom separately.`,
+    `Top, ${part(q)}`,
+    `Bottom, ${part(p)}`,
+    `So the answer is <strong>${top}/${bottom}</strong>.`,
+  ].join('<br>')
+}))
+const SWAP3 = S3.map(([p, q, m, n]) => {
+  const [top, bottom] = pw(q, p, m, n)
+  const answer = top / bottom
+  const w = (q / p) ** (n / m)
+  // Whole top and bottom when the swap is rational (a power of ½ swapped is a square).
+  const wt = (q) ** (n / m)
+  const wb = (p) ** (n / m)
+  const others = [answer, -answer, ...[pw(p, q, m, n)].map(([t, b]) => t / b), p / q === 0 ? 0 : q / p]
+  if (isWhole(wt) && isWhole(wb)) {
+    const fraction = `${Math.round(wt)}/${Math.round(wb)}`
+    const exact = Math.round(wt) / Math.round(wb)
+    // And a decimal the student types. Where the fraction stops, the exact
+    // decimal is caught by the fraction trap already (0.0256 is 16/625, and
+    // the harness found that trap could never show), so a rounding of it.
+    const stops = typed(exact).length <= 8
+    return [fraction, stops ? typed(Number(exact.toPrecision(2))) : typed(Number(exact.toFixed(2)))] as const
+  }
+  const [f1, f2] = twoForms(w, others)
+  return [typed(f1), typed(f2)] as const
+})
+const SWAP3_1 = pickText(SWAP3.map(s => s[0]))
+const SWAP3_2 = pickText(SWAP3.map(s => s[1]))
+/** The power turned upside down, as a student would write it: 2, not 2/1. */
+const SWPOW3 = pickText(S3.map(([, , m, n]) => (m === 1 ? String(n) : `${n}/${m}`)))
+const swap3Response = (form: string) => `{{${form}}} comes from turning the fraction in the power upside down `
+  + `as well as the base: the power {{${SWPOW3}}} instead of {{${M3}}}/{{${N3}}}. The bottom of the power is `
+  + `the root and the top is the power, so the answer is {{${ANS3}}}.`
+
 const QUESTIONS = [
   {
     id: 'b6a3e0f2-5c1d-4a8e-9f27-3d4c8b1e6a05',
@@ -91,10 +232,10 @@ const QUESTIONS = [
     tolerance: 0,
     question_template: `<p>Work out the value of <strong>${power1}</strong></p>`,
     answer_template: `{{${V1}}}`,
-    explanation: `The bottom of the power, {{${N1}}}, is a root; the top, {{${M1}}}, is a power.<br>`
-      + `Root first: {{${A1}}}<sup>1/{{${N1}}}</sup> = {{${R1}}}.<br>`
-      + `Then the power: {{${R1}}}<sup>{{${M1}}}</sup> = <strong>{{${V1}}}</strong>.`,
+    explanation: `{{${EXPL1}}}`,
     traps: [
+      { answer_template: `{{${SWAP1_2}}}`, response: swap1Response(SWAP1_2) },
+      { answer_template: `{{${SWAP1_1}}}`, response: swap1Response(SWAP1_1) },
       {
         answer_template: `{{${A1}*${M1}/${N1}}}`,
         misconception: 'power_confused_with_multiply',
@@ -138,11 +279,10 @@ const QUESTIONS = [
     tolerance: 0,
     question_template: `<p>Work out the value of <strong>${power2}</strong>. Give your answer as a fraction.</p>`,
     answer_template: `1/{{${V2}}}`,
-    explanation: `A negative power is 1 over the positive power: ${power2} = 1 &#247; `
-      + `{{${A2}}}<sup>{{${M2}}}/{{${N2}}}</sup>.<br>`
-      + `Root first: {{${A2}}}<sup>1/{{${N2}}}</sup> = {{${R2}}}, and {{${R2}}}<sup>{{${M2}}}</sup> = {{${V2}}}.<br>`
-      + `So the answer is <strong>1/{{${V2}}}</strong>.`,
+    explanation: `{{${EXPL2}}}`,
     traps: [
+      { answer_template: `{{${SWAP2_F}}}`, response: swap2Response(SWAP2_F) },
+      { answer_template: `{{${SWAP2_D}}}`, response: swap2Response(SWAP2_D) },
       {
         answer_template: `{{${V2}}}`,
         misconception: 'omitted_a_final_step',
@@ -184,11 +324,10 @@ const QUESTIONS = [
     tolerance: 0,
     question_template: `<p>Work out the value of <strong>${power3}</strong>. Give your answer as a fraction.</p>`,
     answer_template: `{{${ANS3}}}`,
-    explanation: `The minus means 1 over, which turns the fraction upside down: ${power3} = `
-      + `({{frac(${Q3}, ${P3})}})<sup>{{${M3}}}/{{${N3}}}</sup>.<br>`
-      + `{{${WORK3}}}<br>`
-      + `So the answer is <strong>{{${ANS3}}}</strong>.`,
+    explanation: `{{${EXPL3}}}`,
     traps: [
+      { answer_template: `{{${SWAP3_1}}}`, response: swap3Response(SWAP3_1) },
+      { answer_template: `{{${SWAP3_2}}}`, response: swap3Response(SWAP3_2) },
       {
         answer_template: `{{${NOFLIP3}}}`,
         misconception: 'omitted_a_final_step',
