@@ -107,7 +107,7 @@ describe('the rows', () => {
           if ('unread' in r) { problems.push(`${b.base}^${st.n}: ${w} unread`); continue }
           if (r.right) { problems.push(`${b.base}^${st.n}: ${w} marked right`); continue }
           // The working names the base, so a row worth the base itself is exempt.
-          const tokens = r.why.replace(/−/g, '-').match(/-?\d*\.?\d+/g) ?? []
+          const tokens: string[] = r.why.replace(/−/g, '-').match(/-?\d*\.?\d+/g) ?? []
           if (answer !== String(b.base) && tokens.includes(answer)) problems.push(`${b.base}^${st.n}: ${w} gives ${answer}: ${r.why}`)
           if (r.misconception && !known.has(r.misconception)) problems.push(`unknown misconception ${r.misconception}`)
         }
