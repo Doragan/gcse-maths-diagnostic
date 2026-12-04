@@ -659,8 +659,9 @@ export type Block =
    *      itself: b² = b × b = [box], then the row above it, and so on;
    *   2. in words or symbols, what takes a row to the one ABOVE it — then,
    *      only once that is right, to the one BELOW;
-   *   3. the `down` rows, one at a time below the lowest typed, each worked
-   *      as the row above ÷ the base — on past b¹ to b⁰ and the negative powers.
+   *   3. the `down` rows, one at a time below the lowest typed: b¹ as one b
+   *      on its own, like the rows above it, then from b⁰ on each worked as
+   *      the row above ÷ the base, where there are no b's left to multiply.
    *
    * lib/skills/ladder.ts marks every step and reads the free text.
    */
