@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { allDraws, controlValues, tableOrder } from './investigation'
+import { allDraws } from './investigation'
 import { fractionalAndNegativeIndicesInvestigation as inv, sup, vulgar } from '../../data/investigations/fractionalAndNegativeIndices'
 import type { Block, Stage } from '../../data/investigations/types'
-import { ladderSteps, ladderRowResponse, rowWorking, rowValue } from './ladder'
+import {
+  ladderSteps, ladderRowResponse, rowWorking, rowValue, splitRoot, splitStepResponse, splitRowResponse, splitValue,
+} from './ladder'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Negative and fractional indices: every number it shows is the right number,
@@ -23,8 +25,6 @@ const mistake = (b: Block) => {
   if (b.kind !== 'mistake') throw new Error(`expected a mistake, got ${b.kind}`)
   return b
 }
-/** The whole numbers written in a line, minus signs and all. */
-const numbers = (text: string) => (text.replace(/−/g, '-').match(/-?\d+/g) ?? []).map(Number)
 /** The base of a line's power: 27 in 27^{⅔}. */
 const base = (text: string) => Number(/^(\d+)/.exec(text)![1])
 
@@ -106,103 +106,117 @@ describe('section 1: powers of 10', () => {
 })
 
 describe('section 2: other bases', () => {
-  it('shows every power as the one above divided by the base, and the value right', () => {
+  /** A row's number from how the ladder writes it: 9, or {1/9}. */
+  const read = (text: string) => {
+    const m = /^\{1\/(\d+)\}$/.exec(text)
+    return m ? 1 / Number(m[1]) : Number(text)
+  }
+
+  it('is the ladder for another base, asking only the rule going down', () => {
+    each((stages, where) => {
+      const [ladder] = blocks(stages[1])
+      if (ladder?.kind !== 'ladder') throw new Error(`${where}: expected the ladder`)
+      expect(blocks(stages[1]).length, where).toBe(1)
+      expect([2, 3, 4, 5], where).toContain(ladder.base)
+      expect(stages[1].predict, where).toBeUndefined()
+      expect(stages[1].control, where).toBeUndefined()
+      expect(ladderSteps(ladder).map(s => (s.kind === 'row' ? s.n : s.dir)), where)
+        .toEqual([2, 3, 4, 'down', 1, 0, -1, -2])
+    })
+  })
+
+  it('works every row out right, a negative power as a fraction and only a fraction', () => {
     const problems: string[] = []
     each((stages, where) => {
-      const s = stages[1]
-      const c = s.control!
-      const a = Number(s.ask.match(/powers of (\d+)/)![1])
-      for (const v of controlValues(c)) {
-        const [power, value, above] = c.row!(v)
-        if (power !== `${a}${sup(v)}`) problems.push(`${where} ${v}: power "${power}"`)
-        const shown = value.includes('/') ? 1 / Number(value.split('/')[1]) : Number(value)
-        if (Math.abs(shown - a ** v) > 1e-12) problems.push(`${where} ${v}: ${value} is not ${a ** v}`)
-        // "a^(v+1) ÷ a = <the one above> ÷ a", and the one above is right too.
-        const up = above.split(' = ')[1].split(' ÷ ')[0]
-        const upValue = up.includes('/') ? 1 / Number(up.split('/')[1]) : Number(up)
-        if (Math.abs(upValue / a - a ** v) > 1e-12) problems.push(`${where} ${v}: "${above}" does not give ${value}`)
+      const ladder = blocks(stages[1])[0]
+      if (ladder.kind !== 'ladder') return
+      const a = ladder.base
+      for (const n of [...ladder.up, ...ladder.down]) {
+        const working = rowWorking(ladder, n)
+        const made = working.includes('÷')
+          ? working.split(' ÷ ').map(read).reduce((x, y) => x / y)
+          : working.split(' × ').map(Number).reduce((x, y) => x * y)
+        if (Math.abs(made - a ** n) > 1e-12) problems.push(`${where} ${a}^${n}: ${working} makes ${made}`)
+        const shown = rowValue(ladder, n)
+        if (n < 0 && shown !== `{1/${a ** -n}}`) problems.push(`${where} ${a}^${n}: shown as ${shown}`)
+        if (Math.abs(read(shown) - a ** n) > 1e-12) problems.push(`${where} ${a}^${n}: ${shown}`)
+        if (n < 0) {
+          const typed = ladderRowResponse(ladder, n, `1/${a ** -n}`)
+          if (!('right' in typed) || !typed.right) problems.push(`${where} ${a}^${n}: 1/${a ** -n} refused`)
+        }
       }
-      // At most 30 ones on a bar, and below zero as far as above.
-      expect(a ** c.domain.max, where).toBeLessThanOrEqual(30)
-      expect(c.domain.min, where).toBe(-c.domain.max)
     })
-    expect(problems.slice(0, 10)).toEqual([])
+    expect(problems).toEqual([])
   })
 
-  it('lists the powers highest first, whatever order they were tried in', () => {
-    each((stages, where) => {
-      const c = stages[1].control!
-      expect(c.order, where).toBe('descending')
-      expect(tableOrder(c, [2, -2, 0, -1, 2]), where).toEqual([2, 0, -1, -2])
-    })
-    // And a control that does not say keeps the order tried.
-    expect(tableOrder({ ...inv.build(draws[0])[1].control!, order: undefined }, [2, -2, 0])).toEqual([2, -2, 0])
+  it('asks for a fraction again when a rounded decimal is typed', () => {
+    const ladder = { kind: 'ladder' as const, label: 'l', intro: 'i', base: 3, up: [2, 3, 4], down: [1, 0, -1, -2] }
+    expect(ladderRowResponse(ladder, -1, '0.33')).toEqual({ unread: expect.stringMatching(/fraction/) })
+    expect(ladderRowResponse(ladder, -2, '0.11')).toEqual({ unread: expect.stringMatching(/fraction/) })
   })
 
-  it('opens the rule only on a power of 0 and a negative one', () => {
+  it('names the reciprocal with the numbers on this ladder', () => {
     each((stages, where) => {
-      const cov = stages[1].control!.coverage
-      expect(cov([2, 1, 3]), where).not.toBeNull()
-      expect(cov([-1, -2, 1]), where).not.toBeNull()
-      expect(cov([2, 0, 1]), where).not.toBeNull()
-      expect(cov([2, 0, -1]), where).toBeNull()
-    })
-  })
-
-  it('draws a positive power as ones and a negative power as one part of 1', () => {
-    each((stages, where) => {
-      const c = stages[1].control!
-      const a = Number(stages[1].ask.match(/powers of (\d+)/)![1])
-      const words = (v: number) => (c.render!([v], 0).labels ?? []).map(l => l.text)
-      expect(words(2), where).toContain(`${a}² = ${a ** 2}: ${a ** 2} ones`)
-      expect(words(-2), where).toContain(`${a}⁻² = {1/${a ** 2}}: one of the ${a ** 2} parts`)
-      expect(words(0), where).toContain(`${a}⁰ = 1`)
+      const ladder = blocks(stages[1])[0]
+      if (ladder.kind !== 'ladder') return
+      const a = ladder.base
+      expect(stages[1].naming!.means, where).toContain(`${a}² = ${a ** 2} and ${a}⁻² = {1/${a ** 2}}`)
     })
   })
 })
 
 describe('section 3: half a power', () => {
-  it('gives every number its power ½, exactly when it is whole', () => {
+  const splits = (stage: Stage) => blocks(stage).flatMap(b => (b.kind === 'split' ? [b] : []))
+
+  it('splits a square\'s row in two, then a cube\'s in three, then asks one with no ladder', () => {
+    each((stages, where) => {
+      expect(blocks(stages[2]).map(b => b.kind), where).toEqual(['split', 'split', 'solve'])
+      const [halves, thirds] = splits(stages[2])
+      expect([halves.parts, thirds.parts], where).toEqual([2, 3])
+      expect(splitRoot(halves) ** 2, where).toBe(halves.base)
+      expect(splitRoot(thirds) ** 3, where).toBe(thirds.base)
+      expect(stages[2].predict, where).toBeUndefined()
+      expect(stages[2].control, where).toBeUndefined()
+    })
+  })
+
+  it('takes the root as each step, and each row in between as the row below times it', () => {
     const problems: string[] = []
     each((stages, where) => {
-      const c = stages[2].control!
-      for (const v of controlValues(c)) {
-        const root = c.row!(v)[1]
-        const r = Number(root.replace('…', ''))
-        if (root.endsWith('…') ? Math.abs(r - Math.sqrt(v)) > 0.006 : r * r !== v) problems.push(`${where} ${v}: ${root}`)
+      for (const b of splits(stages[2])) {
+        const r = splitRoot(b)
+        const step = splitStepResponse(b, String(r))
+        if (!('right' in step) || !step.right) problems.push(`${where} ${b.base}: × ${r} refused`)
+        // The power taken as a multiplier is never the root: 9 ÷ 2, 27 ÷ 3.
+        for (const typed of [`${b.base}/${b.parts}`, String(+(b.base / b.parts).toFixed(2))]) {
+          const shared = splitStepResponse(b, typed)
+          if (!('right' in shared) || shared.right || shared.misconception !== 'power_confused_with_multiply') {
+            problems.push(`${where} ${b.base}: ${typed} not named`)
+          }
+        }
+        for (let j = 1; j < b.parts; j++) {
+          if (splitValue(b, j) !== r ** j) problems.push(`${where} ${b.base}: row ${j}`)
+          const row = splitRowResponse(b, j, String(r ** j))
+          if (!('right' in row) || !row.right) problems.push(`${where} ${b.base}: row ${j} refused`)
+        }
+        if (!b.after.includes(`${Array.from({ length: b.parts }, () => r).join(' × ')} = ${b.base}`)) {
+          problems.push(`${where} ${b.base}: after "${b.after}"`)
+        }
       }
-      expect(c.coverage([16, 25]), where).not.toBeNull()
-      expect(c.coverage([16, 20]), where).toBeNull()
     })
-    expect(problems.slice(0, 10)).toEqual([])
+    expect(problems).toEqual([])
   })
 
-  it('predicts on a square number whose root is not a number in the question', () => {
+  it('has them type a cube root of their own: right, and each wrong number named for what it did', () => {
     each((stages, where) => {
-      const pr = stages[2].predict!
-      if (pr.on.kind !== 'choice') throw new Error('expected a choice')
-      const b = base(pr.prompt)
-      const right = Number(pr.on.options[pr.on.correct])
-      expect(right * right, where).toBe(b)
-      expect(numbers(stages[2].ask).filter(n => n !== b && n !== 2 && n !== 3 && n !== 5), where).not.toContain(right)
-    })
-  })
-
-  it('works the cube root through, then asks for one: right, and each wrong line wrong', () => {
-    each((stages, where) => {
-      const [worked, own] = blocks(stages[2]).map(solve)
-      const c = base(worked.start)
-      const rc = Number(/= (\d+)$/.exec(worked.steps.at(-1)!.line)![1])
-      expect(rc ** 3, where).toBe(c)
+      const own = solve(blocks(stages[2])[2])
+      const thirds = splits(stages[2])[1]
       const d = base(own.start)
-      expect(d, where).not.toBe(c)
-      const step = own.steps[0]
-      const rd = Number(/= (\d+)$/.exec(step.line)![1])
-      expect(rd ** 3, where).toBe(d)
-      if (step.ask?.kind !== 'choose') throw new Error('expected a choice')
-      for (const w of step.ask.wrong) expect(w.line, where).not.toBe(step.line)
-      // A third of d is never the cube root (27 ÷ 3 = 9, not 3).
-      expect(d / 3, where).not.toBe(rd)
+      expect(d, where).not.toBe(thirds.base)
+      const ask = own.steps[0].ask
+      if (ask?.kind !== 'type') throw new Error('expected a typed step')
+      expect(ask.answer ** 3, where).toBe(d)
+      for (const w of ask.wrong ?? []) expect(w.value, where).not.toBe(ask.answer)
     })
   })
 })

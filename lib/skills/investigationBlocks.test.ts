@@ -101,13 +101,21 @@ function checkLadder(b: Extract<Block, { kind: 'ladder' }>, where: string, probl
   }
   if (b.down.length === 0 || b.down[0] !== b.up[0] - 1) problems.push(`${where}: the down rows do not start just below the first`)
   if (b.down.some((n, j) => j > 0 && n !== b.down[j - 1] - 1)) problems.push(`${where}: down rows ${b.down.join(', ')}`)
+  // Going down is what carries the ladder past b¹, so it is always asked.
+  if (b.rules && (!b.rules.includes('down') || new Set(b.rules).size !== b.rules.length)) problems.push(`${where}: rules ${b.rules.join(', ')}`)
 }
 
 function checkBlock(b: Block, where: string, problems: string[]) {
   if (!b.label.trim() || !b.intro.trim()) problems.push(`${where}: no label or intro`)
-  if (b.kind !== 'ratioTable' && b.kind !== 'ladder' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
+  if (b.kind !== 'ratioTable' && b.kind !== 'ladder' && b.kind !== 'split' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
   if (b.kind === 'ratioTable') checkTable(b, where, problems)
   if (b.kind === 'ladder') checkLadder(b, where, problems)
+  if (b.kind === 'split') {
+    // Every step a whole number, so the rows in between can be typed exactly.
+    const r = Math.round(b.base ** (1 / b.parts))
+    if (r < 2 || r ** b.parts !== b.base) problems.push(`${where}: ${b.base} is not a whole number to the power ${b.parts}`)
+    if (!b.after.trim()) problems.push(`${where}: nothing said after`)
+  }
   if (b.kind === 'solve') {
     if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
     b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))

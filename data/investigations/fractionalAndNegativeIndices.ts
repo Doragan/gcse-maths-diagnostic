@@ -1,8 +1,4 @@
 import type { Block, Investigation, Params, Stage } from './types'
-import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
-import { barModelGrid, fitLabel } from '../../lib/skills/investigationFigures'
-import type { BarModel } from '../../lib/skills/investigationFigures'
-import { colors } from '../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Negative and fractional indices — the seventh investigation, and the first
@@ -19,12 +15,13 @@ import { colors } from '../../lib/styles'
 //      past 10¹: 10⁰ = 1, 10⁻¹ = 0.1 = 1/10. Ten first because the
 //      numbers below 1 are ones the student already knows (the reviewer's own
 //      way in, 2026-12-04).
-//   2. Other bases — was 10 special? Keep dividing by the base past a¹, and
-//      a⁰ = 1 and a⁻ⁿ = 1/aⁿ fall out for any base. Seen as bars: a positive
-//      power is that many ones, a negative power one part of one.
-//   3. Half a power — a^½ × a^½ = a¹, so a^½ is the number that multiplies by
-//      itself to make a: the side of a square of area a. Then thirds, the
-//      same way, worked through.
+//   2. Other bases — was 10 special? The same ladder for a = 2, 3, 4 or 5:
+//      only the rule down is asked this time, and on past a¹ a⁰ = 1 and
+//      a⁻ⁿ = 1/aⁿ fall out for any base, typed as fractions.
+//   3. Half a power — the ladder's row from a⁰ = 1 to a¹ = a split into two
+//      equal steps, the same multiplication twice: a^½ is the number that
+//      makes a when it multiplies by itself. Then three steps for a^⅓, and
+//      one of their own with no ladder.
 //   4. Root first — a power like ⅔ is a root and a power together; two ways
 //      compared, then two of their own, one negative.
 //   5. Spot the mistake — a negative power made negative, and a square done
@@ -84,10 +81,6 @@ export const vulgar = (m: number, n: number) => VULGAR[`${m}/${n}`] ?? `${m}/${n
 
 const ROOT: Readonly<Record<number, string>> = { 2: 'square root', 3: 'cube root', 4: 'fourth root', 5: 'fifth root' }
 const POWER: Readonly<Record<number, string>> = { 2: 'square', 3: 'cube', 4: 'fourth power' }
-
-/** The kinds of piece: one, and the power. Every piece is named too, never only coloured. */
-const ONE = colors.primary
-const THE_POWER = colors.warning
 
 // ─── Stage 1: powers of 10 ───────────────────────────────────────────────────
 //
@@ -159,136 +152,33 @@ function powersOfTen(): Stage {
 
 // ─── Stage 2: other bases ───────────────────────────────────────────────────
 //
-// Going down the powers of a divides by a each time. Carried on past a¹ —
-// which is all a⁰ and a negative power are — a⁰ = a ÷ a = 1 and a⁻ⁿ = 1/aⁿ.
-// Drawn against a bar of 1: a positive power is that many ones, a negative
-// power one of that many equal parts of one, so 3² and 3⁻² are the same 9
-// seen from both sides.
+// The same ladder as section 1, for the powers of a (review, 2026-12-04): a²
+// to a⁴ typed going up, then what takes a row down — asked on its own this
+// time, since going up was found in section 1 — and on down past a¹ to a⁰ = 1
+// and the negative powers, typed as fractions: 1/3 never stops as a decimal.
+// It replaced a guess at a⁰, a box to try powers in, and bars of ones against
+// parts of 1 — the old section 1's shape again, for another number.
 
-/** The base. Each draws its powers up to the most that still fit as ones on a bar. */
+/** The base. */
 const S1 = [2, 3, 4, 5] as const
-/** The highest power drawn of each base: a bar of at most 30 ones. */
-const topPower = (a: number) => Math.floor(Math.log(30) / Math.log(a) + 1e-9)
-
-const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
-const AY: RenderedAxis = { min: 0, max: 30, step: 6, label: '' }
-const BAR_X = 6
-const BAR_W = 60
-const BAR_H = 5
-const BAR_Y = [20, 7] as const
-
-/** a to the n as plain text: 8, or 1/9. */
-const valuePlain = (a: number, n: number) => (n >= 0 ? String(a ** n) : `1/${a ** -n}`)
-/** a to the n for prose and figure labels: 8, or a stacked {1/9}. */
-const valueProse = (a: number, n: number) => (n >= 0 ? String(a ** n) : `{1/${a ** -n}}`)
-
-/**
- * aⁿ against a bar of 1. A positive power: the bottom bar grows from one 1 to
- * aⁿ of them. A negative power: 1 cut into a^|n| equal parts, and the bottom
- * bar shrinks from the whole of 1 to one part.
- */
-function onesBars(a: number, n: number): RenderedGrid {
-  const k = a ** Math.abs(n)
-  const labels: GridLabel[] = []
-  const bars: BarModel[] = []
-  const left = BAR_X
-  const head = (text: string, x: number, y: number) =>
-    labels.push({ x: fitLabel(x, text, AX), y: y + BAR_H, text, dy: -6 })
-  if (n >= 0) {
-    const u = BAR_W / k
-    bars.push({ y: BAR_Y[0], height: BAR_H, pieces: [{ from: left, to: left + u, fill: 'light', tone: ONE }] })
-    head('1', left + u / 2, BAR_Y[0])
-    bars.push({
-      y: BAR_Y[1],
-      height: BAR_H,
-      pieces: [{
-        from: left, to: left + BAR_W, fill: 'shaded', tone: THE_POWER,
-        ...(k > 1 ? { grow: { from: u, start: 0.2, end: 1.2 } } : {}),
-      }],
-      dividers: Array.from({ length: k - 1 }, (_, j) => left + (j + 1) * u),
-    })
-    head(n === 0 ? `${a}⁰ = 1` : `${a}${sup(n)} = ${k}: ${k} ones`, left + BAR_W / 2, BAR_Y[1])
-  } else {
-    const part = BAR_W / k
-    bars.push({
-      y: BAR_Y[0],
-      height: BAR_H,
-      pieces: [{ from: left, to: left + BAR_W, fill: 'light', tone: ONE }],
-      dividers: Array.from({ length: k - 1 }, (_, j) => left + (j + 1) * part),
-    })
-    head(`1, cut into ${k} equal parts`, left + BAR_W / 2, BAR_Y[0])
-    bars.push({
-      y: BAR_Y[1],
-      height: BAR_H,
-      pieces: [{
-        from: left, to: left + part, fill: 'shaded', tone: THE_POWER,
-        grow: { from: BAR_W, start: 0.2, end: 1.2 },
-      }],
-    })
-    // Over the one part, not centred on the page: across the middle it read as
-    // belonging to nothing (seen live, 2026-12-03). fitLabel keeps it on the figure.
-    head(`${a}${sup(n)} = ${valueProse(a, n)}: one of the ${k} parts`, left + part / 2, BAR_Y[1])
-  }
-  const working = n > 0
-    ? `${a}${sup(n)} = ${Array.from({ length: n }, () => a).join(' × ')} = ${k}`
-    : n === 0
-      ? `${a}⁰ = ${a}¹ ÷ ${a} = 1`
-      : `${a}${sup(n)} = 1 ÷ ${a}${sup(-n)} = ${valueProse(a, n)}`
-  labels.push({ x: fitLabel(AX.max / 2, working, AX), y: BAR_Y[1], text: working, dy: 15, appear: 1.2 })
-  return barModelGrid({ x: AX, y: AY, bars, labels })
-}
 
 function otherBases(p: Params): Stage {
   const a = S1[p.s1]
-  const top = topPower(a)
-  const down = [2, 1].map(n => `${a}${sup(n)} = ${a ** n}`).join(', ')
   return {
     title: 'Other bases',
-    ask: `Does the same happen with other numbers? Going down the powers of ${a}, each one is the one above it divided by ${a}: `
-      + `${down}. What happens if you keep going, below ${a}¹?`,
-    coldAsk: `Going down the powers of ${a}, each one is the one above it divided by ${a}: ${down}. `
-      + `What happens if you keep going, below ${a}¹?`,
-    axes: { x: AX, y: AY },
-    predict: {
-      prompt: `So what is ${a}⁰?`,
-      on: {
-        kind: 'choice',
-        options: ['1', '0', String(a)],
-        correct: 0,
-        wrong: [
-          '',
-          `0 reads ${a}⁰ as ${a} × 0, as if the power multiplied.`,
-          `${a} is ${a}¹ again: the power went down and the number did not.`,
-        ],
-      },
-      right: `${a}⁰ = 1.`,
-      explain: [
-        `Each step down divides by ${a}: ${a}² = ${a ** 2}, and ${a}¹ = ${a ** 2} ÷ ${a} = ${a}.`,
-        `One more step down: ${a}⁰ = ${a} ÷ ${a} = 1.`,
-      ],
-    },
-    control: {
-      name: 'power',
-      verb: 'try',
-      prompt: `Type any power of ${a} — positive, zero or negative — and see it against a bar of 1.`,
-      hint: `A whole number from −${top} to ${top}.`,
-      domain: { min: -top, max: top, step: 1 },
-      suggest: [2, 1],
-      // Before a try, the first power: a ones.
-      render: (drawn, current) => onesBars(a, drawn[current] ?? 1),
-      label: v => `${a}${sup(v)} = ${valuePlain(a, v)}`,
-      row: v => [`${a}${sup(v)}`, valuePlain(a, v), `${a}${sup(v + 1)} ÷ ${a} = ${valuePlain(a, v + 1)} ÷ ${a}`],
-      // Highest power first, whatever order they were tried in, so "the one
-      // above" is the row above wherever the powers run on (seen live,
-      // 2026-12-03: in the order typed, the pattern did not show).
-      order: 'descending',
-      coverage: drawn => {
-        if (!drawn.includes(0)) return 'Now try a power of 0.'
-        if (!drawn.some(v => v < 0)) return 'Now try a negative power.'
-        return new Set(drawn).size < 3 ? 'Try one more power, to see the pattern carry on.' : null
-      },
-    },
-    observe: { headers: ['power', 'value', `the one above, ÷ ${a}`] },
+    ask: `Does the same happen with other numbers? Here is the ladder for the powers of ${a}. Fill it in, and `
+      + `see what happens below ${a}¹.`,
+    coldAsk: `Here is a ladder for the powers of ${a}: each row is a power of ${a}, written as an ordinary number. `
+      + `Fill it in, and see what happens below ${a}¹.`,
+    blocks: [{
+      kind: 'ladder',
+      label: `The ladder for ${a}`,
+      intro: `A power says how many ${a}s are multiplied together: ${a}² is two of them.`,
+      base: a,
+      up: [2, 3, 4],
+      down: [1, 0, -1, -2],
+      rules: ['down'],
+    }],
     conclude: {
       // "Any number except 0": 0⁰ and 0⁻¹ are not defined, and a rule stated
       // for all numbers has to be true of all of them (review lesson 8).
@@ -299,7 +189,7 @@ function otherBases(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `Your table says otherwise: ${a}⁰ came out as ${a}¹ ÷ ${a}, and any number divided by itself is 1.`,
+            `Your ladder says otherwise: ${a}⁰ came out as ${a} ÷ ${a}, and any number divided by itself is 1.`,
           ],
           misconception: ['', 'power_confused_with_multiply'],
         },
@@ -325,7 +215,7 @@ function otherBases(p: Params): Stage {
       label: 'Concept',
       term: 'reciprocal',
       means: `1 over a number is its reciprocal. A negative power is the reciprocal of the positive one: `
-        + `on your bars, ${a}² is ${a ** 2} ones and ${a}⁻² is one of ${a ** 2} parts of 1.`,
+        + `on your ladder, ${a}² = ${a ** 2} and ${a}⁻² = {1/${a ** 2}}.`,
       elsewhere: '*Reciprocal* is from the Latin for going back and forth, as in *reciprocate*: '
         + 'two numbers that undo each other, like 4 and {1/4}.',
       onThePaper: 'Write 5⁻² as a fraction. / Find the value of 7⁰.',
@@ -340,103 +230,60 @@ function otherBases(p: Params): Stage {
 
 // ─── Stage 3: half a power ───────────────────────────────────────────────────
 //
-// Multiplying adds the powers, so a^½ × a^½ = a^(½ + ½) = a¹ = a: a^½ is the
-// number that makes a when two of it multiply — the side of a square whose
-// area is a. Any number, not only square ones: 10 has a side of 3.16…, and
-// that is 10^½ too. Then thirds the same way, worked through: three of a^⅓
-// multiply to a, the cube root.
+// On the ladder, one row up from b⁰ = 1 to b¹ = b multiplies by b. Split that
+// row into two equal steps, the same multiplication twice, and each step is
+// the number that makes b when it multiplies by itself: the row halfway, b^½,
+// is the square root. Three equal steps make the cube root, b^⅓, with b^⅔ the
+// row above it. This is a^½ × a^½ = a¹ — multiplying adds the powers — on the
+// ladder the student already has (review, 2026-12-04: it replaced a guess at
+// b^½, a box to try numbers in, and squares drawn by area).
 
-/** [the square number predicted on, the cube worked through, the cube to try]. */
+/** [the square split in two, the cube split in three, the cube to try]. */
 const S2 = [[9, 8, 27], [16, 27, 64], [25, 64, 8], [36, 125, 27]] as const
-
-const AY_SQUARE: RenderedAxis = { min: 0, max: 54, step: 6, label: '' }
-/** Axis units to one unit of length: a side of 10 (area 100) is 40 units, as tall as fits. */
-const SQ = 4
-const SQ_Y = 6
-
-/** A root to 2 decimal places with an ellipsis, or exactly when it is whole. */
-const rootText = (v: number, n = 2) => {
-  const r = v ** (1 / n)
-  const whole = Math.round(r)
-  return Math.abs(whole ** n - v) < 1e-9 ? String(whole) : `${r.toFixed(2)}…`
-}
-const isSquare = (v: number) => Number.isInteger(Math.round(Math.sqrt(v))) && Math.round(Math.sqrt(v)) ** 2 === v
-
-/**
- * A square of area v, its side v^½. A square number is drawn as rows of unit
- * squares — 9 of them, 3 by 3 — so the side can be counted; any other has a
- * side that is not whole, and is drawn whole.
- */
-function squareOf(v: number): RenderedGrid {
-  const r = Math.sqrt(v)
-  const side = r * SQ
-  const x0 = AX.max / 2 - side / 2
-  const bars: BarModel[] = []
-  if (isSquare(v)) {
-    const n = Math.round(r)
-    for (let i = 0; i < n; i++) {
-      bars.push({
-        y: SQ_Y + i * SQ,
-        height: SQ,
-        pieces: [{ from: x0, to: x0 + side, fill: 'light', tone: ONE }],
-        dividers: Array.from({ length: n - 1 }, (_, j) => x0 + (j + 1) * SQ),
-        // A row at a time, from the bottom: the square built up.
-        appear: 0.1 + (0.8 * i) / n,
-      })
-    }
-  } else {
-    bars.push({ y: SQ_Y, height: side, pieces: [{ from: x0, to: x0 + side, fill: 'light', tone: ONE }], appear: 0.1 })
-  }
-  const exact = isSquare(v)
-  const s = rootText(v)
-  const labels: GridLabel[] = [
-    { x: fitLabel(AX.max / 2, `area ${v}`, AX), y: SQ_Y + side, text: `area ${v}`, dy: -6 },
-    {
-      x: fitLabel(AX.max / 2, `side √${v} = ${s}`, AX), y: SQ_Y, text: `side √${v} = ${s}`, dy: 15, appear: 1,
-    },
-  ]
-  if (exact) labels.push({ x: fitLabel(AX.max / 2, `${s} × ${s} = ${v}`, AX), y: SQ_Y, text: `${s} × ${s} = ${v}`, dy: 30, appear: 1 })
-  return barModelGrid({ x: AX, y: AY_SQUARE, bars, labels })
-}
 
 function halfAPower(p: Params): Stage {
   const [b, c, d] = S2[p.s2]
   const rb = Math.round(Math.sqrt(b))
   const rc = Math.round(Math.cbrt(c))
   const rd = Math.round(Math.cbrt(d))
-  const third: Block = {
-    kind: 'solve',
-    label: 'Worked example: a third',
-    intro: 'Three thirds make a whole, so three of a power of ⅓ multiply to the whole number.',
-    start: `${c}^{⅓} × ${c}^{⅓} × ${c}^{⅓}`,
-    steps: [
-      { move: 'Multiplying adds the powers', line: `= ${c}^{⅓ + ⅓ + ⅓}` },
-      { move: 'Three thirds make 1', line: `= ${c}¹ = ${c}` },
-      { move: `${rc} × ${rc} × ${rc} = ${c}`, line: `So ${c}^{⅓} = ${rc}` },
-    ],
-    after: `${c}^{⅓} = ${rc}: the cube root of ${c}.`,
+  const halves: Block = {
+    kind: 'split',
+    label: 'Halfway up a row',
+    intro: `On the ladder for ${b}, one row up from ${b}⁰ = 1 to ${b}¹ = ${b} multiplies by ${b}. Halfway up `
+      + `that row is ${b}^{½}: two equal steps, each multiplying by the same number.`,
+    base: b,
+    parts: 2,
+    after: `${rb} × ${rb} = ${b}, so ${b}^{½} = ${rb}: the number that makes ${b} when it multiplies by itself.`,
   }
-  const thirdOwn: Block = {
+  const thirds: Block = {
+    kind: 'split',
+    label: 'A third of a row',
+    intro: `Now the ladder for ${c}, and its row from ${c}⁰ = 1 to ${c}¹ = ${c} split into three equal steps: `
+      + `${c}^{⅓}, then ${c}^{⅔}.`,
+    base: c,
+    parts: 3,
+    after: `${rc} × ${rc} × ${rc} = ${c}, so ${c}^{⅓} = ${rc}: the number that makes ${c} when three of it multiply.`,
+  }
+  const own: Block = {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'Choose the line that is right.',
+    intro: `No ladder this time: three of ${d}^{⅓} multiply to make ${d}.`,
     start: `${d}^{⅓}`,
     steps: [{
-      move: `Three of it multiply to make ${d}`,
+      move: `${rd} × ${rd} × ${rd} = ${d}`,
       line: `${d}^{⅓} = ${rd}`,
       ask: {
-        kind: 'choose',
+        kind: 'type',
+        before: `${d}^{⅓} = `,
+        answer: rd,
+        after: '',
         wrong: [
-          {
-            line: `${d}^{⅓} = ${d % 3 === 0 ? d / 3 : `{${d}/3}`}`,
-            why: `That is a third of ${d}: the ⅓ taken as a multiplier.`,
-            misconception: 'power_confused_with_multiply',
-          },
-          {
-            line: `${d}^{⅓} = √${d}`,
-            why: `That is the square root: two of it multiply to ${d}, and a power of ⅓ needs three.`,
-            misconception: '',
-          },
+          ...(d % 3 === 0 ? [{
+            value: d / 3, why: `That is a third of ${d}: the ⅓ taken as a multiplier.`, misconception: 'power_confused_with_multiply',
+          }] : []),
+          ...(Number.isInteger(Math.sqrt(d)) ? [{
+            value: Math.sqrt(d), why: `That is the square root: two of it multiply to ${d}, and a power of ⅓ needs three.`, misconception: '',
+          }] : []),
         ],
       },
     }],
@@ -444,47 +291,9 @@ function halfAPower(p: Params): Stage {
   }
   return {
     title: 'Half a power',
-    ask: `Multiplying adds the powers: ${b}² × ${b}³ = ${b}⁵. So what could a power of ½ mean? `
-      + `Think about ${b}^{½} × ${b}^{½}.`,
-    axes: { x: AX, y: AY_SQUARE },
-    predict: {
-      prompt: `${b}^{½} is…`,
-      on: {
-        kind: 'choice',
-        options: [String(rb), String(b / 2), String(b * b)],
-        correct: 0,
-        wrong: [
-          '',
-          `${b / 2} is half of ${b}: the ½ taken as a multiplier.`,
-          `${b * b} is ${b}²: the power 2, not ½.`,
-        ],
-      },
-      right: `${b}^{½} = ${rb}.`,
-      explain: [
-        `Multiplying adds the powers, so ${b}^{½} × ${b}^{½} = ${b}^{½ + ½} = ${b}¹ = ${b}.`,
-        `So ${b}^{½} is the number that makes ${b} when two of it multiply: ${rb} × ${rb} = ${b}.`,
-      ],
-    },
-    control: {
-      name: 'number',
-      verb: 'try',
-      prompt: 'Type any number, and see the square it is the area of. Its power ½ is the side.',
-      hint: 'A whole number from 1 to 100.',
-      domain: { min: 1, max: 100, step: 1 },
-      suggest: [16, 20],
-      render: (drawn, current) => squareOf(drawn[current] ?? b),
-      label: v => `${v}, side ${rootText(v)}`,
-      row: v => [String(v), rootText(v), isSquare(v)
-        ? `${rootText(v)} × ${rootText(v)} = ${v}`
-        : `${rootText(v)} × ${rootText(v)} ≈ ${v}`],
-      coverage: drawn => {
-        if (new Set(drawn).size < 2) return 'Try a second number.'
-        if (!drawn.some(v => !isSquare(v))) return 'Now try a number that is not a square number.'
-        return null
-      },
-    },
-    observe: { headers: ['the number', 'its power ½', 'times itself'] },
-    blocks: [third, thirdOwn],
+    ask: 'A ladder of powers has a row for every whole power, each the row below multiplied by the base. '
+      + 'What goes halfway between two rows?',
+    blocks: [halves, thirds, own],
     conclude: {
       sentence: ['A power of ½ is the ', ', and a power of ⅓ is the ', '.'],
       slots: [
@@ -856,8 +665,8 @@ export const fractionalAndNegativeIndicesInvestigation: Investigation = {
       'check working with these powers for the two commonest slips',
     ],
   },
-  underConstruction: 'New, and still being checked. Its sections are not all the same shape: three change '
-    + 'a number, one compares two methods, and one hunts for mistakes.',
+  underConstruction: 'New, and still being checked. Its sections are not all the same shape: three build '
+    + 'a ladder of powers, one compares two methods, and one hunts for mistakes.',
   parameters: {
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
   },

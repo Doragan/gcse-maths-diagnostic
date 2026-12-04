@@ -674,6 +674,29 @@ export type Block =
       up: readonly number[]
       /** Then the powers carried on downward, from the row below the lowest of `up`: [1, 0, −1]. */
       down: readonly number[]
+      /**
+       * The rules asked for, in order — both by default. A ladder after the
+       * first may ask only the way it is going: down, for another base.
+       */
+      rules?: readonly ('up' | 'down')[]
+    }
+  /**
+   * One row of a ladder — base⁰ = 1 to base¹ = base, × base in one go — split
+   * into `parts` equal steps, each multiplying by the same number (review,
+   * 2026-12-04). The student finds that number, then types each row in
+   * between: 9^½ = 1 × 3. Two equal steps that make × 9 are × 3 twice, which is
+   * why a power of ½ is a square root — and three, a cube root.
+   *
+   * lib/skills/ladder.ts marks it. `base` must be a perfect square or cube.
+   */
+  | {
+      kind: 'split'
+      label: string
+      intro: string
+      base: number
+      parts: 2 | 3
+      /** Said once the last row is in. */
+      after: string
     }
 
 export type Investigation = {

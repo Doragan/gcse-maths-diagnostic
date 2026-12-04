@@ -18,11 +18,13 @@ export type LadderStep = { kind: 'row'; n: number } | { kind: 'rule'; dir: 'up' 
 
 export type LadderReply = { right: boolean; why: string; misconception: string }
 
-/** The up rows, the rule up, the rule down, then the down rows. */
+/** The rules a ladder asks for: both, unless it says which. */
+export const ladderRules = (b: Ladder): readonly ('up' | 'down')[] => b.rules ?? ['up', 'down']
+
+/** The up rows, the rule up, the rule down (or only the ones asked), then the down rows. */
 export const ladderSteps = (b: Ladder): LadderStep[] => [
   ...b.up.map(n => ({ kind: 'row' as const, n })),
-  { kind: 'rule', dir: 'up' },
-  { kind: 'rule', dir: 'down' },
+  ...(['up', 'down'] as const).filter(dir => ladderRules(b).includes(dir)).map(dir => ({ kind: 'rule' as const, dir })),
   ...b.down.map(n => ({ kind: 'row' as const, n })),
 ]
 
@@ -48,17 +50,33 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Ma
  */
 export function rowWorking(b: Ladder, n: number): string {
   if (n >= 1) return Array.from({ length: n }, () => String(b.base)).join(' × ')
-  return `${show(powerValue(b.base, n + 1))} ÷ ${b.base}`
+  return `${valueText(b, n + 1)} ÷ ${b.base}`
 }
 
 /**
- * A row's number as the ladder shows it once it is in: the decimal, and for a
- * negative power the fraction too — 0.01 = {1/100}.
+ * bⁿ as the working writes it: whole for a positive power; below 1, a decimal
+ * for 10 (0.01) and a fraction for any other base ({1/9}) — 1/3 never stops
+ * as a decimal, and a fraction is what the paper asks for.
+ */
+export function valueText(b: Ladder, n: number): string {
+  if (n >= 0 || b.base === 10) return show(powerValue(b.base, n))
+  return `{1/${b.base ** -n}}`
+}
+
+/**
+ * A row's number as the ladder shows it once it is in. A negative power of 10
+ * shows the fraction too — 0.01 = {1/100}; any other base is a fraction already.
  */
 export function rowValue(b: Ladder, n: number): string {
-  const v = show(powerValue(b.base, n))
-  return n < 0 ? `${v} = {1/${b.base ** -n}}` : v
+  const v = valueText(b, n)
+  return n < 0 && b.base === 10 ? `${v} = {1/${b.base ** -n}}` : v
 }
+
+/** Whether a row's box wants a fraction: a negative power of any base but 10. */
+export const wantsFraction = (b: Ladder, n: number) => n < 0 && b.base !== 10
+
+/** A fraction typed as a number, 1/10: not a sum still to work out. */
+const SIMPLE_FRACTION = /^\s*\d+\s*\/\s*\d+\s*$/
 
 /** "two 10s", not "2 10s". */
 const COUNT: Readonly<Record<number, string>> = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six' }
@@ -83,7 +101,7 @@ export const readRow = (raw: string) => readNumber(raw.replace(/(\d)[,\s](?=\d{3
 export function ladderRowResponse(b: Ladder, n: number, raw: string): LadderReply | { unread: string } {
   // A fraction is a number here (1/10 for 10⁻¹); any other sum — the working
   // typed back, 1 ÷ 10 — is not yet worked out.
-  if (typedSum(raw) && !/^\s*\d+\s*\/\s*\d+\s*$/.test(raw)) return { unread: 'Work it out, and type the number it makes.' }
+  if (typedSum(raw) && !SIMPLE_FRACTION.test(raw)) return { unread: 'Work it out, and type the number it makes.' }
   const value = readRow(raw)
   if (value === null) return { unread: 'Type a number: a whole number, a decimal, or a fraction with / for the line.' }
   const { base } = b
@@ -109,9 +127,13 @@ export function ladderRowResponse(b: Ladder, n: number, raw: string): LadderRepl
   }
 
   const prev = powerValue(base, n + 1)
-  const division = `${show(prev)} ÷ ${base}`
+  const division = rowWorking(b, n)
+  // 0.33 for {1/3}: the right number, rounded. Asked again as a fraction.
+  if (wantsFraction(b, n) && Math.abs(value - want) < 0.02 * want) {
+    return { unread: 'That is close, but rounded. Type it as a fraction, with / for the line, so it is exact.' }
+  }
   if (close(value, prev - base)) {
-    return wrong(`That's ${show(prev)} − ${base}. Going down a row divides by ${base}: ${division}.`,
+    return wrong(`That's ${valueText(b, n + 1)} − ${base}. Going down a row divides by ${base}: ${division}.`,
       'added_instead_of_operating')
   }
   if (n < 0 && close(value, -(base ** -n))) {
@@ -321,4 +343,70 @@ export function ruleResponse(b: Ladder, dir: 'up' | 'down', raw: string): Ladder
   if (up ? got < from : got > from) return wrong(wrongWay)
   return wrong(`${op} ${show(k)} would take ${show(from)} to ${show(got)}, not ${show(to)}.`,
     op === '+' || op === '−' ? 'added_instead_of_operating' : '')
+}
+
+// ─── A row split into equal steps ────────────────────────────────────────────
+
+export type Split = Extract<Block, { kind: 'split' }>
+
+/** The number each step multiplies by: the square or cube root of the base. */
+export const splitRoot = (b: Split) => Math.round(b.base ** (1 / b.parts))
+
+/** The power j/parts as the page writes it: 9^{½}, 8^{⅔}. Plain text for a label: "8 to the power 2/3". */
+const FRACTION: Readonly<Record<string, string>> = { '1/2': '½', '1/3': '⅓', '2/3': '⅔' }
+export const splitName = (b: Split, j: number) => `${b.base}^{${FRACTION[`${j}/${b.parts}`]}}`
+export const splitLabel = (b: Split, j: number) => `${b.base} to the power ${j}/${b.parts}`
+
+/** The row j steps up from 1: rootʲ. */
+export const splitValue = (b: Split, j: number) => splitRoot(b) ** j
+
+const TIMES: Readonly<Record<number, string>> = { 2: 'twice', 3: 'three times' }
+
+/** The working beside row j, once the step is known: the row below × the root. */
+export const splitWorking = (b: Split, j: number) => `${splitValue(b, j - 1)} × ${splitRoot(b)}`
+
+/**
+ * The response to the number typed for each step. Never gives it: a wrong one
+ * is told where it lands — "× 4 twice takes 1 to 16, not 9" — and which way to go.
+ */
+export function splitStepResponse(b: Split, raw: string): LadderReply | { unread: string } {
+  if (typedSum(raw) && !SIMPLE_FRACTION.test(raw)) return { unread: 'Type the number each step multiplies by, on its own.' }
+  const k = readNumber(raw)
+  if (k === null) return { unread: 'Type a number.' }
+  const { base, parts } = b
+  const wrong = (why: string, misconception = '') => ({ right: false, why, misconception })
+  if (close(k, splitRoot(b))) return { right: true, why: '', misconception: '' }
+  const times = TIMES[parts]
+  const lands = k ** parts
+  if (close(k, base)) {
+    return wrong(`× ${base} is the whole row in one go. It has to be ${parts} equal steps: × the same number ${times}.`)
+  }
+  // 8 ÷ 3 typed as 8/3 or rounded, 2.67: the same slip.
+  if (Math.abs(k - base / parts) < 0.01 * (base / parts)) {
+    return wrong(`${show(k)} is ${base} ÷ ${parts}: the row shared out as if the steps added. × ${show(k)} ${times} `
+      + `takes 1 to ${show(lands)}, not ${base}.`, 'power_confused_with_multiply')
+  }
+  if (k <= 1) return wrong(`× ${show(k)} never gets above 1. Going up from 1 to ${base}, each step has to make it bigger.`)
+  return wrong(`× ${show(k)} ${times} takes 1 to ${show(lands)}, not ${base}. `
+    + (lands < base ? 'Try a bigger number.' : 'Try a smaller number.'))
+}
+
+/** What "Show me" says, after two tries at the step. */
+export function splitStepAnswer(b: Split): string {
+  const r = splitRoot(b)
+  return `Each step multiplies by ${r}: ${Array.from({ length: b.parts }, () => r).join(' × ')} = ${b.base}.`
+}
+
+/** The response to row j typed. Never gives the number: only the working, already on screen. */
+export function splitRowResponse(b: Split, j: number, raw: string): LadderReply | { unread: string } {
+  if (typedSum(raw)) return { unread: 'Work it out, and type the number it makes.' }
+  const v = readNumber(raw)
+  if (v === null) return { unread: 'Type a number.' }
+  const wrong = (why: string, misconception = '') => ({ right: false, why, misconception })
+  if (close(v, splitValue(b, j))) return { right: true, why: '', misconception: '' }
+  if (close(v, (b.base * j) / b.parts)) {
+    return wrong(`That's ${j === 1 ? '' : `${j} `}${b.parts === 2 ? 'half' : 'third'}${j > 1 ? 's' : ''} of ${b.base}: `
+      + `the power taken as a multiplier. Each step multiplies: ${splitWorking(b, j)}.`, 'power_confused_with_multiply')
+  }
+  return wrong(`Multiply the row below by ${splitRoot(b)}: ${splitWorking(b, j)}.`)
 }
