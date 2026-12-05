@@ -426,6 +426,13 @@ export function splitRowResponse(b: Split, j: number, raw: string): LadderReply 
 
 const ROOT_NAME: Readonly<Record<number, string>> = { 2: 'square root', 3: 'cube root' }
 
+/** A fraction a student may call the step, as the response names it, and how many make the whole. */
+const FRACTION_WORDS: readonly (readonly [RegExp, string, number])[] = [
+  [/half|halve/, 'half', 2], [/third/, 'a third', 3], [/quarter|fourth/, 'a quarter', 4],
+  [/fifth/, 'a fifth', 5], [/sixth/, 'a sixth', 6], [/eighth/, 'an eighth', 8], [/ninth/, 'a ninth', 9],
+  [/tenth/, 'a tenth', 10],
+]
+
 /** The step's name, in the student's words: square root for two steps, cube root for three. */
 export const splitRootName = (b: Split) => ROOT_NAME[b.parts]
 
@@ -449,18 +456,23 @@ export function splitNameResponse(b: Split, raw: string): LadderReply | { unread
       + `${parts === 2 ? 'two' : 'three'}: ${many} = ${base}.`)
   }
   if (/\broot\b/.test(t)) return wrong(`A root, yes, but which one? ${many} = ${base}: ${COUNT[parts]} of ${r} multiply.`)
-  if (/half|halve|third/.test(t)) {
-    // What they named, which can happen to be right: 3 is a third of 9.
-    const [part, share] = /third/.test(t) ? ['a third', 3] : ['half', 2]
+  // Any fraction named, which can happen to be right: 3 is a third of 9, 4 a
+  // quarter of 16 (review, 2026-12-05).
+  const fraction = FRACTION_WORDS.find(([word]) => word.test(t))
+  if (fraction) {
+    const [, part, share] = fraction
     const fits = close(r * share, base)
     return wrong(`${r} ${fits ? 'is' : 'is not'} ${part} of ${base}${fits ? ', as it happens, but that is not why' : ''}: `
       + `${COUNT[parts]} ${r}s multiply to make ${base}, they do not add.`, 'power_confused_with_multiply')
+  }
+  if (/multiple/.test(t)) {
+    return wrong(`That is the other way round: ${base} is a multiple of ${r}. This name is for the number where ${many} = ${base}.`)
   }
   if (/squ|cub/.test(t)) {
     return wrong(`${r} ${parts === 2 ? 'squared' : 'cubed'} is ${base}: that goes from ${r} up to ${base}. `
       + `Coming back down, from ${base} to ${r}, has a name of its own.`)
   }
-  if (/factor/.test(t)) {
+  if (/factor|divisor|divides/.test(t)) {
     return wrong(`${r} is a factor of ${base}, but so is 1. This is the one where ${many} = ${base}.`)
   }
   if (/power|index|indices|exponent/.test(t)) {

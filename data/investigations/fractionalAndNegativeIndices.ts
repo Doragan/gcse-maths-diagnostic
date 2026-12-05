@@ -716,8 +716,6 @@ export const fractionalAndNegativeIndicesInvestigation: Investigation = {
       'check working with these powers for the two commonest slips',
     ],
   },
-  underConstruction: 'New, and still being checked. Its sections are not all the same shape: three build '
-    + 'a ladder of powers, one compares two methods, and one hunts for mistakes.',
   parameters: {
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
   },
