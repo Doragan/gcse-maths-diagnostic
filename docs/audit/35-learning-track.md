@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. Nothing built.
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and ready units beside the next stop decided (D2).
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -150,6 +150,23 @@ mastered, the stop says which, and offers them first. That is the advice a
 tech tree gives by locking, without the lock. It is not a lock, because
 mastery is an estimate: a student may well know a skill the app has never
 seen them answer.
+
+**Ready units beside the next stop** (reviewer, 2026-12-05). The track page
+shows the one glowing next stop and, beside it, **the other units that are
+ready**: units whose prerequisite units are all mastered, offered as "or start
+one of these". Many units do not depend on each other (in the Foundation
+draft, five of the fourteen units after the first seven rest only on
+Calculating or Expressions, and any of them can come next), so the single line in the data is a recommendation, not the
+only way through. This answers Duolingo's criticism (§1) without a second
+recommendation.
+
+**The placement test already starts the track.** Placement answers set
+starting statuses through `studentMastery` (`placementPriors` in
+`lib/skills/masteryEngine.ts`): a right answer marks the skill and all its
+prerequisites mastered. The track reads the same mastery, so a placed
+student's stops are already ticked and the glow starts at their first stop
+not mastered. Placement asks ten questions, so it unlocks chains, not whole
+units; unlocking a whole unit is D4's checkpoint at the start of a unit.
 
 ### D3 — What happens at a stop: three kinds, matched to the skill
 
