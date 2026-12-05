@@ -218,9 +218,9 @@ describe('naming the step', () => {
 
   it('answers every wrong name without saying the right one', () => {
     const problems: string[] = []
-    const WRONG = ['root', 'half', 'a third', 'squared', 'square', 'cube', 'cubed', 'factor', 'the power', 'index',
-      'cube root', 'square root', 'times', 'nonsense']
-    for (const b of [nine, eight]) {
+    const WRONG = ['root', 'half', 'a third', 'quarter', 'fourth', 'a fifth', 'an eighth', 'tenth', 'squared', 'square',
+      'cube', 'cubed', 'factor', 'divisor', 'multiple', 'the power', 'index', 'cube root', 'square root', 'times', 'nonsense']
+    for (const b of [nine, eight, { ...nine, base: 16 }, { ...eight, base: 64 }]) {
       const name = splitRootName(b)
       for (const t of WRONG) {
         const r = splitNameResponse(b, t)
@@ -239,6 +239,14 @@ describe('naming the step', () => {
     // 3 is a third of 9: true, and not the reason.
     expect(splitNameResponse(nine, 'a third')).toMatchObject({ why: expect.stringMatching(/^3 is a third of 9, as it happens/) })
     expect(splitNameResponse(eight, 'a third')).toMatchObject({ why: expect.stringMatching(/^2 is not a third of 8: three 2s multiply/) })
+    // Any fraction word, right or not (review, 2026-12-05: 4 is a quarter of 16).
+    const sixteen: Split = { ...nine, base: 16 }
+    expect(splitNameResponse(sixteen, 'quarter')).toMatchObject({
+      right: false, misconception: 'power_confused_with_multiply', why: expect.stringMatching(/^4 is a quarter of 16, as it happens/),
+    })
+    expect(splitNameResponse(sixteen, 'a fifth')).toMatchObject({ why: expect.stringMatching(/^4 is not a fifth of 16/) })
+    expect(splitNameResponse(sixteen, 'multiple')).toMatchObject({ why: expect.stringMatching(/other way round: 16 is a multiple of 4/) })
+    expect(splitNameResponse(sixteen, 'divisor')).toMatchObject({ why: expect.stringMatching(/a factor of 16/) })
     expect(splitNameResponse(nine, 'root')).toMatchObject({ why: expect.stringMatching(/which one/) })
     expect(splitNameAnswer(nine)).toBe('3 is the square root of 9: 3 × 3 = 9, written √9 = 3.')
     expect(splitNameAnswer(eight)).toBe('2 is the cube root of 8: 2 × 2 × 2 = 8, written ∛8 = 2.')
