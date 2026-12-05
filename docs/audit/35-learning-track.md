@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7).
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day.
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -130,6 +130,38 @@ A tech tree drawn at the level of skills was considered and rejected only
 for its size: 164 nodes do not fit a phone. The map keeps the graph's shape
 one level up: one unit leads to another when its skills depend on the
 other's.
+
+**The drawn map, sketched** (reviewer asked, 2026-12-05; increment 7). A
+mockup drawn from the real Foundation track (21 units, not 25) gave these:
+
+- **Its shape is wide, not deep.** Keeping only the direct links between
+  units (a link implied by two others is dropped) leaves 28 links in five
+  levels. Calculating opens six units at once, and no unit is more than
+  four steps from it. So the map's real job is to show the choice that the
+  ready units (D2) already offer, which a list hides.
+- **Two zoom levels**, so the whole graph is never on screen at once:
+  - **The course map:** each unit marked mastered, next stop, ready to start,
+    or "builds on something unfinished". The links are faint until a unit is
+    chosen. Then what it builds on and what it opens up light up, and a
+    panel names them, with the soft gate's offer ("You could start with X
+    first, or go anyway").
+  - **The unit view:** the unit's skills as a small tree, with the skills
+    from earlier units that feed them drawn above. Each skill says what it
+    is waiting on ("Waits on converting FDP") or that it is ready.
+- **No new data or rules.** It reads what the track page (increment 2)
+  reads: `stopStatus`, `missingPrerequisites` and `readyUnits` in
+  `lib/track/track.ts`. Readiness is judged per stop, so a unit's colour
+  comes from its first stop not mastered, not from a unit-level rule.
+- **Phones do not fit it.** At 375px, a map up to six units wide is not
+  readable, which corrects "fits on one screen" above. The proposal: phones
+  get the unit view and the list, and the full map is for wider screens.
+  Scrolling the map sideways is the alternative, and usually clumsy. Open
+  question 6.
+- **Higher is wider again** (27 units). The unit view scales; the course
+  map needs checking against Higher before it is built.
+- **Long links** (Expressions to Rates and growth, three levels down) pass
+  behind the units between. They are acceptable only because links stay
+  faint until a unit is chosen.
 
 ### D2 — The order comes from the graph; the choices it leaves are written down
 
@@ -411,7 +443,9 @@ and call a skill mastered too soon. Two ways:
    first few recall skills on the most-used path.
 5. **Checkpoints** at the end and start of each unit (D4).
 6. **Review stops** (D5), built from quickfire rounds.
-7. **The drawn map** (D1): units as a small tech tree.
+7. **The drawn map** (D1): the course map of units and the unit view of
+   skills, sketched 2026-12-05. It sits on the track page's data and rules,
+   so it is a layer on increment 2, not a rework of it.
 8. **A teacher pointing the path** (D6), once a real class has used a class
    session.
 
@@ -560,6 +594,9 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
    mastery (recommended), or build a separate fluency score?
 5. **§6:** the sort of every skill into the three kinds of stop is my
    judgement. Which would you move?
+6. **D1, the drawn map on phones:** the unit view and the list on a phone,
+   and the full course map only on wider screens (proposed), or the full
+   map scrolling sideways?
 
 ## Pointers
 
