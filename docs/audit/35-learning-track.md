@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and ready units beside the next stop decided (D2).
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, and ready units beside the next stop decided (D2).
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -362,7 +362,7 @@ investigation a week**, at the reviewer's pace of review.
 | **January** | Four weeks of measurement (increment 3). Quickfire rounds and the first recall skills' questions (increment 4). | Mocks and the start of revision bring the students. |
 | **February–March** | The Ratio and Proportion path finished (reverse percentage, growth and decay, inverse proportion), with its checkpoint (5); review stops (6); then the algebra spine. Free practice at the next stop opens (D7). | Peak revision. Finished paths and short review rounds are what revising students use. |
 | **April–mid-May** | **No big changes to the interface.** Writing and fixes only. | Nothing should move under students in the weeks before their exams. |
-| **June–August** | The drawn map (7), a teacher pointing the path (8), Higher's order. | Ready for September's Year 10s, the track's from-the-beginning audience. |
+| **June–August** | The drawn map (7), a teacher pointing the path (8), Higher's own start (a first draft of its order was brought forward to December). | Ready for September's Year 10s, the track's from-the-beginning audience. |
 
 **The risk is the writing, not the building.** Each increment is days of
 work. The 18 investigations (§6) run to the summer at one a week, so by May

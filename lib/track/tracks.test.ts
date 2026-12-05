@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { courses } from '../../data/courses'
 import { tracksByCourse } from '../../data/tracks'
+import { extendTrack } from '../../data/tracks/extend'
 import { prerequisiteTreeWithin } from '../skills/skillGraph'
 
 // A track is a course's skills in units and in order (docs/audit/35, D2).
@@ -58,5 +59,45 @@ describe('learning tracks', () => {
         expect(u.skills.length).toBeGreaterThan(0)
       }
     })
+  })
+})
+
+describe('extendTrack', () => {
+  const base = [
+    { id: 'a', name: 'A', skills: ['x'] },
+    { id: 'b', name: 'B', skills: ['y'] },
+  ]
+
+  it('appends to a unit and inserts new units after their anchor, in order', () => {
+    const out = extendTrack(base, {
+      append: { a: ['x2'] },
+      insert: [
+        { after: 'a', unit: { id: 'n1', name: 'N1', skills: ['p'] } },
+        { after: 'a', unit: { id: 'n2', name: 'N2', skills: ['q'] } },
+      ],
+    })
+    expect(out.map(u => [u.id, u.skills])).toEqual([
+      ['a', ['x', 'x2']], ['n1', ['p']], ['n2', ['q']], ['b', ['y']],
+    ])
+    expect(base[0].skills).toEqual(['x'])
+  })
+
+  it('refuses a unit id the base does not have', () => {
+    expect(() => extendTrack(base, { append: { c: ['z'] } })).toThrow(/unknown unit 'c'/)
+    expect(() => extendTrack(base, { insert: [{ after: 'c', unit: base[0] }] })).toThrow(/unknown unit 'c'/)
+  })
+
+  it('keeps every Foundation unit, in order, inside the Higher track', () => {
+    // Higher is built on Foundation so that the reviewer's Foundation choices
+    // carry through. A Higher track that dropped or reordered them would be
+    // making its own choices silently.
+    const higher = tracksByCourse.gcse_higher
+    const foundation = tracksByCourse.gcse_foundation
+    const kept = higher.filter(u => foundation.some(f => f.id === u.id))
+    expect(kept.map(u => u.id)).toEqual(foundation.map(u => u.id))
+    for (const f of foundation) {
+      const h = kept.find(u => u.id === f.id)!
+      expect(h.skills.slice(0, f.skills.length)).toEqual(f.skills)
+    }
   })
 })
