@@ -68,6 +68,7 @@ export const LOAD_EVENTS: ReadonlySet<string> = new Set([
   'skills_index_view',
   'investigation_start',
   'investigation_leave',   // fires on tab-hide/pagehide, so every visit that loads sends one, bots included
+  'next_stop_shown',       // fires when the card is half on screen, which a short page does with no action
   'signup_start',          // fires on mount when /student?mode=signup is the landing URL
   'teacher_signup_start',  // likewise for /auth?mode=signup
 ])

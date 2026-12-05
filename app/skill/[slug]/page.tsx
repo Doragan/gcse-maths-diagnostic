@@ -29,6 +29,7 @@ import { isPaidStudent } from '../../../lib/entitlements'
 import { trackEvent, getSessionId } from '../../../lib/analytics'
 import { colors, font, radius, primaryButton, secondaryButton, inputStyle } from '../../../lib/styles'
 import type { Figure } from '../../../lib/skills/briefingFigures'
+import NextStop from '../../../components/track/NextStop'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // An exam briefing for one skill — what the exam does with it, how to spot it,
@@ -438,6 +439,9 @@ export default function SkillBriefingPage() {
         >
           Practise {skill.name.toLowerCase()}
         </button>
+        <div style={{ marginTop: '20px' }}>
+          <NextStop from="briefing" after={skillId} />
+        </div>
       </main>
     )
   }
@@ -1275,6 +1279,10 @@ export default function SkillBriefingPage() {
         )}
       </section>
       )}
+
+      {/* The next skill on the student's course track (docs/audit/35), at
+          the end of the briefing: the last stage, under its practice. */}
+      {stage === 'check' && <NextStop from="briefing" after={skillId} />}
 
       {/* ── Was this useful? ─────────────────────────────────────────────
           Always visible, on every stage, and the rating is recorded the
