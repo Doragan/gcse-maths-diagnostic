@@ -290,7 +290,7 @@ function halfAPower(p: Params): Stage {
       + `${b}^{½} sits halfway: the climb made in two equal steps instead, each multiplying by the same number.`,
     base: b,
     parts: 2,
-    after: `${rb} × ${rb} = ${b}, so ${b}^{½} = ${rb}: the number that makes ${b} when it multiplies by itself.`,
+    after: `${rb} × ${rb} = ${b}, so ${b}^{½} = √${b} = ${rb}: a power of ½ is the square root.`,
   }
   const thirds: Block = {
     kind: 'split',
@@ -299,7 +299,7 @@ function halfAPower(p: Params): Stage {
       + `${c}^{⅓}, then ${c}^{⅔}.`,
     base: c,
     parts: 3,
-    after: `${rc} × ${rc} × ${rc} = ${c}, so ${c}^{⅓} = ${rc}: the number that makes ${c} when three of it multiply.`,
+    after: `${rc} × ${rc} × ${rc} = ${c}, so ${c}^{⅓} = ∛${c} = ${rc}: a power of ⅓ is the cube root.`,
   }
   const own: Block = {
     kind: 'solve',
@@ -331,35 +331,26 @@ function halfAPower(p: Params): Stage {
     ask: 'A ladder of powers has a row for every whole power, each the row below multiplied by the base. '
       + 'What goes halfway between two rows?',
     blocks: [halves, thirds, own],
+    // The square and cube root are named in the blocks, as soon as each is
+    // found (review, 2026-12-05), so the rule takes them one step further
+    // rather than asking for them again: a power of ¼, which section 4 uses.
     conclude: {
-      sentence: ['A power of ½ is the ', ', and a power of ⅓ is the ', '.'],
-      slots: [
-        {
-          options: ['square root', 'half'],
-          correct: 0,
-          diagnosis: [
-            '',
-            `Half of ${b} is ${b / 2}, but two of ${b}^{½} have to multiply to ${b}, and ${b / 2} × ${b / 2} `
-              + `is ${(b / 2) ** 2}.`,
-          ],
-          misconception: ['', 'power_confused_with_multiply'],
-        },
-        {
-          options: ['cube root', 'third'],
-          correct: 0,
-          diagnosis: [
-            '',
-            `Three of ${c}^{⅓} multiply to ${c}: ${rc} × ${rc} × ${rc}. A third of ${c} would be added `
-              + 'three times, not multiplied.',
-          ],
-          misconception: ['', 'power_confused_with_multiply'],
-        },
-      ],
-      because: 'Multiplying adds the powers, so two halves make a whole: a^{½} × a^{½} = a¹ = a. The '
-        + 'number that makes a when it multiplies by itself is its square root. In the same way three '
-        + 'thirds make a whole, so a^{⅓} is the cube root.',
+      sentence: ['A power of ½ is the square root, and a power of ⅓ the cube root. So a power of ¼ is the ', '.'],
+      slots: [{
+        options: ['fourth root', 'quarter'],
+        correct: 0,
+        diagnosis: [
+          '',
+          'A quarter of 16 is 4, but four steps of 16^{¼} have to multiply to 16, and 4 × 4 × 4 × 4 is 256. '
+            + 'The steps are 2: 2 × 2 × 2 × 2 = 16.',
+        ],
+        misconception: ['', 'power_confused_with_multiply'],
+      }],
+      because: 'A power of ¼ splits the row from a⁰ = 1 to a¹ = a into four equal steps, so four of a^{¼} '
+        + 'multiply to make a: the fourth root. The bottom of the fraction says how many steps, and so '
+        + 'which root.',
       algebraLead: 'For any positive number a:',
-      algebra: 'a^{½} = √a\na^{⅓} = ∛a',
+      algebra: 'a^{½} = √a\na^{⅓} = ∛a\na^{¼} = ⁴√a',
     },
     check: [
       {
@@ -514,8 +505,31 @@ function rootFirst(p: Params): Stage {
           ],
         },
       },
+      // The root written before it is worked out, as in "Your turn" above
+      // (review, 2026-12-05: the typed root came with no line saying it).
       {
         move: `The ${ROOT[gn]}, then the ${POWER[gm]}`,
+        line: `= 1 ÷ (${g}^{${vulgar(1, gn)}})${sup(gm)}`,
+        ask: {
+          kind: 'choose',
+          wrong: [
+            {
+              line: `= 1 ÷ (${g} × ${negFrac})`,
+              why: `That multiplies by ${negFrac}. A power is not a multiplier: ${negFrac} as a power is a `
+                + `${ROOT[gn]} and a ${POWER[gm]}.`,
+              misconception: 'power_confused_with_multiply',
+            },
+            {
+              line: `= 1 ÷ (${g}^{${vulgar(1, gm)}})${sup(gn)}`,
+              why: `That has the top and bottom swapped: the bottom, ${gn}, is the root, and the top, ${gm}, `
+                + 'the power.',
+              misconception: '',
+            },
+          ],
+        },
+      },
+      {
+        move: `${g}^{${vulgar(1, gn)}} = ${rg.r}`,
         line: `= 1 ÷ ${rg.r}${sup(gm)}`,
         ask: { kind: 'type', before: '= 1 ÷ ', answer: rg.r, after: sup(gm) },
       },

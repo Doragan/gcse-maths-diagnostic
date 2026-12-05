@@ -387,6 +387,11 @@ export function splitStepResponse(b: Split, raw: string): LadderReply | { unread
       + `takes 1 to ${show(lands)}, not ${base}.`, 'power_confused_with_multiply')
   }
   if (k <= 1) return wrong(`× ${show(k)} never gets above 1. Going up from 1 to ${base}, each step has to make it bigger.`)
+  // Bigger than the whole row's × base: 27 for 9 (review, 2026-12-05).
+  if (k > base) {
+    return wrong(`× ${show(k)} is more than the whole row: one step of it already climbs past ${base}¹ = ${base}. `
+      + `Each step is only part of the × ${base}, so it is a smaller number.`)
+  }
   return wrong(`× ${show(k)} ${times} takes 1 to ${show(lands)}, not ${base}. `
     + (lands < base ? 'Try a bigger number.' : 'Try a smaller number.'))
 }
@@ -408,5 +413,65 @@ export function splitRowResponse(b: Split, j: number, raw: string): LadderReply 
     return wrong(`That's ${j === 1 ? '' : `${j} `}${b.parts === 2 ? 'half' : 'third'}${j > 1 ? 's' : ''} of ${b.base}: `
       + `the power taken as a multiplier. Each step multiplies: ${splitWorking(b, j)}.`, 'power_confused_with_multiply')
   }
+  // The steps climbed from the top row, b¹, not the bottom: 9 × 3 = 27 for
+  // 9^½ — a row above the whole of this one (review, 2026-12-05).
+  if (close(v, b.base * splitValue(b, j))) {
+    return wrong(`${show(v)} is ${b.base} × ${splitValue(b, j)}: climbing up from ${b.base}¹, the top row, which lands `
+      + `above it. ${splitName(b, j)} sits below ${b.base}¹ = ${b.base}, so climb from the bottom row, ${b.base}⁰ = 1.`)
+  }
   return wrong(`Multiply the row below by ${splitRoot(b)}: ${splitWorking(b, j)}.`)
+}
+
+// ─── Naming the step ─────────────────────────────────────────────────────────
+
+const ROOT_NAME: Readonly<Record<number, string>> = { 2: 'square root', 3: 'cube root' }
+
+/** The step's name, in the student's words: square root for two steps, cube root for three. */
+export const splitRootName = (b: Split) => ROOT_NAME[b.parts]
+
+/**
+ * The response to what the student calls the step, in their own words
+ * (review, 2026-12-05: the name came only in the rule at the end of the
+ * section). Never says the name it is asking for.
+ */
+export function splitNameResponse(b: Split, raw: string): LadderReply | { unread: string } {
+  const t = raw.toLowerCase().replace(/[^a-z√∛]+/g, ' ').trim()
+  if (!t) return { unread: 'Type its name, in words.' }
+  const r = splitRoot(b)
+  const { base, parts } = b
+  const wrong = (why: string, misconception = '') => ({ right: false, why, misconception })
+  const many = Array.from({ length: parts }, () => r).join(' × ')
+  const square = /squ?are?\s*root|sq\s*rt|sqrt|√/.test(t)
+  const cube = /cube?d?\s*root|cbrt|∛/.test(t)
+  if (parts === 2 ? square && !cube : cube && !square) return { right: true, why: '', misconception: '' }
+  if (square || cube) {
+    return wrong(`That is the root for ${square ? 'two' : 'three'} of a number multiplying. Here it takes `
+      + `${parts === 2 ? 'two' : 'three'}: ${many} = ${base}.`)
+  }
+  if (/\broot\b/.test(t)) return wrong(`A root, yes, but which one? ${many} = ${base}: ${COUNT[parts]} of ${r} multiply.`)
+  if (/half|halve|third/.test(t)) {
+    // What they named, which can happen to be right: 3 is a third of 9.
+    const [part, share] = /third/.test(t) ? ['a third', 3] : ['half', 2]
+    const fits = close(r * share, base)
+    return wrong(`${r} ${fits ? 'is' : 'is not'} ${part} of ${base}${fits ? ', as it happens, but that is not why' : ''}: `
+      + `${COUNT[parts]} ${r}s multiply to make ${base}, they do not add.`, 'power_confused_with_multiply')
+  }
+  if (/squ|cub/.test(t)) {
+    return wrong(`${r} ${parts === 2 ? 'squared' : 'cubed'} is ${base}: that goes from ${r} up to ${base}. `
+      + `Coming back down, from ${base} to ${r}, has a name of its own.`)
+  }
+  if (/factor/.test(t)) {
+    return wrong(`${r} is a factor of ${base}, but so is 1. This is the one where ${many} = ${base}.`)
+  }
+  if (/power|index|indices|exponent/.test(t)) {
+    return wrong(`The ${parts === 2 ? '½' : '⅓'} is the power. This asks what ${r} is to ${base}, where ${many} = ${base}.`)
+  }
+  return wrong(`${many} = ${base}, and there is a name for ${r} that says so. Think of what ${many} is called.`)
+}
+
+/** What "Show me" says, after two tries at the name. */
+export function splitNameAnswer(b: Split): string {
+  const r = splitRoot(b)
+  return `${r} is the ${splitRootName(b)} of ${b.base}: ${Array.from({ length: b.parts }, () => r).join(' × ')} = ${b.base}, `
+    + `written ${b.parts === 2 ? '√' : '∛'}${b.base} = ${r}.`
 }

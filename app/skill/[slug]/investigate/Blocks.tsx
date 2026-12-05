@@ -14,7 +14,8 @@ import { solutionOf } from '../../../../lib/skills/equationLines'
 import {
   ladderSteps, ladderRowResponse, ruleResponse, ruleAnswer, ruleLabel, rowWorking, rowValue, powerName,
   ladderRules, wantsFraction,
-  splitRoot, splitName, splitLabel, splitValue, splitWorking, splitStepResponse, splitStepAnswer, splitRowResponse,
+  splitRoot, splitName, splitLabel, splitValue, splitStepResponse, splitStepAnswer, splitRowResponse,
+  splitNameResponse, splitNameAnswer,
 } from '../../../../lib/skills/ladder'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -552,18 +553,21 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
   const { at } = state
   const { base, parts } = block
   const r = splitRoot(block)
-  /** 0: the step; 1 … parts − 1: the rows between; parts: done. */
+  /** 0: the step; 1 … parts − 1: the rows between; parts: its name, in words; parts + 1: done. */
   const stepFound = at >= 1
   const live = at >= 1 && at < parts ? at : null
+  const naming = at === parts
   const { inputRef, controlsRef } = useStepFocus(at, state.said)
 
   const next = (patch: Partial<BlockState> = {}) => update({
-    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '', reached: at + 1 >= parts, ...patch,
+    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '', reached: at + 1 > parts, ...patch,
   })
   function check() {
-    if (at >= parts) return
-    if (!state.typed.trim()) { update({ said: 'Type the number first.' }); return }
-    const r2 = at === 0 ? splitStepResponse(block, state.typed) : splitRowResponse(block, at, state.typed)
+    if (at > parts) return
+    if (!state.typed.trim()) { update({ said: naming ? 'Type its name first.' : 'Type the number first.' }); return }
+    const r2 = at === 0 ? splitStepResponse(block, state.typed)
+      : naming ? splitNameResponse(block, state.typed)
+        : splitRowResponse(block, at, state.typed)
     if ('unread' in r2) { update({ said: r2.unread, note: '' }); return }
     onMove({ step: at + 1, correct: r2.right, misconception: r2.misconception || null })
     if (r2.right) next()
@@ -574,29 +578,29 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
     borderColor: m === false ? colors.danger : colors.primary,
     background: m === false ? colors.dangerLight : colors.card,
   })
-  const box = (label: string) => (
+  const box = (label: string, words = false) => (
     <input
       ref={inputRef}
       aria-label={label}
       aria-invalid={state.mark === false || undefined}
-      inputMode="decimal"
+      inputMode={words ? 'text' : 'decimal'}
       autoComplete="off"
       value={state.typed}
       onChange={e => update({ typed: e.target.value, mark: null })}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); check() } }}
-      style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked(state.mark) }}
+      style={{ ...styles.numberInput, border: undefined, width: words ? '9rem' : '5rem', ...marked(state.mark) }}
     />
   )
 
   // Top to bottom: b¹, the rows between, b⁰. Each step is drawn from the
   // start, "× ?" until it is found, beside a bracket for the whole row's
   // "× b" — so what is asked is on the ladder, not only in words (review,
-  // 2026-12-04: "Split the row" alone did not say what a step was).
+  // 2026-12-04: "Split the row" alone did not say what a step was). The rows
+  // carry no working, as b¹ and b⁰ carry none (review, 2026-12-05).
   const between = Array.from({ length: parts - 1 }, (_, k) => parts - 1 - k)
   const link = <p style={lad.link}><span>↑ × {stepFound ? r : '?'}</span></p>
-  // The number typed, repeated in the other steps of 1 × ☐ × ☐ = b.
-  const typed = state.typed.trim()
-  const echo = typed.length > 0 && typed.length <= 6 ? typed : '?'
+  const times = parts === 2 ? 'twice' : 'three times'
+  const showMe = at === 0 ? splitStepAnswer(block) : naming ? splitNameAnswer(block) : null
   return (
     <>
       <div style={{ ...lad.ladder, flexDirection: 'row', alignItems: 'stretch' }}>
@@ -611,13 +615,9 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
             {link}
             <div style={{ ...lad.row, ...(j === live ? lad.live : {}) }}>
               <span style={lad.power}>{prose(splitName(block, j))}</span>
-              {!stepFound || j > at ? (
-                <span style={lad.working}>= ?</span>
-              ) : (
-                <>
-                  <span style={lad.working}>= {splitWorking(block, j)} =</span>
-                  {j === live ? box(`${splitLabel(block, j)} as a number`) : <span style={lad.value}>{splitValue(block, j)}</span>}
-                </>
+              <span style={lad.working}>{!stepFound || j > at ? '= ?' : '='}</span>
+              {stepFound && j <= at && (
+                j === live ? box(`${splitLabel(block, j)} as a number`) : <span style={lad.value}>{splitValue(block, j)}</span>
               )}
             </div>
           </div>
@@ -639,13 +639,12 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
       <div ref={controlsRef} style={lad.controls}>
         {at === 0 && (
           <>
+            {/* The question in the reviewer's words (2026-12-05): the box is the ? on the ladder. */}
             <p style={{ ...styles.prompt, fontWeight: 600 }}>
-              The {parts} steps multiply by the same number, and together they make × {base}. What is the number?
+              What is the missing number in the diagram above? What number do you multiply by {times} that is
+              the same as multiplying by {base} once?
             </p>
-            <span style={own.times}>
-              1 × {box('What each step multiplies by')}
-              {Array.from({ length: parts - 1 }, () => ` × ${echo}`).join('')} = {base}
-            </span>
+            <span style={own.times}>? = {box('The missing number: what each step multiplies by')}</span>
           </>
         )}
         {live !== null && (
@@ -654,11 +653,20 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
             {prose(splitName(block, live))}.
           </p>
         )}
-        {at < parts && (
+        {naming && (
+          <>
+            <p style={{ ...styles.prompt, fontWeight: 600 }}>
+              {Array.from({ length: parts }, () => r).join(' × ')} = {base}. There is a name for {r}, compared
+              with {base}. What is it?
+            </p>
+            <span style={own.times}>{r} is the {box(`What ${r} is called, compared with ${base}`, true)} of {base}.</span>
+          </>
+        )}
+        {at <= parts && (
           <div style={styles.row}>
             <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check</button>
-            {at === 0 && state.misses >= 2 && (
-              <button style={{ ...secondaryButton, width: 'auto' }} onClick={() => next({ note: splitStepAnswer(block) })}>
+            {showMe && state.misses >= 2 && (
+              <button style={{ ...secondaryButton, width: 'auto' }} onClick={() => next({ note: showMe })}>
                 Show me
               </button>
             )}
