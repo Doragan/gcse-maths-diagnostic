@@ -38,6 +38,7 @@ import type { QuestionPart } from '../../../../lib/questions/parts'
 import type { FractionForm, ScalarAnswerType } from '../../../../lib/questions/answerTypes'
 import MultiPartQuestion from '../../../../components/practice/MultiPartQuestion'
 import SignUpPrompt, { registerQuestionForNudge } from '../../../../components/practice/SignUpPrompt'
+import NextStop from '../../../../components/track/NextStop'
 
 type Question = {
   id: string
@@ -112,6 +113,14 @@ function appendAnswerLog(entry: SessionAnswer): SessionAnswer[] {
 function readEaseDownOffers(): number {
   const n = parseInt(sessionStorage.getItem(SESSION_EASEDOWN_KEY) ?? '0')
   return Number.isFinite(n) ? n : 0
+}
+
+/** The one skill a focused session is drilling, or null for a mixed session. */
+function focusedSkill(): string | null {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem('practice_focus_skills') ?? 'null')
+    return Array.isArray(raw) && raw.length === 1 && typeof raw[0] === 'string' ? raw[0] : null
+  } catch { return null }
 }
 
 /** Resolves the active skill pool from the stored tier + any focus override. */
@@ -1674,6 +1683,18 @@ function QuestionPage() {
                     </p>
                   )}
                 </div>
+              )}
+
+              {/* The next skill on the student's course track (docs/audit/35).
+                  After one skill drilled on its own, the stop after it;
+                  after a mixed session, the first stop not yet mastered.
+                  Not for teacher-set work, which has its own order. */}
+              {!assignmentId && (
+                <NextStop
+                  from="practice"
+                  after={focusedSkill()}
+                  alsoMastered={masteredSkills.map(([id]) => id)}
+                />
               )}
 
               {/* Action buttons */}

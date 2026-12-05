@@ -25,6 +25,7 @@ import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
 import { getCachedStudentId } from '../../../../lib/auth'
 import { recordInvestigationCompletion } from '../../../../lib/investigationCompletions'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
+import NextStop from '../../../../components/track/NextStop'
 
 /**
  * The three pieces of markup investigation prose gets:
@@ -1452,6 +1453,12 @@ export default function InvestigatePage() {
               )}
             </div>
           </section>
+        )}
+
+        {/* The next skill on the student's course track (docs/audit/35).
+            Not on the board: a class is not on one student's track. */}
+        {allDone && finished && !board && (
+          <NextStop from="investigation" after={resolved.skillId} />
         )}
       </div>
     </main>
