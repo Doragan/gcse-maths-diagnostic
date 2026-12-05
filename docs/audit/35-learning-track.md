@@ -153,8 +153,14 @@ seen them answer.
 
 **Ready units beside the next stop** (reviewer, 2026-12-05). The track page
 shows the one glowing next stop and, beside it, **the other units that are
-ready**: units whose prerequisite units are all mastered, offered as "or start
-one of these". Many units do not depend on each other (in the Foundation
+ready**, offered as "or start one of these". The rule is per stop, not per
+unit: a unit is ready when its first stop not yet mastered has every direct
+prerequisite inside the course mastered (a prerequisite with no published
+question yet cannot be mastered, so it does not block). Unit-level readiness would hide
+whole units behind one unmastered skill they never use. The glowing stop's
+own unit is left out, and so is any stop with no published question yet,
+which is never glowed or offered (`readyUnits` in `lib/track/track.ts`, three
+at most). Many units do not depend on each other (in the Foundation
 draft, five of the fourteen units after the first seven rest only on
 Calculating or Expressions, and any of them can come next), so the single line in the data is a recommendation, not the
 only way through. This answers Duolingo's criticism (§1) without a second

@@ -39,7 +39,7 @@ export default function NextStop({
 
   const mastered = track ? masteredSet(track) : null
   for (const id of alsoMastered) mastered?.add(id)
-  const next = track && mastered ? nextStop(track.units, { after, mastered }) : null
+  const next = track && mastered ? nextStop(track.units, { after, mastered, practisable: track.practisable }) : null
   const place = track && next ? placeOf(track.units, next) : null
 
   const props = track && next ? {
@@ -76,6 +76,13 @@ export default function NextStop({
       <p style={styles.where}>
         {track.courseName} · Unit {place.unitIndex + 1} of {track.units.length}: {place.unit.name}
       </p>
+      <a
+        href="/track"
+        onClick={() => trackEvent('next_stop_track_click', props)}
+        style={styles.whole}
+      >
+        See your whole track
+      </a>
     </section>
   )
 }
@@ -101,4 +108,5 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: font.lg, fontWeight: '650', color: colors.primary, textDecoration: 'none',
   },
   where: { margin: 0, fontSize: font.sm, color: colors.textSecondary },
+  whole: { fontSize: font.sm, fontWeight: '600', color: colors.primary, textDecoration: 'none' },
 }
