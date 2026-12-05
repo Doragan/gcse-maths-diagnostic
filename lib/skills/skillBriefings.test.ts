@@ -588,6 +588,7 @@ describe('powers written with ^{…} (2026-12-04)', () => {
       if (g.underConstruction === undefined) continue
       expect(g.underConstruction.trim().length, g.skillId).toBeGreaterThan(10)
     }
-    expect(skillBriefings.fractional_and_negative_indices.underConstruction).toBeTruthy()
+    // Indices was the one that had it; signed off 2026-12-05 with its investigation.
+    expect(skillBriefings.fractional_and_negative_indices.underConstruction).toBeUndefined()
   })
 })

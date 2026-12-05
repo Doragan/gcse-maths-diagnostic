@@ -26,8 +26,6 @@ import type { SkillBriefing } from './types'
 export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
   skillId: 'fractional_and_negative_indices',
 
-  underConstruction: 'New, and still being checked.',
-
   summary:
     'Finding the value of a power that is zero, negative or a fraction — each one carries on from the '
     + 'whole-number powers you already know.',
@@ -94,11 +92,24 @@ export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
         + 'work, and nothing asks what 7⁻⁵ is worth.',
     },
     {
+      // A power of 10 on its own is this skill — the investigation's whole
+      // first section, and its check — set beside the standard-form near-miss
+      // below so the line between them shows (review, 2026-12-05).
+      stem: 'Write 10⁻³ as a decimal.',
+      isThisSkill: true,
+      worked: [
+        'A minus in the power means 1 over: 10⁻³ is 1 over 10³',
+        '10³ = 10 × 10 × 10 = 1000',
+        '10⁻³ = 1/1000 = 0.001',
+      ],
+      cue: 'A power of 10 on its own, asked for as a value. Its 1 sits three places after the decimal point.',
+    },
+    {
       stem: 'Write 6 × 10⁻³ as an ordinary number.',
       isThisSkill: false,
       actuallySkillId: 'standard_form',
-      cue: 'A negative power of 10 inside standard form. Moving the decimal point three places is the '
-        + 'skill being marked.',
+      cue: 'A number multiplied by a power of 10: that is standard form. Moving the decimal point three '
+        + 'places is the skill being marked.',
     },
   ],
 
@@ -108,7 +119,8 @@ export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
       do: 'Read the sign of the power first: a minus means 1 over.',
       because:
         'Going down the powers divides by the base each time: 5² = 25, 5¹ = 5, 5⁰ = 1, then 5⁻¹ is '
-        + '1 over 5. A negative power carries on below 1, so it is 1 over the positive power.',
+        + '1 over 5. A negative power carries on below 1, so it is 1 over the positive power: its '
+        + 'reciprocal.',
       watch:
         'Making the answer negative. 5⁻² is a small positive number — not −25, and not −10.',
       example: '5⁻² is 1 over 5²',
@@ -136,7 +148,7 @@ export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
 
   check: [
     'Is your answer positive? A minus in the power means 1 over — it never makes the answer negative.',
-    'Any number to the power 0 is 1. Did a power of 0 turn into 0 anywhere?',
+    'Any number except 0 to the power 0 is 1. Did a power of 0 turn into 0 anywhere?',
     'A negative power of a whole number bigger than 1 is less than 1. Is yours?',
   ],
 
@@ -219,9 +231,12 @@ export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
       },
       {
         do: 'Take the root the bottom of the fraction says: the cube root.',
+        // Why the bottom is a root, as the investigation's section 3 finds it
+        // (review, 2026-12-05): the power of ⅓ is one of three equal steps.
         because:
-          'Rooting first makes the number smaller before it is powered: 3² is easier than the cube root '
-          + 'of 27² = 729, and it gives the same answer.',
+          'The bottom says how many equal steps multiply to make the number: three of 27^{⅓} multiply '
+          + 'to make 27, so it is the cube root. Rooting first also keeps the numbers small: 3² is '
+          + 'easier than the cube root of 27² = 729, and it gives the same answer.',
         watch: 'Reading the fraction as a multiplier — 27 × ⅔ = 18 — or the root as divide by 3.',
         example: 'The cube root of 27 is 3, since 3 × 3 × 3 = 27',
         nextMoveDistractors: [
