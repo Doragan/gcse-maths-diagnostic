@@ -16,6 +16,7 @@ import { colors, font, radius, primaryButton, SITE_NAV_HEIGHT } from '../../lib/
 import {
   missingPrerequisites, nextStop, placeOf, readyUnits, stopStatus, type StopStatus,
 } from '../../lib/track/track'
+import { peekToday } from '../../lib/track/paceClient'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The track page (docs/audit/35, §4 increment 2): a course's units and their
@@ -124,6 +125,15 @@ function Track({ track }: { track: TrackState }) {
     })
   })
 
+  // Today's pace for a free student (docs/audit/35, D7). Null for paid, and
+  // while it loads: nothing is shown rather than a guess.
+  const [pace, setPace] = useState<{ remaining: number | null; limit: number } | null>(null)
+  useEffect(() => {
+    let live = true
+    peekToday().then(p => { if (live) setPace(p) })
+    return () => { live = false }
+  }, [track])
+
   const start = (skill: string, from: StartFrom) =>
     trackEvent('track_stop_start', { course: track.courseId, skill, from, next: skill === glowing })
 
@@ -132,6 +142,8 @@ function Track({ track }: { track: TrackState }) {
       <p style={styles.progress}>
         <strong>{track.courseName}</strong> · {done} of {total} skills mastered
       </p>
+
+      {pace && pace.remaining !== null && <PaceLine remaining={pace.remaining} limit={pace.limit} signedIn={track.signedIn} />}
 
       {glowing && glowPlace ? (
         <section style={styles.glow} aria-label="Your next stop">
@@ -216,6 +228,29 @@ const MARK: Record<StopStatus, { glyph: string; label: string; color: string }> 
   not_started: { glyph: '○', label: 'Not started', color: colors.textHint },
 }
 
+/**
+ * The day's pace, for a student without paid access (docs/audit/35, D7). When
+ * it is spent the line says what is still open, and that new stops come back
+ * tomorrow: the reason to return on day 2.
+ */
+function PaceLine({ remaining, limit, signedIn }: { remaining: number; limit: number; signedIn: boolean }) {
+  if (remaining > 0) {
+    return (
+      <p style={styles.muted}>
+        {`Free: ${limit} new stops a day, ${remaining} left today. Teaching is always open.`}
+      </p>
+    )
+  }
+  return (
+    <p style={styles.paceSpent} role="status">
+      {`You’ve started today’s ${limit} new stops. Carry on with the ones you’ve started, and new stops open again tomorrow. `}
+      {signedIn
+        ? <a href="/student/upgrade?want=pace" onClick={() => trackEvent('track_pace_upgrade_click', { from: 'track' })} style={styles.inlineLink}>Go unlimited</a>
+        : <a href="/student" style={styles.inlineLink}>Sign in to carry on</a>}
+    </p>
+  )
+}
+
 function Stop({
   skill, status, glowing, practisable, missing, onOpen, onStart,
 }: {
@@ -279,6 +314,10 @@ const styles: Record<string, React.CSSProperties> = {
   title: { fontSize: font['3xl'], fontWeight: '800', margin: '0 0 6px', color: colors.textPrimary },
   sub: { fontSize: font.md, color: colors.textSecondary, margin: 0, lineHeight: 1.5 },
   muted: { fontSize: font.base, color: colors.textSecondary, margin: 0, lineHeight: 1.5 },
+  paceSpent: {
+    fontSize: font.base, color: colors.textPrimary, margin: 0, lineHeight: 1.5, padding: '10px 12px',
+    background: colors.warningLight, border: `1px solid ${colors.warningBorder}`, borderRadius: radius.md,
+  },
   inlineLink: { color: colors.primary, fontWeight: '600', textDecoration: 'none' },
   progress: { fontSize: font.base, color: colors.textSecondary, margin: 0 },
   h: { fontSize: font.base, fontWeight: '700', color: colors.textSecondary, margin: '0 0 8px' },

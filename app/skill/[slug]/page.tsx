@@ -25,7 +25,6 @@ import {
 } from '../../../lib/skills/qualificationPreference'
 import type { Qualification } from '../../../data/courses'
 import { getStudentProfile } from '../../../lib/auth'
-import { isPaidStudent } from '../../../lib/entitlements'
 import { trackEvent, getSessionId } from '../../../lib/analytics'
 import { colors, font, radius, primaryButton, secondaryButton, inputStyle } from '../../../lib/styles'
 import type { Figure } from '../../../lib/skills/briefingFigures'
@@ -169,8 +168,6 @@ export default function SkillBriefingPage() {
   const [qualification, setQualificationState] = useState<Qualification>(DEFAULT_QUALIFICATION)
   const [recent, setRecent] = useState<{ correct: boolean }[] | null>(null)
   const [studentId, setStudentId] = useState<string | null>(null)
-  /** Whether this student can drill one chosen skill — a premium focus mode. */
-  const [canFocus, setCanFocus] = useState(false)
 
   /**
    * What the student called each stem, by index — not merely which ones have
@@ -270,10 +267,6 @@ export default function SkillBriefingPage() {
       const profile = await getStudentProfile()
       if (!profile) { setRecent([]); return }
       setStudentId(profile.id)
-      // Drilling one chosen skill is a premium focus mode (see selectFocus in
-      // /practice). The CTA below has to know, or it promises something the
-      // student will not get.
-      setCanFocus(isPaidStudent(profile))
       const { data } = await supabase
         .from('practice_attempts')
         .select('correct, attempted_at')
@@ -1223,60 +1216,27 @@ export default function SkillBriefingPage() {
       )}
 
       {/* ── Practise ───────────────────────────────────────────────────────
-          Targeting one skill is a premium focus mode: /practice only honours
-          ?skillId= for paid students and silently ignores it otherwise. The
-          button used to promise "Practise ratio" to everyone and quietly hand
-          free students a mixed session instead, which is the one behaviour
-          worse than either honest option. Now it says what each will get, and
-          matches the show-but-locked pattern /practice already uses.
+          One chosen skill is open to every student (docs/audit/35, D7): paid
+          students without limit, free and signed-out ones three new skills a
+          day. /practice?skillId= says which, and what is left today, so this
+          button promises only what it delivers. (It used to say "Premium" and
+          offer free students a mixed session instead.)
 
           Shown on the LAST stage only. On "spot it" and "do it" the next
           step is the next stage, and a filled blue button offering to
           leave drowned that out — the briefing was competing with itself. */}
       {stage === 'check' && (
       <section style={styles.card}>
-        <p style={styles.h}>
-          {canFocus ? `Practise ${lowerName}` : 'Practise'}
-        </p>
-
-        {canFocus ? (
-          <button
-            onClick={() => {
-              trackEvent('skill_briefing_practise', { skill: skillId, tier, targeted: true })
-              router.push(`/practice?skillId=${skillId}`)
-            }}
-            style={primaryButton}
-          >
-            Practise {lowerName}
-          </button>
-        ) : (
-          <>
-            <p style={{ ...styles.muted, marginBottom: '12px' }}>
-              A mixed session picked for you. Choosing one skill to drill is part of
-              Premium.
-            </p>
-            <button
-              onClick={() => {
-                trackEvent('skill_briefing_practise', { skill: skillId, tier, targeted: false })
-                router.push('/practice')
-              }}
-              style={primaryButton}
-            >
-              Start a practice session
-            </button>
-            <button
-              onClick={() => {
-                trackEvent('skill_briefing_upgrade_click', { skill: skillId, tier })
-                // Carry what they were trying to do, so the upgrade page opens
-                // by naming it rather than with a generic pitch.
-                router.push(studentId ? `/student/upgrade?want=skill&skill=${skillId}` : '/student')
-              }}
-              style={{ ...secondaryButton, width: '100%', marginTop: '8px' }}
-            >
-              {studentId ? `Drill ${lowerName} on its own` : 'Sign in to drill one skill'}
-            </button>
-          </>
-        )}
+        <p style={styles.h}>Practise {lowerName}</p>
+        <button
+          onClick={() => {
+            trackEvent('skill_briefing_practise', { skill: skillId, tier, targeted: true })
+            router.push(`/practice?skillId=${skillId}`)
+          }}
+          style={primaryButton}
+        >
+          Practise {lowerName}
+        </button>
       </section>
       )}
 

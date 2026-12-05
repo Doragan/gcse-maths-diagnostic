@@ -361,12 +361,36 @@ and does not change during January's measurement (§4). The measurement then
 reads the track and its pace together. With a few dozen students it could
 not separate them anyway; what would spoil it is changing the rule halfway.
 
-**What building it needs:** a server-owned count of stops started per
-student per London day. That needs a way to tell practice from the track
-apart from adaptive practice: a marker on the attempt, or a small table.
-`lib/exam/monthlyQuota.ts` with `app/api/exam/quota` is the pattern: pure and
-clock-injected, enforced by the server, and never counting a paid or covered
-student.
+**How it is built** (2026-12-05, with increment 2):
+
+- **"Practice from the track" is one-skill practice, wherever it starts**: the
+  track, a briefing's Practise button, the dashboard's ▶ on a skill. All of
+  them go to `/practice?skillId=`, which is the only way to point practice at
+  one skill. Choosing a topic and weak-spot sessions stay paid.
+- **The count** is a small table, `track_stop_starts` (one row per student
+  and skill, with its London day and whether it `counted`). Only the server
+  writes it (`app/api/track/start`), so a student cannot reset it. The rule is
+  pure and clock-injected (`lib/track/dailyPace.ts`), on the pattern of
+  `lib/exam/monthlyQuota.ts`.
+- **What never costs a start**: a skill already started; a skill the student
+  already has answers on, from placement or adaptive practice (decided
+  2026-12-05: charging to carry on with something begun reads as a penalty);
+  any start by a paid or covered student. Those are recorded with `counted`
+  false, so a grant that lapses mid-day charges nothing for what it covered.
+- **Checked on the way in, recorded at the first answer.** `/practice` asks
+  before the session starts and, when the day is spent, says so without a
+  dead end: started skills and Auto stay open, with "Go unlimited" or "Sign
+  in to carry on". The start is written just before the first answer is
+  saved, because an answer already saved would make the skill look begun.
+  Several tabs opened at once can buy a stop or two over three; each skill
+  still has one row.
+- **Signed out**, the same rule runs on the browser's own storage: not
+  enforceable, and it doesn't need to be.
+- **It fails open.** If the server cannot answer, the student practises.
+  Wrongly letting one more skill through costs nothing; wrongly locking a
+  student out is the bug they would feel.
+- **Events:** `track_stop_started` (skill, counted, signed in),
+  `track_pace_blocked` (shown, a load event), `track_pace_upgrade_click`.
 
 **Measured alongside day-2 return:** how often a free student reaches the
 limit, how often a track stop leads to the upgrade page, and who pays after.

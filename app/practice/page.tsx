@@ -14,6 +14,8 @@ import { skills } from '../../data/skills'
 import { usePublishedSkillIds, isPractisable } from '../../lib/skills/publishedSkills'
 import { CALCULATOR_FILTER_LABELS, calculatorValuesFor, type CalculatorFilter } from '../../lib/questions/calculator'
 import { getCalculatorFilter, setCalculatorFilter, calculatorFiltersFor } from '../../lib/questions/calculatorPreference'
+import { peekStop, type PacePeek } from '../../lib/track/paceClient'
+import { trackEvent } from '../../lib/analytics'
 
 import {
   colors, font, radius,
@@ -71,6 +73,25 @@ export default function PracticePage() {
   // Arrived via "Practise your gaps" on the placement results. Free for every
   // student; resolved against the student's map in startPractice.
   const [gapSession, setGapSession] = useState(false)
+  // The daily pace for one chosen skill (docs/audit/35, D7), for a student
+  // without paid access: what is left today, and whether Start was refused.
+  // Keyed by skill, so a pace read for one skill is never shown beside another.
+  const [pace, setPace] = useState<(PacePeek & { skill: string }) | null>(null)
+  const [paceBlocked, setPaceBlocked] = useState(false)
+
+  useEffect(() => {
+    if (profileLoading || focusMode !== 'skill' || !focusSkillId) return
+    if (student && isPaidStudent(student)) return
+    let live = true
+    peekStop(focusSkillId).then(p => {
+      if (!live) return
+      setPace({ ...p, skill: focusSkillId })
+      // Shown, not clicked: Start is disabled once the day is spent, so this
+      // is where a student meets the limit. A LOAD event (lib/email/dailyDigest).
+      if (!p.allowed) trackEvent('track_pace_blocked', { skill: focusSkillId, signed_in: p.signedIn })
+    })
+    return () => { live = false }
+  }, [focusMode, focusSkillId, student, profileLoading])
 
   useEffect(() => {
     getStudentProfile().then(p => {
@@ -91,12 +112,15 @@ export default function PracticePage() {
         setGapSession(true)
       }
 
-      // Deep links from the dashboard (paid only): pre-select a focus target.
-      //   /practice?skillId=<id>   → drill that skill
-      //   /practice?focus=weakspots → weak-spot blitz
+      // Deep links: pre-select a focus target.
+      //   /practice?skillId=<id>   → drill that skill: anyone, signed out
+      //                              included. Free students go at the
+      //                              track's daily pace (docs/audit/35, D7),
+      //                              checked in startPractice.
+      //   /practice?focus=weakspots → weak-spot blitz (paid only)
       // Tier is forced to 'both' so the target is guaranteed to be in the pool
       // regardless of which tier it belongs to.
-      if (p && isPaidStudent(p) && typeof window !== 'undefined') {
+      if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search)
         const skillId = params.get('skillId')
         const focus = params.get('focus')
@@ -104,7 +128,7 @@ export default function PracticePage() {
           setTier('both')
           setFocusMode('skill')
           setFocusSkillId(skillId)
-        } else if (focus === 'weakspots') {
+        } else if (focus === 'weakspots' && p && isPaidStudent(p)) {
           setTier('both')
           setFocusMode('weakspots')
         }
@@ -205,6 +229,23 @@ export default function PracticePage() {
 
     const isPaid = student ? isPaidStudent(student) : false
 
+    // One chosen skill is a stop on the track (docs/audit/35, D7): free
+    // students and signed-out visitors may start three new ones a day. Asked
+    // here, on the way in; the start itself is recorded at the first answer.
+    const skillFocus = focusMode === 'skill' && focusSkillId && allSkillIds.includes(focusSkillId)
+      ? focusSkillId : null
+    let skillFocusOpen = isPaid
+    if (skillFocus && !isPaid) {
+      const peek = await peekStop(skillFocus)
+      setPace({ ...peek, skill: skillFocus })
+      if (!peek.allowed) {
+        setPaceBlocked(true)
+        trackEvent('track_pace_blocked', { skill: skillFocus, signed_in: peek.signedIn })
+        return
+      }
+      skillFocusOpen = true
+    }
+
     let targetSkillIds = allSkillIds
 
     if (student) {
@@ -253,15 +294,18 @@ export default function PracticePage() {
         }
       }
 
-      // Paid focus override (skill / topic / weak-spot blitz). Only paid users
-      // can steer targeting; the UI locks these for free users, and this guard
-      // enforces it server-of-record-side too. An invalid/empty selection leaves
-      // focusApplied false and we fall through to the default behaviour below.
+      // One chosen skill: paid, or free within the day's pace (checked above).
+      if (!focusApplied && skillFocus && skillFocusOpen) {
+        targetSkillIds = [skillFocus]
+        focusApplied = true
+      }
+
+      // Paid focus override (topic / weak-spot blitz). Only paid users can
+      // steer these; the UI locks them for free users, and this guard enforces
+      // it here too. An invalid/empty selection leaves focusApplied false and
+      // we fall through to the default behaviour below.
       if (!focusApplied && isPaid) {
-        if (focusMode === 'skill' && focusSkillId && allSkillIds.includes(focusSkillId)) {
-          targetSkillIds = [focusSkillId]
-          focusApplied = true
-        } else if (focusMode === 'topic' && focusTopic) {
+        if (focusMode === 'topic' && focusTopic) {
           const topicSkills = skills
             .filter(s => s.topic === focusTopic && allSkillIds.includes(s.id))
             .map(s => s.id)
@@ -304,7 +348,12 @@ export default function PracticePage() {
       }
     }
     // Anonymous users: targetSkillIds remains allSkillIds — no attempt data,
-    // so prerequisite filtering is not possible.
+    // so prerequisite filtering is not possible — unless they came to practise
+    // one skill, within the same daily pace (counted in their own browser).
+    else if (skillFocus && skillFocusOpen) {
+      targetSkillIds = [skillFocus]
+      sessionStorage.setItem('practice_focus_skills', JSON.stringify(targetSkillIds))
+    }
 
     const calcValues = calculatorValuesFor(calcFilter)
     let mainQuery = supabase
@@ -342,16 +391,15 @@ export default function PracticePage() {
     // Choosing any focus ends a gap session — it would otherwise take
     // precedence in startPractice over the focus the student just picked.
     setGapSession(false)
+    setPaceBlocked(false)
     if (mode === 'auto') { setFocusMode('auto'); return }
-    if (!isPaid) {
+    // One skill is open to everyone at the daily pace (D7); the rest is paid.
+    if (!isPaid && mode !== 'skill') {
       // Show-but-locked: send free users to upgrade, anonymous users to login.
       // Pass which locked mode they reached for — the upgrade page opens by
       // naming it, instead of showing a generic pitch to someone who asked
       // for one specific thing.
-      const want = mode === 'skill' && focusSkillId
-        ? `?want=skill&skill=${focusSkillId}`
-        : `?want=${mode}`
-      router.push(student ? `/student/upgrade${want}` : '/student')
+      router.push(student ? `/student/upgrade?want=${mode}` : '/student')
       return
     }
     setFocusMode(mode)
@@ -375,6 +423,11 @@ export default function PracticePage() {
   // a session with nothing in it.
   const tierSkills = skills.filter(s => tierSkillIds.includes(s.id) && isPractisable(s.id, published))
   const tierTopics = [...new Set(tierSkills.map(s => s.topic))]
+
+  // The daily pace for the chosen skill, when it applies (not paid).
+  const skillPace = !isPaid && focusMode === 'skill' && pace && pace.skill === focusSkillId ? pace : null
+  const paceSpent = paceBlocked || (skillPace !== null && !skillPace.allowed)
+  const focusSkillName = skills.find(s => s.id === focusSkillId)?.name ?? focusSkillId
 
   // Block Start when a focus mode is selected but its target isn't chosen yet.
   const focusIncomplete =
@@ -503,33 +556,36 @@ export default function PracticePage() {
           </div>
         )}
 
-        {/* Focus selector — premium. Shown to logged-in users only (locked for
-            free, active for paid). Hidden entirely for anonymous visitors so a
-            cold ad visitor isn't met with a padlocked "Premium" upsell grid
-            before seeing a single question — they get a one-tap start instead.
-            Upsell is deferred to the post-5-question signup nudge. */}
+        {/* Signed out, arrived to practise one skill (a briefing's Practise
+            button, the track): name it, and the pace it goes at. */}
+        {!student && focusMode === 'skill' && focusSkillId && (
+          <div style={styles.focusBanner}>
+            <p style={{ fontSize: font.base, fontWeight: '600', color: colors.textPrimary, margin: 0 }}>
+              Practising one skill: {focusSkillName}
+            </p>
+            {skillPace && skillPace.allowed && <PaceNote pace={skillPace} />}
+            <button onClick={() => selectFocus('auto')} style={styles.linkButton}>
+              Practise everything instead
+            </button>
+          </div>
+        )}
+
+        {/* Focus selector. Shown to logged-in users only. One skill is open to
+            every student at the daily pace (docs/audit/35, D7); topic and weak
+            spots are paid, and locked for free students. Hidden entirely for
+            anonymous visitors so a cold ad visitor isn't met with a padlocked
+            upsell grid before seeing a single question — they get a one-tap
+            start instead. */}
         {student && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', margin: '0 0 8px' }}>
-              <p style={{ fontSize: font.base, fontWeight: '500', color: colors.textPrimary, margin: 0 }}>
-                What do you want to focus on?
-              </p>
-              {!isPaid && (
-                <span style={{
-                  fontSize: '11px', fontWeight: '700', padding: '2px 8px',
-                  borderRadius: radius.full, background: colors.cardAlt, color: colors.textHint,
-                }}>
-                  Premium
-                </span>
-              )}
-            </div>
+            <p style={{ fontSize: font.base, fontWeight: '500', color: colors.textPrimary, margin: '0 0 8px' }}>
+              What do you want to focus on?
+            </p>
 
             <div style={styles.focusGrid}>
               {FOCUS_OPTIONS.map(opt => {
-                // Free users are always on 'auto' (they can't change focusMode),
-                // so this naturally highlights only Auto for them.
                 const selected = focusMode === opt.id
-                const locked = !isPaid && opt.id !== 'auto'
+                const locked = !isPaid && opt.id !== 'auto' && opt.id !== 'skill'
                 return (
                   <button
                     key={opt.id}
@@ -549,10 +605,10 @@ export default function PracticePage() {
             </div>
 
             {/* Skill picker */}
-            {isPaid && focusMode === 'skill' && (
+            {focusMode === 'skill' && (
               <select
                 value={focusSkillId}
-                onChange={e => setFocusSkillId(e.target.value)}
+                onChange={e => { setFocusSkillId(e.target.value); setPaceBlocked(false) }}
                 style={styles.select}
               >
                 <option value="">Choose a skill…</option>
@@ -565,6 +621,8 @@ export default function PracticePage() {
                 ))}
               </select>
             )}
+
+            {skillPace && skillPace.allowed && <div style={{ marginTop: 8 }}><PaceNote pace={skillPace} /></div>}
 
             {/* Topic picker */}
             {isPaid && focusMode === 'topic' && (
@@ -586,12 +644,43 @@ export default function PracticePage() {
           {loading ? 'Loading...' : `${questionCount} questions available`}
         </p>
 
+        {/* Today's new skills are used (docs/audit/35, D7). Never a dead end:
+            a skill already started stays open, and so does Auto. */}
+        {paceSpent && focusMode === 'skill' && (
+          <div style={styles.paceSpent} role="status">
+            <p style={{ fontSize: font.base, fontWeight: '600', color: colors.textPrimary, margin: 0 }}>
+              You&apos;ve started {skillPace?.limit ?? 3} new skills today
+            </p>
+            <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: 0, lineHeight: 1.5 }}>
+              {`${focusSkillName} opens tomorrow. Today you can carry on with a skill you’ve started, or practise on Auto, which has no limit.`}
+            </p>
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button onClick={() => selectFocus('auto')} style={styles.linkButton}>
+                Practise on Auto
+              </button>
+              {student ? (
+                <a
+                  href={`/student/upgrade?want=pace&skill=${encodeURIComponent(focusSkillId)}`}
+                  onClick={() => trackEvent('track_pace_upgrade_click', { skill: focusSkillId })}
+                  style={styles.linkButton}
+                >
+                  Go unlimited
+                </a>
+              ) : (
+                <a href="/student" style={styles.linkButton}>
+                  Sign in to carry on
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
         <button
           onClick={startPractice}
-          disabled={loading || !questionCount || focusIncomplete}
+          disabled={loading || !questionCount || focusIncomplete || (paceSpent && focusMode === 'skill')}
           style={{
             ...primaryButton,
-            opacity: loading || !questionCount || focusIncomplete ? 0.6 : 1,
+            opacity: loading || !questionCount || focusIncomplete || (paceSpent && focusMode === 'skill') ? 0.6 : 1,
           }}
         >
           Start practising
@@ -628,7 +717,31 @@ export default function PracticePage() {
   )
 }
 
+/** One line on the daily pace for the chosen skill (docs/audit/35, D7). */
+function PaceNote({ pace }: { pace: PacePeek }) {
+  const text = pace.counts
+    ? `Free students start ${pace.limit} new skills a day. This will be one of them: ${pace.remaining} left today.`
+    : pace.remaining === null
+      ? null
+      : 'You’ve practised this skill before, so carrying on doesn’t use up a new one.'
+  if (!text) return null
+  return <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: 0, lineHeight: 1.5 }}>{text}</p>
+}
+
 const styles: Record<string, React.CSSProperties> = {
+  focusBanner: {
+    padding: '12px 14px', borderRadius: radius.md, background: colors.cardAlt,
+    border: `1px solid ${colors.border}`, display: 'flex', flexDirection: 'column', gap: '6px',
+  },
+  paceSpent: {
+    padding: '12px 14px', borderRadius: radius.md, background: colors.warningLight,
+    border: `1px solid ${colors.warningBorder}`, display: 'flex', flexDirection: 'column', gap: '8px',
+  },
+  linkButton: {
+    alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0,
+    fontSize: font.sm, fontWeight: '600', color: colors.primary, cursor: 'pointer', fontFamily: 'inherit',
+    textDecoration: 'underline',
+  },
   card: {
     background: colors.card,
     borderRadius: radius.lg,
