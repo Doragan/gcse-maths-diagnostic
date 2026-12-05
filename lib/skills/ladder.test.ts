@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   readRule, ruleResponse, ruleAnswer, ladderRowResponse, ladderSteps, powerValue, show,
   splitStepResponse, splitStepAnswer, splitRowResponse, rowValue, valueText,
+  splitNameResponse, splitNameAnswer, splitRootName,
 } from './ladder'
 import type { Ladder, Split } from './ladder'
 import { misconceptions } from '../../data/misconceptions'
@@ -186,5 +187,60 @@ describe('a row split into equal steps', () => {
     expect(splitRowResponse(nine, 1, '4.5')).toMatchObject({ right: false, misconception: 'power_confused_with_multiply' })
     expect(splitRowResponse(eight, 2, '6')).toMatchObject({ right: false, why: expect.stringContaining('2 × 2') })
     expect(splitRowResponse(eight, 2, '2x2')).toHaveProperty('unread')
+  })
+
+  it('names a step bigger than the whole row, and a row climbed from the top', () => {
+    // 27 for 9: the reviewer's trap (2026-12-05), as a step and as the row.
+    expect(splitStepResponse(nine, '27')).toMatchObject({ right: false, why: expect.stringMatching(/more than the whole row/) })
+    expect(splitRowResponse(nine, 1, '27')).toMatchObject({ right: false, why: expect.stringMatching(/^27 is 9 × 3: climbing up from 9¹/) })
+    expect(splitRowResponse(eight, 1, '16')).toMatchObject({ right: false, why: expect.stringMatching(/from 8¹, the top row/) })
+    expect(splitRowResponse(eight, 2, '32')).toMatchObject({ right: false, why: expect.stringMatching(/from 8¹, the top row/) })
+  })
+})
+
+describe('naming the step', () => {
+  const nine: Split = { kind: 'split', label: 'l', intro: 'i', base: 9, parts: 2, after: 'a' }
+  const eight: Split = { kind: 'split', label: 'l', intro: 'i', base: 8, parts: 3, after: 'a' }
+  const right = (b: Split, t: string) => {
+    const r = splitNameResponse(b, t)
+    return 'right' in r && r.right
+  }
+
+  it('takes the root\'s name however it is written, and only the right root', () => {
+    for (const t of ['square root', 'Square Root', 'the square root', 'sqrt', '√9', 'squareroot', 'square-root']) {
+      expect(right(nine, t), t).toBe(true)
+    }
+    for (const t of ['cube root', 'cubed root', 'cube-root', '∛8']) expect(right(eight, t), t).toBe(true)
+    expect(right(nine, 'cube root')).toBe(false)
+    expect(right(eight, 'square root')).toBe(false)
+    expect(splitNameResponse(nine, '  ')).toHaveProperty('unread')
+  })
+
+  it('answers every wrong name without saying the right one', () => {
+    const problems: string[] = []
+    const WRONG = ['root', 'half', 'a third', 'squared', 'square', 'cube', 'cubed', 'factor', 'the power', 'index',
+      'cube root', 'square root', 'times', 'nonsense']
+    for (const b of [nine, eight]) {
+      const name = splitRootName(b)
+      for (const t of WRONG) {
+        const r = splitNameResponse(b, t)
+        if ('unread' in r) { problems.push(`${b.base} "${t}": unread`); continue }
+        if (r.right) continue
+        if (r.why.length < 15) problems.push(`${b.base} "${t}": no response`)
+        if (r.why.toLowerCase().includes(name)) problems.push(`${b.base} "${t}" gives the name away: ${r.why}`)
+        if (r.misconception && !known.has(r.misconception)) problems.push(`unknown ${r.misconception}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('names a half or third taken as the root, and shows the name after two tries', () => {
+    expect(splitNameResponse(nine, 'half')).toMatchObject({ right: false, misconception: 'power_confused_with_multiply' })
+    // 3 is a third of 9: true, and not the reason.
+    expect(splitNameResponse(nine, 'a third')).toMatchObject({ why: expect.stringMatching(/^3 is a third of 9, as it happens/) })
+    expect(splitNameResponse(eight, 'a third')).toMatchObject({ why: expect.stringMatching(/^2 is not a third of 8: three 2s multiply/) })
+    expect(splitNameResponse(nine, 'root')).toMatchObject({ why: expect.stringMatching(/which one/) })
+    expect(splitNameAnswer(nine)).toBe('3 is the square root of 9: 3 × 3 = 9, written √9 = 3.')
+    expect(splitNameAnswer(eight)).toBe('2 is the cube root of 8: 2 × 2 × 2 = 8, written ∛8 = 2.')
   })
 })

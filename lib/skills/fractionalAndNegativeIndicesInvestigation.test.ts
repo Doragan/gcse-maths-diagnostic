@@ -219,6 +219,17 @@ describe('section 3: half a power', () => {
     expect(problems).toEqual([])
   })
 
+  it('names each root as soon as it is found, and ends on a power of ¼, which neither block named', () => {
+    each((stages, where) => {
+      const [halves, thirds] = splits(stages[2])
+      expect(halves.after, where).toMatch(/a power of ½ is the square root/)
+      expect(thirds.after, where).toMatch(/a power of ⅓ is the cube root/)
+      const rule = stages[2].conclude!
+      expect(rule.slots.map(s => s.options[s.correct]), where).toEqual(['fourth root'])
+      expect(rule.sentence.join(''), where).toMatch(/power of ¼/)
+    })
+  })
+
   it('has them type a cube root of their own: right, and each wrong number named for what it did', () => {
     each((stages, where) => {
       const own = solve(blocks(stages[2])[2])
@@ -267,6 +278,17 @@ describe('section 4: root first', () => {
       const [nr, nvalue] = neg.steps.flatMap(s => (s.ask?.kind === 'type' ? [s.ask.answer] : []))
       expect(neg.steps.at(-1)!.line, where).toBe(`= {1/${nvalue}}`)
       expect(nvalue, where).toBeGreaterThan(nr)
+    })
+  })
+
+  it('writes each root as a power on its own line before working it out, in both', () => {
+    each((stages, where) => {
+      for (const b of blocks(stages[3]).slice(1).map(solve)) {
+        // The first typed line comes straight after a line that writes the root: (a^{1/n})ᵐ.
+        const k = b.steps.findIndex(s => s.ask?.kind === 'type')
+        expect(b.steps[k - 1]?.line, `${where} ${b.label}`).toMatch(/\(\d+\^\{[½⅓¼⅕]\}\)[²³⁴⁵]$/)
+        expect(b.steps[k - 1]?.ask?.kind, `${where} ${b.label}`).toBe('choose')
+      }
     })
   })
 })
