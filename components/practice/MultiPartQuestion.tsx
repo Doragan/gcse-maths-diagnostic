@@ -21,6 +21,7 @@ import SignUpPrompt, { registerQuestionForNudge } from './SignUpPrompt'
 import ClassSessionBanner from './ClassSessionBanner'
 import { bumpSessionAnswered } from '../../lib/classSessions'
 import { appendPendingAttempt } from '../../lib/pendingPractice'
+import { startStopIfFocused } from '../../lib/track/paceClient'
 import { rollupMisconception } from '../../lib/attemptMisconception'
 
 type MultiPartQuestionData = {
@@ -165,6 +166,11 @@ export default function MultiPartQuestion({
 
   async function recordPartAttempt(part: QuestionPart, correct: boolean, misconception: string | null = null) {
     onSessionAttempt(correct)
+
+    // The first answer in one-skill practice starts that stop on the track
+    // (docs/audit/35, D7). Before the part is saved, for the same reason as
+    // recordAttempt in app/practice/question/[id]: see lib/track/paceClient.ts.
+    await startStopIfFocused(part.skill_ids, { sessionId, assignmentId })
 
     if (!studentId) {
       // Anonymous: park the part in localStorage so it migrates into the account

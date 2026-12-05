@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7).
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day.
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -131,6 +131,38 @@ for its size: 164 nodes do not fit a phone. The map keeps the graph's shape
 one level up: one unit leads to another when its skills depend on the
 other's.
 
+**The drawn map, sketched** (reviewer asked, 2026-12-05; increment 7). A
+mockup drawn from the real Foundation track (21 units, not 25) gave these:
+
+- **Its shape is wide, not deep.** Keeping only the direct links between
+  units (a link implied by two others is dropped) leaves 28 links in five
+  levels. Calculating opens six units at once, and no unit is more than
+  four steps from it. So the map's real job is to show the choice that the
+  ready units (D2) already offer, which a list hides.
+- **Two zoom levels**, so the whole graph is never on screen at once:
+  - **The course map:** each unit marked mastered, next stop, ready to start,
+    or "builds on something unfinished". The links are faint until a unit is
+    chosen. Then what it builds on and what it opens up light up, and a
+    panel names them, with the soft gate's offer ("You could start with X
+    first, or go anyway").
+  - **The unit view:** the unit's skills as a small tree, with the skills
+    from earlier units that feed them drawn above. Each skill says what it
+    is waiting on ("Waits on converting FDP") or that it is ready.
+- **No new data or rules.** It reads what the track page (increment 2)
+  reads: `stopStatus`, `missingPrerequisites` and `readyUnits` in
+  `lib/track/track.ts`. Readiness is judged per stop, so a unit's colour
+  comes from its first stop not mastered, not from a unit-level rule.
+- **Phones do not fit it.** At 375px, a map up to six units wide is not
+  readable, which corrects "fits on one screen" above. The proposal: phones
+  get the unit view and the list, and the full map is for wider screens.
+  Scrolling the map sideways is the alternative, and usually clumsy. Open
+  question 6.
+- **Higher is wider again** (27 units). The unit view scales; the course
+  map needs checking against Higher before it is built.
+- **Long links** (Expressions to Rates and growth, three levels down) pass
+  behind the units between. They are acceptable only because links stay
+  faint until a unit is chosen.
+
 ### D2 — The order comes from the graph; the choices it leaves are written down
 
 Within a course, any order that puts every skill after its prerequisites is
@@ -153,8 +185,14 @@ seen them answer.
 
 **Ready units beside the next stop** (reviewer, 2026-12-05). The track page
 shows the one glowing next stop and, beside it, **the other units that are
-ready**: units whose prerequisite units are all mastered, offered as "or start
-one of these". Many units do not depend on each other (in the Foundation
+ready**, offered as "or start one of these". The rule is per stop, not per
+unit: a unit is ready when its first stop not yet mastered has every direct
+prerequisite inside the course mastered (a prerequisite with no published
+question yet cannot be mastered, so it does not block). Unit-level readiness would hide
+whole units behind one unmastered skill they never use. The glowing stop's
+own unit is left out, and so is any stop with no published question yet,
+which is never glowed or offered (`readyUnits` in `lib/track/track.ts`, three
+at most). Many units do not depend on each other (in the Foundation
 draft, five of the fourteen units after the first seven rest only on
 Calculating or Expressions, and any of them can come next), so the single line in the data is a recommendation, not the
 only way through. This answers Duolingo's criticism (§1) without a second
@@ -323,12 +361,36 @@ and does not change during January's measurement (§4). The measurement then
 reads the track and its pace together. With a few dozen students it could
 not separate them anyway; what would spoil it is changing the rule halfway.
 
-**What building it needs:** a server-owned count of stops started per
-student per London day. That needs a way to tell practice from the track
-apart from adaptive practice: a marker on the attempt, or a small table.
-`lib/exam/monthlyQuota.ts` with `app/api/exam/quota` is the pattern: pure and
-clock-injected, enforced by the server, and never counting a paid or covered
-student.
+**How it is built** (2026-12-05, with increment 2):
+
+- **"Practice from the track" is one-skill practice, wherever it starts**: the
+  track, a briefing's Practise button, the dashboard's ▶ on a skill. All of
+  them go to `/practice?skillId=`, which is the only way to point practice at
+  one skill. Choosing a topic and weak-spot sessions stay paid.
+- **The count** is a small table, `track_stop_starts` (one row per student
+  and skill, with its London day and whether it `counted`). Only the server
+  writes it (`app/api/track/start`), so a student cannot reset it. The rule is
+  pure and clock-injected (`lib/track/dailyPace.ts`), on the pattern of
+  `lib/exam/monthlyQuota.ts`.
+- **What never costs a start**: a skill already started; a skill the student
+  already has answers on, from placement or adaptive practice (decided
+  2026-12-05: charging to carry on with something begun reads as a penalty);
+  any start by a paid or covered student. Those are recorded with `counted`
+  false, so a grant that lapses mid-day charges nothing for what it covered.
+- **Checked on the way in, recorded at the first answer.** `/practice` asks
+  before the session starts and, when the day is spent, says so without a
+  dead end: started skills and Auto stay open, with "Go unlimited" or "Sign
+  in to carry on". The start is written just before the first answer is
+  saved, because an answer already saved would make the skill look begun.
+  Several tabs opened at once can buy a stop or two over three; each skill
+  still has one row.
+- **Signed out**, the same rule runs on the browser's own storage: not
+  enforceable, and it doesn't need to be.
+- **It fails open.** If the server cannot answer, the student practises.
+  Wrongly letting one more skill through costs nothing; wrongly locking a
+  student out is the bug they would feel.
+- **Events:** `track_stop_started` (skill, counted, signed in),
+  `track_pace_blocked` (shown, a load event), `track_pace_upgrade_click`.
 
 **Measured alongside day-2 return:** how often a free student reaches the
 limit, how often a track stop leads to the upgrade page, and who pays after.
@@ -405,7 +467,9 @@ and call a skill mastered too soon. Two ways:
    first few recall skills on the most-used path.
 5. **Checkpoints** at the end and start of each unit (D4).
 6. **Review stops** (D5), built from quickfire rounds.
-7. **The drawn map** (D1): units as a small tech tree.
+7. **The drawn map** (D1): the course map of units and the unit view of
+   skills, sketched 2026-12-05. It sits on the track page's data and rules,
+   so it is a layer on increment 2, not a rework of it.
 8. **A teacher pointing the path** (D6), once a real class has used a class
    session.
 
@@ -554,6 +618,9 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
    mastery (recommended), or build a separate fluency score?
 5. **§6:** the sort of every skill into the three kinds of stop is my
    judgement. Which would you move?
+6. **D1, the drawn map on phones:** the unit view and the list on a phone,
+   and the full course map only on wider screens (proposed), or the full
+   map scrolling sideways?
 
 ## Pointers
 

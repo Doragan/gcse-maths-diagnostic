@@ -1,5 +1,7 @@
 import { tracksByCourse, type TrackUnit } from '../../data/tracks'
 
+const always = () => true
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Reading a learning track (docs/audit/35). Pure: the order lives in
 // data/tracks, and mastery comes in from the caller, so the same functions
@@ -42,15 +44,90 @@ export function placeOf(
  * `mastered` is whatever is known: the account's mastery, a signed-out
  * browser's own answers, or nothing. Knowing nothing gives the plain order,
  * which is all increment 1 needs.
+ *
+ * `practisable` leaves out stops with no published question yet: a stop
+ * that can never be mastered is a dead end to send anyone to.
  */
 export function nextStop(
   units: readonly TrackUnit[],
-  { after, mastered }: { after?: string | null; mastered: ReadonlySet<string> },
+  { after, mastered, practisable = always }: {
+    after?: string | null
+    mastered: ReadonlySet<string>
+    practisable?: (skillId: string) => boolean
+  },
 ): string | null {
   const sequence = trackSequence(units)
   const from = after ? sequence.indexOf(after) : -1
-  const open = (id: string) => id !== after && !mastered.has(id)
+  const open = (id: string) => id !== after && !mastered.has(id) && practisable(id)
   return sequence.slice(from + 1).find(open)
     ?? sequence.slice(0, from + 1).find(open)
     ?? null
+}
+
+// ── The track page (doc 35, §4 increment 2) ──────────────────────────────────
+
+export type StopStatus = 'not_started' | 'in_progress' | 'mastered'
+
+/**
+ * How a stop shows on the track, from the same mastery every other surface
+ * uses: mastered (placement and prerequisite credit included), in progress
+ * once the student has answered on it, otherwise not started. A placement
+ * gap the student has not practised is not started: it is a stop they have
+ * not begun, whatever the test said.
+ */
+export function stopStatus(
+  m: { status: string; recentAttempts: number } | undefined,
+): StopStatus {
+  if (m?.status === 'mastered') return 'mastered'
+  return m && m.recentAttempts > 0 ? 'in_progress' : 'not_started'
+}
+
+/**
+ * The prerequisites of a stop, within the course, that are not mastered:
+ * what a soft gate names and offers first (doc 35, D2). Direct ones only:
+ * each of those names its own in turn, and a student who has mastered the
+ * direct ones has shown the chain under them. One with no published question
+ * is not named: nobody can master it, so it cannot be asked of them.
+ */
+export function missingPrerequisites(
+  skillId: string,
+  courseSkills: Iterable<string>,
+  mastered: ReadonlySet<string>,
+  prerequisitesOf: (skillId: string) => readonly string[],
+  practisable: (skillId: string) => boolean = always,
+): string[] {
+  const pool = new Set(courseSkills)
+  return prerequisitesOf(skillId).filter(p => pool.has(p) && !mastered.has(p) && practisable(p))
+}
+
+/**
+ * Units a student could start instead of the glowing stop ("or start one of
+ * these", doc 35, D2): each unit's first stop not mastered, where that stop
+ * has no prerequisites left to master. In track order, leaving out the
+ * glowing stop's unit and units already mastered.
+ */
+export function readyUnits(
+  units: readonly TrackUnit[],
+  {
+    mastered, glowing, courseSkills, prerequisitesOf, practisable = always, limit = 3,
+  }: {
+    mastered: ReadonlySet<string>
+    glowing: string | null
+    courseSkills: Iterable<string>
+    prerequisitesOf: (skillId: string) => readonly string[]
+    practisable?: (skillId: string) => boolean
+    limit?: number
+  },
+): { unit: TrackUnit; unitIndex: number; stop: string }[] {
+  const pool = [...courseSkills]
+  const out: { unit: TrackUnit; unitIndex: number; stop: string }[] = []
+  units.forEach((unit, unitIndex) => {
+    if (out.length >= limit || (glowing && unit.skills.includes(glowing))) return
+    const stop = unit.skills.find(s => !mastered.has(s) && practisable(s))
+    if (!stop) return
+    if (missingPrerequisites(stop, pool, mastered, prerequisitesOf, practisable).length === 0) {
+      out.push({ unit, unitIndex, stop })
+    }
+  })
+  return out
 }

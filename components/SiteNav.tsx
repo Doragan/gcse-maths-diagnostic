@@ -107,9 +107,14 @@ export default function SiteNav({ audience = 'student' }: {
               </span>
             )}
             {account.role === 'student' && (
-              <Link href="/practice" onClick={() => trackEvent('nav_practice_clicked')} style={linkStyle}>
-                Practise
-              </Link>
+              <>
+                <Link href="/track" onClick={() => trackEvent('nav_track_clicked')} style={linkStyle}>
+                  Track
+                </Link>
+                <Link href="/practice" onClick={() => trackEvent('nav_practice_clicked')} style={linkStyle}>
+                  Practise
+                </Link>
+              </>
             )}
             <Link
               href={dashboardPath(account.role)}

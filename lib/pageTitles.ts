@@ -89,6 +89,8 @@ const RULES: [RegExp, string, string?][] = [
   // The index sits at /skills and must be matched BEFORE the singular pattern
   // so it keeps its own row rather than being swallowed.
   [/^\/skills$/, 'All skills'],
+  // The learning track (docs/audit/35). One row whatever the course.
+  [/^\/track$/, 'Your track'],
   // Specific before the parent, house order — though the briefing pattern is
   // $-anchored, so it could not have swallowed this one anyway. The third
   // element is not optional: without it the skill slug reaches GA4.

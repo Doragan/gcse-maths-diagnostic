@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { trackForCourse, trackSequence, placeOf, nextStop } from './track'
+import { trackForCourse, trackSequence, placeOf, nextStop, stopStatus, missingPrerequisites, readyUnits } from './track'
 import type { TrackUnit } from '../../data/tracks'
 
 const units: TrackUnit[] = [
@@ -52,5 +52,63 @@ describe('nextStop', () => {
   it('never offers the skill just done, and is null when nothing is left', () => {
     expect(nextStop(units, { after: 'c', mastered: new Set(['a', 'b', 'd', 'e']) })).toBeNull()
     expect(nextStop(units, { mastered: new Set(['a', 'b', 'c', 'd', 'e']) })).toBeNull()
+  })
+})
+
+describe('stopStatus', () => {
+  it('is mastered, in progress once answered, otherwise not started', () => {
+    expect(stopStatus({ status: 'mastered', recentAttempts: 0 })).toBe('mastered')
+    expect(stopStatus({ status: 'needs_practice', recentAttempts: 2 })).toBe('in_progress')
+    expect(stopStatus({ status: 'in_progress', recentAttempts: 1 })).toBe('in_progress')
+    // A placement gap: needs practice, never answered in practice.
+    expect(stopStatus({ status: 'needs_practice', recentAttempts: 0 })).toBe('not_started')
+    expect(stopStatus(undefined)).toBe('not_started')
+  })
+})
+
+describe('soft gates and ready units', () => {
+  // b needs a; d needs c; e needs d and zz (zz is outside the course).
+  const prereqs: Record<string, string[]> = { b: ['a'], d: ['c'], e: ['d', 'zz'] }
+  const of = (id: string) => prereqs[id] ?? []
+  const pool = ['a', 'b', 'c', 'd', 'e']
+
+  it('names the direct prerequisites not mastered, within the course', () => {
+    expect(missingPrerequisites('e', pool, none, of)).toEqual(['d'])
+    expect(missingPrerequisites('e', pool, new Set(['d']), of)).toEqual([])
+    expect(missingPrerequisites('a', pool, none, of)).toEqual([])
+  })
+
+  it('offers each unit whose next stop has nothing left to master first', () => {
+    // Glowing a: unit one is left out. Unit two's next stop d needs c.
+    expect(readyUnits(units, { mastered: none, glowing: 'a', courseSkills: pool, prerequisitesOf: of })).toEqual([])
+    const r = readyUnits(units, { mastered: new Set(['c']), glowing: 'a', courseSkills: pool, prerequisitesOf: of })
+    expect(r.map(x => [x.unit.id, x.stop])).toEqual([['two', 'd']])
+  })
+
+  it('skips mastered units and keeps to the limit', () => {
+    const all = new Set(['a', 'b', 'c'])
+    expect(readyUnits(units, { mastered: all, glowing: 'd', courseSkills: pool, prerequisitesOf: of })).toEqual([])
+    expect(readyUnits(units, { mastered: new Set(['c']), glowing: null, courseSkills: pool, prerequisitesOf: of })
+      .map(x => x.stop)).toEqual(['a', 'd'])
+    expect(readyUnits(units, { mastered: new Set(['c']), glowing: null, courseSkills: pool, prerequisitesOf: of, limit: 1 })
+      .map(x => x.stop)).toEqual(['a'])
+  })
+})
+
+describe('stops with no published question', () => {
+  const noQuestions = (id: string) => id !== 'b' && id !== 'd'
+  const of = (id: string) => ({ c: ['b'], e: ['d'] } as Record<string, string[]>)[id] ?? []
+  const pool = ['a', 'b', 'c', 'd', 'e']
+
+  it('are never the next stop', () => {
+    expect(nextStop(units, { after: 'a', mastered: none, practisable: noQuestions })).toBe('c')
+    expect(nextStop(units, { mastered: new Set(['a']), practisable: noQuestions })).toBe('c')
+  })
+
+  it('never block a later stop, and are never offered as a ready unit', () => {
+    expect(missingPrerequisites('c', pool, none, of, noQuestions)).toEqual([])
+    expect(missingPrerequisites('c', pool, none, of)).toEqual(['b'])
+    expect(readyUnits(units, { mastered: none, glowing: 'a', courseSkills: pool, prerequisitesOf: of, practisable: noQuestions })
+      .map(x => x.stop)).toEqual(['e'])
   })
 })

@@ -231,15 +231,12 @@ export default function StudentDashboardPage() {
 
   const isPaid = isPaidStudent(profile)
 
-  // Locked paid actions: free users are routed to upgrade; paid users deep-link
-  // into the Practice page pre-targeted (see the deep-link handler there).
+  // One skill: open to every student, deep-linked into the Practice page
+  // pre-targeted. Free students go at the track's daily pace (docs/audit/35,
+  // D7), which the Practice page checks and explains. Weak spots stay paid:
+  // free users are routed to upgrade.
   function drillSkill(skillId: string) {
-    if (!isPaid) {
-      trackEvent('dashboard_practice_skill_locked_clicked', { skill_id: skillId, paid: false })
-      router.push('/student/upgrade')
-      return
-    }
-    trackEvent('dashboard_practice_skill_clicked', { skill_id: skillId, paid: true })
+    trackEvent('dashboard_practice_skill_clicked', { skill_id: skillId, paid: isPaid })
     router.push(`/practice?skillId=${encodeURIComponent(skillId)}`)
   }
   function blitzWeakSpots() {
@@ -689,10 +686,11 @@ export default function StudentDashboardPage() {
                               </span>
                               <button
                                 onClick={() => drillSkill(skillId)}
-                                title={isPaid ? `Practise ${skill.name}` : 'Upgrade to drill this skill'}
+                                title={`Practise ${skill.name}`}
+                                aria-label={`Practise ${skill.name}`}
                                 style={styles.drillButton}
                               >
-                                {isPaid ? '▶' : '🔒'}
+                                ▶
                               </button>
                             </div>
                           </div>

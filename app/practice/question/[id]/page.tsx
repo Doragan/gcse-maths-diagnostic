@@ -39,6 +39,7 @@ import type { FractionForm, ScalarAnswerType } from '../../../../lib/questions/a
 import MultiPartQuestion from '../../../../components/practice/MultiPartQuestion'
 import SignUpPrompt, { registerQuestionForNudge } from '../../../../components/practice/SignUpPrompt'
 import NextStop from '../../../../components/track/NextStop'
+import { focusedStop, startStopIfFocused } from '../../../../lib/track/paceClient'
 
 type Question = {
   id: string
@@ -113,14 +114,6 @@ function appendAnswerLog(entry: SessionAnswer): SessionAnswer[] {
 function readEaseDownOffers(): number {
   const n = parseInt(sessionStorage.getItem(SESSION_EASEDOWN_KEY) ?? '0')
   return Number.isFinite(n) ? n : 0
-}
-
-/** The one skill a focused session is drilling, or null for a mixed session. */
-function focusedSkill(): string | null {
-  try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem('practice_focus_skills') ?? 'null')
-    return Array.isArray(raw) && raw.length === 1 && typeof raw[0] === 'string' ? raw[0] : null
-  } catch { return null }
 }
 
 /** Resolves the active skill pool from the stored tier + any focus override. */
@@ -651,6 +644,15 @@ function QuestionPage() {
       if (saError) console.error('Failed to record session attempt:', saError.message)
       else bumpSessionAnswered()
     }
+
+    // The first answer in one-skill practice starts that stop on the track
+    // (docs/audit/35, D7): free students start three new ones a day. AWAITED,
+    // and before the answer itself is saved: the rule treats "already has
+    // answers on this skill" as begun and free, and this answer would make
+    // every start look like that. recordAttempt is not awaited by its callers,
+    // so this delays the write, not the feedback. Not in a class session
+    // (never limited) or an assignment (the teacher chose the skill).
+    await startStopIfFocused(question.skill_ids, { sessionId, assignmentId })
 
     if (!studentId) {
       // Anonymous: park the attempt in localStorage so it migrates into the
@@ -1692,7 +1694,7 @@ function QuestionPage() {
               {!assignmentId && (
                 <NextStop
                   from="practice"
-                  after={focusedSkill()}
+                  after={focusedStop()}
                   alsoMastered={masteredSkills.map(([id]) => id)}
                 />
               )}

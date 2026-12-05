@@ -67,6 +67,7 @@ describe('wantedFeatureLabel', () => {
     // The mini-exam quota wall links here with ?want=exam (docs/audit/24 B2);
     // without this case it would land on the bare pricing page.
     expect(wantedFeatureLabel('exam', null)).toContain('mini-exam')
+    expect(wantedFeatureLabel('pace', 'Ratio')).toBe('You wanted to start more new skills today than the free three.')
   })
 
   it('shows nothing for an absent or unrecognised want', () => {

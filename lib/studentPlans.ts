@@ -74,7 +74,7 @@ export const PLANS: PlanDef[] = [
 export const FEATURES = [
   'Full progress trends — accuracy and activity over time, kept through your 2027 exams',
   'One-tap "weak spots" sessions built from the skills you keep missing',
-  'Drill any single skill or whole topic on demand',
+  'No daily limit on new skills, and drill whole topics on demand',
   'Smart practice that automatically targets your weakest skills first',
 ]
 
@@ -129,6 +129,8 @@ export function wantedFeatureLabel(
       return skillName
         ? `You wanted to drill ${skillName.toLowerCase()} on its own.`
         : 'You wanted to drill one skill on its own.'
+    case 'pace':
+      return 'You wanted to start more new skills today than the free three.'
     case 'topic':
       return 'You wanted to drill a whole topic.'
     case 'weakspots':
