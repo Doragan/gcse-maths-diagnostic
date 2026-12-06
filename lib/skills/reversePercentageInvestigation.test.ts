@@ -149,6 +149,39 @@ describe('section 1: putting the sale back on', () => {
   })
 })
 
+describe('section 1: the inverse', () => {
+  it('names an inverse that does land back, in this draw’s money, without giving section 3 away', () => {
+    for (const stage of stages(0)) {
+      const [start] = askAmounts(stage)
+      const [q] = askPercents(stage)
+      const sale = (start * (100 - q)) / 100
+      const means = stage.naming!.means
+      expect(stage.naming!.term, stage.ask).toBe('an inverse')
+      // "adding 25% of £240, which is £60 — the £60 that came off"
+      const pc = means.match(/adding ([\d.]+)(…?)% of £/)!
+      const rise = (100 * q) / (100 - q)
+      const exact = Number.isInteger(rise)
+      expect(pc[2] === '', `${stage.ask}: "${pc[0]}"`).toBe(exact)
+      expect(Number(pc[1]), stage.ask).toBe(exact ? rise : Math.floor(rise * 10) / 10)
+      const [ofWhat, adds, cameOff] = amounts(means.slice(means.indexOf('adding')))
+      expect(ofWhat, stage.ask).toBe(sale)
+      expect(adds, stage.ask).toBeCloseTo(sale * rise / 100, 6)
+      expect(cameOff, stage.ask).toBe(start - sale)
+      expect(sale + adds, stage.ask).toBeCloseTo(start, 6)
+      // The method stays section 3's to find.
+      expect(means, stage.ask).not.toMatch(/÷|multipl|divid/i)
+    }
+  })
+
+  it('says it is the SALE price that goes up', () => {
+    for (const stage of stages(0)) {
+      expect(stage.ask).toMatch(/increases the sale price by \d+%/)
+      expect(stage.predict!.prompt).toMatch(/the sale price up by \d+%/)
+      expect(stage.control!.prompt).toMatch(/the sale price goes up/)
+    }
+  })
+})
+
 describe('section 2: back from a sale price', () => {
   it('finds the same original from every sale price, through the same 1%', () => {
     const problems: string[] = []
@@ -181,8 +214,10 @@ describe('section 2: back from a sale price', () => {
         const whole = find(g, /^100% = /)!
         const [w0, w1] = amounts(whole.text)
         if (!near(w0, original / 100) || !near(w1, original)) problems.push(`${where}: "${whole.text}"`)
-        // The part taken off, with the part left, makes the original.
-        const off = find(g, new RegExp(`^−${v}% = £`))!
+        // The part built back, with the part left, makes the original.
+        // The label on the part built back: an amount, no working — at 1% off,
+        // "1% = £118.80 ÷ 99 = …" is the working, not this.
+        const off = [...(g.labels ?? [])].reverse().find(l => new RegExp(`^${v}% = £[\\d,.]+$`).test(l.text))!
         if (!near(amounts(off.text)[0] + s, original)) problems.push(`${where}: "${off.text}" and "${part.text}"`)
         // The section's trap, on the same numbers: v% of the SALE price added
         // back, shown as it is (≈ when the pence do not stop) and always short.
@@ -211,6 +246,52 @@ describe('section 2: back from a sale price', () => {
     const at = (re: RegExp) => find(g, re)!.appear!
     expect(at(/^70% = /)).toBeLessThan(at(/^1% = .* ÷ /))
     expect(at(/^1% = .* ÷ /)).toBeLessThan(at(/^100% = /))
+  })
+
+  /**
+   * The figure runs BACKWARDS, as the question has to (review, 2026-12-06):
+   * it never acts out the cut. It starts from the sale price, turns 1% amber
+   * as the 1% line arrives, then grows from the sale price back to 100% before
+   * the original is named.
+   */
+  it('starts from the sale price, finds 1%, then builds back to 100%, for every discount', () => {
+    const problems: string[] = []
+    for (const stage of stages(1)) {
+      const c = stage.control!
+      for (const v of controlValues(c)) {
+        const g = c.render!([v], 0)
+        const left = 100 - v
+        const where = `${v}% off`
+        const pieces = [...g.background.matchAll(/<rect x="([\d.]+)" y="20" width="([\d.]+)"[^>]*?fill="([^"]+)"[^>]*?(\/>|>(<animate[^]*?)<\/rect>|>(<animate[^>]*?\/>))/g)]
+          .map(m => ({ x: Number(m[1]), w: Number(m[2]), fill: m[3], anim: m[5] ?? m[6] ?? '' }))
+        // Nothing ever shrinks: the cut is not acted out.
+        for (const p of pieces) {
+          const grow = p.anim.match(/attributeName="width"[^>]*values="([^"]+)"/)
+          if (grow) {
+            const vals = grow[1].split(';').map(Number)
+            if (vals.some((x, k) => k > 0 && x < vals[k - 1])) problems.push(`${where}: a piece shrinks`)
+          }
+        }
+        // The sale price is there from the start, unanimated, up to its last 1%.
+        const still = pieces.filter(p => !p.anim && p.fill !== 'none')
+        if (left > 1 && !still.some(p => p.x === 0 && Math.abs(p.w - (left - 1)) < 1e-9)) problems.push(`${where}: no still sale-price bar`)
+        // The amber 1%, the sale price's last part, where the bar grows from.
+        const amber = pieces.find(p => p.fill !== '#2563eb' && p.fill !== 'none' && p.w === 1 && Math.abs(p.x - (left - 1)) < 1e-9)
+        const one = find(g, /^1% = .* ÷ /)
+        if (!amber) problems.push(`${where}: no 1% piece`)
+        // The part built back grows from nothing at the sale price's end to 100.
+        const back = pieces.find(p => Math.abs(p.x - left) < 1e-9 && /attributeName="width"/.test(p.anim))
+        if (!back || Math.abs(back.w - v) > 1e-9) { problems.push(`${where}: no piece growing back to 100%`); continue }
+        const [, dur] = back.anim.match(/dur="([\d.]+)s"/)!
+        const [, kt] = back.anim.match(/keyTimes="([^"]+)"/)!
+        const growStart = Number(kt.split(';')[1]) * Number(dur)
+        const growEnd = Number(dur)
+        const whole = find(g, /^100% = /)!.appear!
+        if (one && !(one.appear! < growStart)) problems.push(`${where}: grows back before 1% is found`)
+        if (!(growEnd <= whole + 1e-9)) problems.push(`${where}: the original is named before the bar gets there`)
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([])
   })
 
   it('never has 1% of the original read the same as the multiplier (80p and × 0.8)', () => {
