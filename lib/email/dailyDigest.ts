@@ -81,10 +81,10 @@ export const LEGACY_LOAD_EVENTS: ReadonlySet<string> = new Set(['cookie_consent'
 const isLoadEvent = (name: string): boolean => LOAD_EVENTS.has(name) || LEGACY_LOAD_EVENTS.has(name)
 
 /** Written by the server when an email is sent or clicked, each under its own session id. Not a visit. */
-const isServerWritten = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/email/')
+export const isServerWritten = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/email/')
 
 /** The maintainer's own admin pages. Not public, so a session that touches one is not a visitor. */
-const isAdminPath = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/admin')
+export const isAdminPath = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/admin')
 
 const hasGclid = (e: DigestEvent): boolean =>
   typeof e.properties?.gclid === 'string' && e.properties.gclid.length > 0

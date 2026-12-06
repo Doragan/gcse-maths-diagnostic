@@ -508,6 +508,23 @@ elsewhere. That is fine if the track page says so honestly.
   Read changes over weeks, not days, and say how few students are behind
   each figure.
 
+**How to read them** (2026-12-06): `npx tsx scripts/track-measures.ts
+--exclude=<your own student ids>` prints all three by week, Monday to Sunday
+UTC, with the rules in `lib/track/measures.ts`. It leaves out demo-seed
+students, and the maintainer's own visits by the daily digest's rules. "Next
+stop" counts visits, not events. Stops started counts signed-in students'
+rows in `track_stop_starts`, and visitors' starts from their events.
+
+**The baseline, and what it can bear.** Day-2 return for the seven complete
+signup weeks before the track (5 October to 22 November) is **4 of 22
+(18%)**. That is about three signups a week. Four weeks after it will add
+about a dozen, and at that size a change from 18% to 30% is within chance. So
+day-2 return is the figure to keep recording, not the one to decide on in
+January. "Next stop" followed and stops started per active student count
+every visit and every student, so they are the ones to read first. On
+6 December no real visitor had yet seen the "next stop" card: every event so
+far was the maintainer's own testing.
+
 ## 6. What to write, for Foundation
 
 Every Foundation skill sorted into the three kinds of stop (D3), measured
