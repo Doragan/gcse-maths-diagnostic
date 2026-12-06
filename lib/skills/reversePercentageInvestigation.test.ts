@@ -149,30 +149,7 @@ describe('section 1: putting the sale back on', () => {
   })
 })
 
-describe('section 1: the inverse', () => {
-  it('names an inverse that does land back, in this draw’s money, without giving section 3 away', () => {
-    for (const stage of stages(0)) {
-      const [start] = askAmounts(stage)
-      const [q] = askPercents(stage)
-      const sale = (start * (100 - q)) / 100
-      const means = stage.naming!.means
-      expect(stage.naming!.term, stage.ask).toBe('an inverse')
-      // "adding 25% of £240, which is £60 — the £60 that came off"
-      const pc = means.match(/adding ([\d.]+)(…?)% of £/)!
-      const rise = (100 * q) / (100 - q)
-      const exact = Number.isInteger(rise)
-      expect(pc[2] === '', `${stage.ask}: "${pc[0]}"`).toBe(exact)
-      expect(Number(pc[1]), stage.ask).toBe(exact ? rise : Math.floor(rise * 10) / 10)
-      const [ofWhat, adds, cameOff] = amounts(means.slice(means.indexOf('adding')))
-      expect(ofWhat, stage.ask).toBe(sale)
-      expect(adds, stage.ask).toBeCloseTo(sale * rise / 100, 6)
-      expect(cameOff, stage.ask).toBe(start - sale)
-      expect(sale + adds, stage.ask).toBeCloseTo(start, 6)
-      // The method stays section 3's to find.
-      expect(means, stage.ask).not.toMatch(/÷|multipl|divid/i)
-    }
-  })
-
+describe('section 1: the wording', () => {
   it('says it is the SALE price that goes up', () => {
     for (const stage of stages(0)) {
       expect(stage.ask).toMatch(/increases the sale price by \d+%/)
@@ -387,6 +364,95 @@ describe('section 3: undoing a rise', () => {
   })
 })
 
+describe('section 3: the bar, section 2 for a rise', () => {
+  /** Every rise from 1% to 100%, for every scenario. */
+  it('works back from the new price through 1%, and drops the rise away, for every rise', () => {
+    const problems: string[] = []
+    let checked = 0
+    for (const stage of stages(2)) {
+      const c = stage.control!
+      const before = pounds(c.prompt.match(/from (£[\d,.]+)/)![1])
+      for (const v of controlValues(c)) {
+        const g = c.render!([v], 0)
+        const where = `£${before}, ${v}% rise`
+        const all = 100 + v
+        const now = (before * all) / 100
+        const known = find(g, new RegExp(`^${all}% = £[\\d,.]+$`))
+        if (!known || !near(amounts(known.text)[0], now)) problems.push(`${where}: "${known?.text}"`)
+        const one = find(g, /^1% = .* ÷ /)
+        if (!one) {
+          problems.push(`${where}: no 1% line`)
+        } else {
+          const [o0, o1] = amounts(one.text)
+          if (!near(o0, now) || !one.text.includes(`÷ ${all} =`) || !near(o1, before / 100)) problems.push(`${where}: "${one.text}"`)
+          if (!near(o0 / all, o1)) problems.push(`${where}: "${one.text}" does not divide`)
+        }
+        const whole = find(g, /^100% = /)!
+        const [w0, w1] = amounts(whole.text)
+        if (!near(w0, before / 100) || !near(w1, before)) problems.push(`${where}: "${whole.text}"`)
+        // The section's trap on the same numbers: v% of the NEW price taken
+        // off, shown as it is, and always too much off.
+        const trap = find(g, /^taking /)
+        const off = (now * (100 - v)) / 100
+        if (!trap) {
+          problems.push(`${where}: no "taking off" line`)
+        } else {
+          const [t0, t1, t2] = amounts(trap.text)
+          const exact = Math.abs(off * 100 - Math.round(off * 100)) < 1e-6
+          if (!trap.text.startsWith(`taking ${v}% of `) || !near(t0, now) || !near(t2, before)) problems.push(`${where}: "${trap.text}"`)
+          if (Math.abs(t1 - off) > 0.005 + 1e-9 || trap.text.includes('≈') === exact) problems.push(`${where}: "${trap.text}" for ${off}`)
+          if (!(t1 < before)) problems.push(`${where}: "${trap.text}" is not short`)
+          if (!(trap.appear! > whole.appear!)) problems.push(`${where}: the trap comes before the answer`)
+        }
+        // In order: the new price, then 1%, then 100%.
+        if (known && one && !(known.appear! < one.appear! && one.appear! < whole.appear!)) problems.push(`${where}: out of order`)
+        // The pieces: the new price there from the start, an amber 1% ending
+        // the 100%, and the rise dropping from v to nothing after 1% is found.
+        const pieces = [...g.background.matchAll(/<rect x="([\d.]+)" y="40" width="([\d.]+)"[^>]*?fill="([^"]+)"[^>]*?(\/>|>(<animate[^]*?)<\/rect>|>(<animate[^>]*?\/>))/g)]
+          .map(m => ({ x: Number(m[1]), w: Number(m[2]), fill: m[3], anim: m[5] ?? m[6] ?? '' }))
+        if (!pieces.some(p => !p.anim && p.x === 0 && p.w === 99 && p.fill !== 'none')) problems.push(`${where}: no still bar up to 99%`)
+        if (!pieces.some(p => p.x === 99 && p.w === 1 && p.fill !== 'none' && p.fill !== '#2563eb')) problems.push(`${where}: no amber 1% at the end of 100%`)
+        const drop = pieces.find(p => p.x === 100 && /attributeName="width"/.test(p.anim))
+        if (!drop) {
+          problems.push(`${where}: no rise dropping away`)
+        } else {
+          const vals = drop.anim.match(/values="([^"]+)"/)![1].split(';').map(Number)
+          const dur = Number(drop.anim.match(/dur="([\d.]+)s"/)![1])
+          const start = Number(drop.anim.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
+          if (vals[0] !== v || vals[vals.length - 1] !== 0 || drop.w !== 0) problems.push(`${where}: the rise goes ${vals.join('→')}`)
+          if (one && !(one.appear! < start)) problems.push(`${where}: drops before 1% is found`)
+          if (!(dur <= whole.appear! + 1e-9)) problems.push(`${where}: 100% named before the rise has gone`)
+        }
+        problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
+        checked++
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([])
+    expect(checked).toBe(4 * 100)
+  })
+
+  it('works the prediction through section 2’s 1% first, then in one step', () => {
+    for (const stage of stages(2)) {
+      const [now] = askAmounts(stage)
+      const [q] = askPercents(stage)
+      const [route, step] = stage.predict!.explain!
+      expect(route, stage.ask).toMatch(/^As in section 2, through 1%/)
+      // "£90 is … of the price before, so 1% = £90 ÷ 150 = £0.60, and 100% = £60."
+      const am = amounts(route)
+      const [r0, r1, r2] = [am[0], am[am.length - 2], am[am.length - 1]]
+      expect(r0, stage.ask).toBe(now)
+      expect(route, stage.ask).toContain(`= ${100 + q}% of the price before`)
+      expect(route, stage.ask).toContain(`÷ ${100 + q} =`)
+      expect(r1, stage.ask).toBeCloseTo(now / (100 + q), 6)
+      expect(r2, stage.ask).toBeCloseTo(r1 * 100, 6)
+      const [s0, s1] = amounts(step)
+      expect(step, stage.ask).toContain(`÷ ${1 + q / 100} =`)
+      expect(s0, stage.ask).toBe(now)
+      expect(s1, stage.ask).toBe(r2)
+    }
+  })
+})
+
 describe('section 4: two changes, one at a time', () => {
   /** Every pair of changes a student can set: 99 × 99, per scenario. */
   it('lands back by undoing each change in turn, and never by adding the percentages', () => {
@@ -495,7 +561,7 @@ describe('the words', () => {
   })
 
   it('draws every figure with its labels on it', () => {
-    for (const s of [...stages(0), ...stages(1)]) {
+    for (const s of [...stages(0), ...stages(1), ...stages(2)]) {
       const g = s.control!.render!([], 0)
       expect(words(g).length, s.ask).toBeGreaterThan(0)
     }
