@@ -3,6 +3,7 @@ import type { GridLabel, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
 import { barModelGrid, fitLabel, labelHalfWidth } from '../../lib/skills/investigationFigures'
 import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation'
+import { colors } from '../../lib/styles'
 import {
   AX_WHOLE, GROW, PAUSE, above, below, dec, money, tenths,
 } from './percentageChange'
@@ -32,6 +33,13 @@ import {
 
 /** Money, marked "about" when the pence do not stop: a route that misses rarely lands on a penny. */
 const about = (n: number) => (Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? money(n) : `≈ ${money(n)}`)
+/**
+ * The rise that undoes a cut of q%, as a percentage of what is left:
+ * 100q ÷ (100 − q). 10% off is undone by 11.1…% of the sale price, 20% off by 25%.
+ */
+export const inverseRise = (q: number) => (100 * q) / (100 - q)
+/** "25%", or "11.1…%" when it does not stop — never rounded into looking exact. */
+export const percentOf = (n: number) => (Math.abs(n - Math.round(n)) < 1e-9 ? `${Math.round(n)}%` : `${Math.floor(n * 10) / 10}…%`)
 
 // ─── Figures ─────────────────────────────────────────────────────────────────
 
@@ -120,32 +128,34 @@ export function downThenUpBars(start: number, v: number | undefined): RenderedGr
 }
 
 /**
- * Section 2: the original, cut by v% to the sale price — then worked back.
+ * Section 2: worked BACK from the sale price, the way the question has to be
+ * (review, 2026-12-06 — the figure used to act out the cut first, which only
+ * showed what a reduction looks like).
  *
- * The bar shrinks to what is left, and the working arrives under it a line at
- * a time: what percentage of the original the sale price is, then 1% of the
- * original, then all of it. The part taken off says its value last, because
- * in a reverse question that is not known until the original is.
+ * The bar starts as the sale price alone: left% of an original nobody knows
+ * yet. Then it is cut into its `left` equal parts and the last turns amber —
+ * 1%, the sale price ÷ left — and the bar grows from that 1% back to 100%, so the original arrives last, as it does in the
+ * working. The part that grows back says what it is worth once it is there.
  *
  * Last, the section's trap on the same numbers: the percentage of the SALE
  * price added back, which falls short of the original by the same reasoning
- * as section 1. Each try shows it fail (review lesson 3: a try-it shows its
- * own section's trap).
+ * as section 1 (review lesson 3: a try-it shows its own section's trap).
  */
 export function saleBar(original: number, v: number | undefined): RenderedGrid {
   if (v === undefined) {
     return barModelGrid({
       x: AX_WHOLE,
       y: AY_SALE,
-      bars: [{ y: 20, height: 10, pieces: [{ from: 0, to: 100, fill: 'empty' }], dividers: tenths(100) }],
-      labels: [above(50, 30, '100% = the original price', AX_WHOLE)],
+      bars: [{ y: 20, height: 10, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
+      labels: [above(50, 30, '100% = the original price — not known yet', AX_WHOLE)],
     })
   }
   const left = 100 - v
   const sale = (original * left) / 100
-  const shrunk = PAUSE + GROW
-  const onePct = shrunk + 0.6
-  const whole = onePct + 0.6
+  const known = PAUSE
+  const onePct = known + 0.8
+  const build = onePct + 0.8
+  const whole = build + GROW * 1.5
   // At v = 1 it is a penny short; `about` says so when the pence do not stop.
   const addedBack = `adding ${v}% of ${money(sale)} back: ${about((sale * (100 + v)) / 100)}, not ${money(original)}`
   return barModelGrid({
@@ -155,17 +165,32 @@ export function saleBar(original: number, v: number | undefined): RenderedGrid {
       y: 20,
       height: 10,
       pieces: [
-        { from: 0, to: left, fill: 'shaded', grow: { from: 100, start: PAUSE, end: shrunk } },
-        { from: left, to: 100, fill: 'removed', appear: shrunk },
+        // 1% of the original, at the end of the sale price where the bar
+        // will grow from it: blue until it is found, then amber. The blue
+        // steps aside as the amber arrives, or the two overlap as orange.
+        { from: 0, to: left - 1, fill: 'shaded' },
+        { from: left - 1, to: left, fill: 'shaded', vanish: onePct - 0.3 },
+        { from: left - 1, to: left, fill: 'shaded', tone: colors.warning, appear: onePct, snap: true },
+        // Back up to 100%: the rest of the original, built from the 1%.
+        { from: left, to: 100, fill: 'light', grow: { from: 0, start: build, end: whole } },
       ],
       dividers: tenths(100),
+    }, {
+      // The sale price cut into its `left` equal parts as 1% is found: the
+      // "÷ 55" drawn, so the amber part reads as one of them. Too fine to
+      // count, which is the point — it is the division, not a tally.
+      y: 20,
+      height: 10,
+      pieces: [{ from: 0, to: left, fill: 'empty' }],
+      dividers: Array.from({ length: left - 1 }, (_, k) => k + 1),
+      appear: onePct,
     }],
     labels: [
-      { ...below(left / 2, 20, `${left}% = ${money(sale)}`, AX_WHOLE), appear: shrunk },
+      { ...below(left / 2, 20, `${left}% = ${money(sale)}`, AX_WHOLE), appear: known },
       // Not at 99% off, where what is left IS 1%, and the line above already says it.
-      ...(left === 1 ? [] : [{ ...below(left / 2, 20, `1% = ${money(sale)} ÷ ${left} = ${money(original / 100)}`, AX_WHOLE, 2), appear: onePct }]),
+      ...(left === 1 ? [] : [{ ...below(left - 0.5, 20, `1% = ${money(sale)} ÷ ${left} = ${money(original / 100)}`, AX_WHOLE, 2), appear: onePct }]),
       { ...above(50, 30, `100% = 100 × ${money(original / 100)} = ${money(original)}`, AX_WHOLE), appear: whole },
-      { ...below(100 - v / 2, 20, `−${v}% = ${money((original * v) / 100)}`, AX_WHOLE), appear: whole },
+      { ...below(100 - v / 2, 20, `${v}% = ${money((original * v) / 100)}`, AX_WHOLE), appear: whole },
       // A third line, under the working.
       { x: fitLabel(50, addedBack, AX_WHOLE), y: 20, text: addedBack, dy: 43, appear: whole + 0.6 },
     ],
@@ -244,10 +269,12 @@ function stageSaleThenBack(p: Params): Stage {
   const back = sale + backOn
   return {
     title: 'Putting the sale back on',
+    // The SALE price goes up, not the original: said in so many words, since
+    // "puts the price back up" read as the original's price (review, 2026-12-06).
     ask: `A bike costs ${money(start)}. In a sale, its price comes down by ${q}%. After the sale, the `
-      + `shop puts the price back up by ${q}%. Where does the price end up?`,
+      + `shop increases the sale price by ${q}%. Where does the price end up?`,
     predict: {
-      prompt: `After ${q}% off and then ${q}% back on, the bike costs…`,
+      prompt: `After ${q}% off, and then the sale price up by ${q}%, the bike costs…`,
       on: {
         kind: 'choice',
         options: [`less than ${money(start)}`, `exactly ${money(start)}`, `more than ${money(start)}`],
@@ -276,8 +303,8 @@ function stageSaleThenBack(p: Params): Stage {
       // The page pictures the value tried; the student is not drawing.
       verb: 'try',
       render: (drawn, current) => downThenUpBars(start, drawn[current]),
-      prompt: 'Pick a percentage. The price comes down by that in the sale, then goes back up by the '
-        + 'same — does it ever get back?',
+      prompt: 'Pick a percentage. The price comes down by that in the sale, then the sale price goes up '
+        + 'by the same percentage — does it ever get back?',
       // Any whole percentage up to 100, as in percentage change: 100% off then
       // 100% back on leaves nothing, because there is nothing to take 100% OF.
       hint: 'Any whole percentage from 1 to 100.',
@@ -325,14 +352,19 @@ function stageSaleThenBack(p: Params): Stage {
         + 'which is smaller — so less goes back on than came off. To get back to the original, you '
         + 'need what the sale price is a percentage OF.',
     },
+    // The idea under the whole investigation (review, 2026-12-06: "the
+    // original" needed no defining). In percentages only — dividing by the
+    // multiplier is section 3's to find.
     naming: {
-      term: 'the original',
-      means: `The original is the amount before any change: the ${money(start)} the bike cost at the `
-        + `start, the whole of the top bar. It is 100%, and the ${q}% taken off was ${q}% of it.`,
-      elsewhere: 'A sale label shows it as the "was" price, and an advert as the "usual" price. On a '
-        + 'payslip it is the pay before a rise; on a bill, the price before VAT was added.',
-      onThePaper: 'Work out the original price. / Work out the price before the reduction. / Work out '
-        + 'the cost before VAT was added.',
+      term: 'an inverse',
+      means: `An inverse undoes an operation exactly, back to where you started. +${q}% is not the `
+        + `inverse of −${q}%: it is worked out on the sale price, so it stops short. The inverse here is `
+        + `adding ${percentOf(inverseRise(q))} of ${money(sale)}, which is ${money(start - sale)} — the `
+        + `${money(start - sale)} that came off.`,
+      elsewhere: 'Every operation has one: + and −, × and ÷, squaring and square-rooting. A calculator\'s '
+        + 'sin⁻¹ key is the inverse of sin, and decoding a message is the inverse of encoding it.',
+      onThePaper: 'Work backwards through the function machine. / On Higher: find the inverse function, '
+        + 'f⁻¹(x).',
     },
     check: [
       {
@@ -382,8 +414,8 @@ function stageSalePrice(p: Params): Stage {
       name: 'discount',
       verb: 'try',
       render: (drawn, current) => saleBar(original, drawn[current]),
-      prompt: 'The same jacket in other sales. Pick a percentage off, and watch the working under the '
-        + 'bar find the original from the sale price.',
+      prompt: 'The same jacket in other sales. Pick a percentage off, and watch the bar start from the '
+        + 'sale price, find 1% of the original, and build back up to 100%.',
       // Not 100: a jacket given away has a sale price of nothing, and nothing
       // is 0% of every price — there is no 1% to find.
       hint: 'Any whole percentage from 1 to 99.',
