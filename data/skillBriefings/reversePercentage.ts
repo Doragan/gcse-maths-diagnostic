@@ -152,7 +152,7 @@ export const reversePercentageBriefing: SkillBriefing = {
   higher: {
     note: {
       text: 'On Higher the change is often stacked — two percentage changes one after the other — or the '
-        + 'numbers come in standard form. Going backwards is still a single division.',
+        + 'numbers come in standard form. Going backwards, undo the changes one at a time, the last one first.',
       example: 'After a 10% rise and then a 10% fall, the price is £495.',
     },
 
@@ -169,25 +169,35 @@ export const reversePercentageBriefing: SkillBriefing = {
           + 'The bike now costs £300. Work out the original price of the bike.',
         isThisSkill: true,
       worked: [
-        'Combine the multipliers: 1.25 × 0.8 = 1',
-        'Dividing £300 by 1 leaves £300 — the two changes cancel out exactly',
+        'Undo the 20% fall: £300 ÷ 0.8 = £375, the price after the rise',
+        'Undo the 25% rise: £375 ÷ 1.25 = £300 — the two changes cancel out exactly',
       ],
-        cue: 'Only the final price is given, after two changes. Combine the multipliers first: '
-          + '1.25 × 0.8 = 1, so the price has not moved at all.',
+        cue: 'Only the final price is given, after two changes. Undo them one at a time, the last one '
+          + 'first: ÷ 0.8, then ÷ 1.25.',
       },
     ],
 
     methodExample: 'A bike price rises 25%, then the new price falls 20%. It now costs £300. Find the original.',
     steps: [
+      // One change at a time, the last one first (the reviewer, 2026-12-06):
+      // the single combined division is a side note, not the method.
       {
-        do: 'Multiply together the multipliers for every change, then divide once by the result.',
+        do: 'Undo the last change first: divide by its multiplier to get the amount before it.',
         because:
-          'Changes in a row combine by multiplying — a 10% rise then a 10% fall is × 1.1 × 0.9 = × 0.99 — '
-          + 'so one division undoes them all.',
+          'The fall was 20% of the price after the rise, so £300 is 80% of THAT price. Dividing by 0.8 '
+          + 'takes it back exactly one step.',
         watch:
-          'Adding the percentages. +25% then −20% is not +5%: the multipliers give 1.25 × 0.8 = 1, '
-          + 'which is no change at all.',
-              example: '1.25 × 0.8 = 1, so £300 ÷ 1 = £300 — the two changes cancel',
+          'Adding the percentages. +25% then −20% is not +5%: the 20% was of a bigger amount than the '
+          + '25% was.',
+        example: '£300 ÷ 0.8 = £375, the price after the rise',
+      },
+      {
+        do: 'Then undo the change before it in the same way, back to the start.',
+        because:
+          'Each change was a percentage of the amount just before it, so each is undone on its own. '
+          + 'With a calculator, the two divisions can also be done as one: £300 ÷ (1.25 × 0.8).',
+        watch: 'Stopping after one division. £375 is the price after the rise, not the original.',
+        example: '£375 ÷ 1.25 = £300 — the two changes cancel out exactly',
       },
     ],
 
