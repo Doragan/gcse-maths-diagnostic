@@ -30,17 +30,24 @@ import {
 // than a second kind of grid would have been.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The two formats money comes in, made once: toLocaleString builds a new
+ * formatter on every call, and reverse percentage's tests walk ~30,000 rows of
+ * money (2026-12-06).
+ */
+const POUNDS = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+const PENCE = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 /** Money, with pence only when there are any. */
-function money(n: number): string {
+export function money(n: number): string {
   const r = Math.round(n * 100) / 100
   // Grouped the British way, £12,500 not £12500 — the "multiply by the
   // percentage" responses reach the thousands. Pence only when there are any.
-  const pence = Number.isInteger(r) ? 0 : 2
-  return `£${r.toLocaleString('en-GB', { minimumFractionDigits: pence, maximumFractionDigits: pence })}`
+  return `£${(Number.isInteger(r) ? POUNDS : PENCE).format(r)}`
 }
 
 /** A decimal with no trailing zeros: 1.1, not 1.10. */
-function dec(n: number): string {
+export function dec(n: number): string {
   return String(Math.round(n * 10000) / 10000)
 }
 
@@ -55,7 +62,7 @@ function dec(n: number): string {
 // Steps match on both axes (see barModelGrid). 0–100 in tens for one bar of
 // the whole; 0–200 in twenties where the bar has to grow past 100%.
 
-const AX_WHOLE = { min: 0, max: 100, step: 10, label: '' }
+export const AX_WHOLE = { min: 0, max: 100, step: 10, label: '' }
 const AY_WHOLE = { min: 0, max: 30, step: 10, label: '' }
 const AX_GROW = { min: 0, max: 200, step: 20, label: '' }
 const AY_GROW = { min: 0, max: 60, step: 20, label: '' }
@@ -66,17 +73,17 @@ const AY_TWICE = { min: 0, max: 120, step: 20, label: '' }
  * steps. Short enough not to hold anyone up, long enough to watch. A student
  * who has asked for less motion sees the finished bar (see the page).
  */
-const GROW = 0.7
-const PAUSE = 0.2
+export const GROW = 0.7
+export const PAUSE = 0.2
 
 /** Tenths of a bar of the given length, for its dividers. */
-const tenths = (length: number) => Array.from({ length: 11 }, (_, k) => (k * length) / 10)
+export const tenths = (length: number) => Array.from({ length: 11 }, (_, k) => (k * length) / 10)
 
 /** A label above a bar whose top is at `y`, clamped to stay on the figure. */
-const above = (x: number, y: number, text: string, axis: RenderedAxis): GridLabel =>
+export const above = (x: number, y: number, text: string, axis: RenderedAxis): GridLabel =>
   ({ x: fitLabel(x, text, axis), y, text, dy: -7 })
 /** A label under a bar whose bottom is at `y`; `line` 2 sits beneath line 1. */
-const below = (x: number, y: number, text: string, axis: RenderedAxis, line = 1): GridLabel =>
+export const below = (x: number, y: number, text: string, axis: RenderedAxis, line = 1): GridLabel =>
   ({ x: fitLabel(x, text, axis), y, text, dy: line === 1 ? 15 : 29 })
 
 /** Section 1: the whole amount, with the percentage tried shaded. */
@@ -900,6 +907,9 @@ export const percentageChangeInvestigation: Investigation = {
     'd195ed12-2cc9-4925-9dd6-9506e2d4a55c': 3,
     // A radius up by p%, the area up by more: changes that multiply, as the pond check.
     '7536046f-b58f-49f2-8461-b3725bd4a3a8': 4,
+    // Down p% in a sale, then up p% after it: the same two changes the other way
+    // round (reverse percentage, section 1's check).
+    'e46897e7-f5c7-4b64-b7bf-a5a20df538ba': 4,
     // (b) the percentage increase from old and new values, as section 2's season-ticket check.
     '4325c702-af42-4197-9f65-d58251fbdf00': 2,
     // Ratio shares, then a percentage spent: the percentage step is a decrease.
