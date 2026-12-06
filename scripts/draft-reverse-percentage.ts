@@ -24,6 +24,8 @@ import { writeFileSync } from 'fs'
 //   npx tsx scripts/draft-reverse-percentage.ts                  write JSON only
 //   npx tsx scripts/draft-reverse-percentage.ts --insert         also insert A–C as drafts
 //   npx tsx scripts/draft-reverse-percentage.ts --update-traps   also replace the two rows' traps
+//   npx tsx scripts/draft-reverse-percentage.ts --update-sofa    also replace C's explanation, if
+//                                                                the row is untouched since insert
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Money in a template: an expression rounded to the penny, shown with pence when it has any. */
@@ -171,11 +173,16 @@ const QC = {
     + `<p>The sofa now costs <strong>£${M(AFTER)}</strong>.</p>`
     + '<p>Work out the price of the sofa before the increase.</p>',
   answer_template: `{{${ORIG}}}`,
-  explanation: `The increase multiplies by ${D(`1+${RISE}/100`)} and the reduction by ${D(`1-${FALL}/100`)}.<br>`
-    + `Together: ${D(`1+${RISE}/100`)} × ${D(`1-${FALL}/100`)} = ${D(`(1+${RISE}/100)*(1-${FALL}/100)`)}<br>`
-    + `So £${M(AFTER)} is ${D(`(1+${RISE}/100)*(1-${FALL}/100)`)} × the price before, and the price before is `
-    + `£${M(AFTER)} ÷ ${D(`(1+${RISE}/100)*(1-${FALL}/100)`)} = <strong>£{{${ORIG}}}</strong>.<br>`
-    + `Check: £{{${ORIG}}} × ${D(`1+${RISE}/100`)} = £${M(MID)}, and £${M(MID)} × ${D(`1-${FALL}/100`)} = £${M(AFTER)} ✓`,
+  // One change at a time, the last one first (the reviewer, 2026-12-06): the
+  // combined multiplier is a side note at the end, not the method.
+  explanation: 'Undo the changes one at a time, starting with the last one.<br>'
+    + `The reduction multiplied the price by ${D(`1-${FALL}/100`)}, so before it the sofa cost `
+    + `£${M(AFTER)} ÷ ${D(`1-${FALL}/100`)} = £${M(MID)}.<br>`
+    + `The increase multiplied the price by ${D(`1+${RISE}/100`)}, so before it the sofa cost `
+    + `£${M(MID)} ÷ ${D(`1+${RISE}/100`)} = <strong>£{{${ORIG}}}</strong>.<br>`
+    + `Check: £{{${ORIG}}} × ${D(`1+${RISE}/100`)} = £${M(MID)}, and £${M(MID)} × ${D(`1-${FALL}/100`)} = £${M(AFTER)} ✓<br>`
+    + `With a calculator, the two divisions can also be done as one: £${M(AFTER)} ÷ `
+    + `(${D(`1+${RISE}/100`)} × ${D(`1-${FALL}/100`)}) = £${M(AFTER)} ÷ ${D(`(1+${RISE}/100)*(1-${FALL}/100)`)}.`,
   traps: [
     trap(`(${AFTER}/(1+(${RISE}-${FALL})/100))`, `treats the two changes as one change of {{${RISE}}}% − {{${FALL}}}%. `
       + `But the {{${FALL}}}% came off the price AFTER the increase, which is bigger than the price before — so `
@@ -279,6 +286,22 @@ async function main() {
       const { error: upErr } = await supabase.from('questions').update({ traps: NEW_TRAPS[r.id] }).eq('id', r.id)
       if (upErr) throw upErr
       console.log(`  ${r.id}: traps ${WAS[r.id]} → ${NEW_TRAPS[r.id].length} (nothing else changed)`)
+    }
+  }
+
+  // C's explanation, rewritten to undo one change at a time. Only the
+  // explanation, and only if nobody has edited the row since it was inserted.
+  if (process.argv.includes('--update-sofa')) {
+    const { data: r, error: readErr } = await supabase
+      .from('questions').select('id, is_published, created_at, updated_at').eq('id', QC.id).single()
+    if (readErr) throw readErr
+    if (r.is_published || r.updated_at !== r.created_at) {
+      console.log(`  SKIPPED ${QC.id} — edited or published since it was inserted. Not touching it.`)
+    } else {
+      const { error: upErr } = await supabase.from('questions').update({ explanation: QC.explanation })
+        .eq('id', QC.id).eq('updated_at', r.updated_at)
+      if (upErr) throw upErr
+      console.log(`  ${QC.id}: explanation replaced (nothing else changed)`)
     }
   }
 }

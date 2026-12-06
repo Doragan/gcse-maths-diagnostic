@@ -611,7 +611,7 @@ function stageUndoRise(p: Params): Stage {
   }
 }
 
-// ─── Stage 4: two changes, one division ──────────────────────────────────────
+// ─── Stage 4: two changes, one at a time ─────────────────────────────────────
 
 /** A several-box control's values: [rise, fall] in per cent. */
 const CHANGE = { min: 1, max: 99, step: 1 }
@@ -621,12 +621,15 @@ const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
 
 function stageTwoChanges(p: Params): Stage {
   const [a, b, old] = S4[p.s4]
-  const both = (1 + a / 100) * (1 - b / 100)
+  const up = 1 + a / 100
+  const down = 1 - b / 100
+  const both = up * down
   const now = old * both
+  const mid = old * up
   const added = now / (1 + (a - b) / 100)
   const eachBack = now * (1 + b / 100) * (1 - a / 100)
   return {
-    title: 'Two changes, one division',
+    title: 'Two changes, one at a time',
     ask: `The price of a games console goes up by ${a}%. Later, the new price comes down by ${b}%. It now `
       + `costs ${money(now)}. What did it cost before both changes?`,
     predict: {
@@ -646,10 +649,13 @@ function stageTwoChanges(p: Params): Stage {
         ],
       },
       right: `${money(old)}.`,
+      // One change at a time, the last one first (the reviewer, 2026-12-06).
+      // Dividing once by both multipliers is the aside, not the method.
       explain: [
-        `Up ${a}% multiplies by ${dec(1 + a / 100)}; down ${b}% multiplies by ${dec(1 - b / 100)}.`,
-        `One after the other, they multiply by ${dec(1 + a / 100)} × ${dec(1 - b / 100)} = ${dec(both)}.`,
-        `So one division goes back through both: ${money(now)} ÷ ${dec(both)} = ${money(old)}.`,
+        `Undo the last change first. Down ${b}% multiplied the price by ${dec(down)}, so before the fall it `
+          + `was ${money(now)} ÷ ${dec(down)} = ${money(mid)}.`,
+        `Then undo the rise. Up ${a}% multiplied the price by ${dec(up)}, so before the rise it was `
+          + `${money(mid)} ÷ ${dec(up)} = ${money(old)}.`,
       ],
     },
     control: {
@@ -658,7 +664,8 @@ function stageTwoChanges(p: Params): Stage {
       inputs: ['rise', 'fall'],
       inputUnit: '%',
       prompt: `The same console, starting from ${money(old)}, with two changes of your own. Set the rise `
-        + 'and the fall, and compare the two ways back in the last two columns.',
+        + 'and the fall, then compare undoing them one at a time with undoing the two percentages added '
+        + 'together, in the last column.',
       hint: 'Any whole percentages from 1 to 99.',
       domain: CHANGE,
       // Two worth seeing: a pair that does cancel, and the same percentage
@@ -674,7 +681,8 @@ function stageTwoChanges(p: Params): Stage {
         return [
           `+${r}%, −${f}%`,
           about(old * k),
-          `÷ ${dec(k)} = ${money(old)}`,
+          `÷ ${dec(1 - f / 100)} = ${money(old * (1 + r / 100))}`,
+          `÷ ${dec(1 + r / 100)} = ${money(old)}`,
           about((old * k) / (1 + (r - f) / 100)),
         ]
       },
@@ -683,19 +691,22 @@ function stageTwoChanges(p: Params): Stage {
         : null),
     },
     observe: {
-      // Four short columns, as in section 3. The division is by both
-      // multipliers multiplied together, which the working above shows.
-      headers: ['changes', 'price now', '÷ multipliers', '% added'],
+      // The fall undone, then the rise: the price in between, then the price
+      // before both. Then the two percentages added, which never lands back.
+      headers: ['changes', 'price now', 'undo the fall', 'undo the rise', '% added'],
     },
     conclude: {
       sentence: [
         'To undo two percentage changes, ',
-        ' and divide by the result once, because ',
+        ', because ',
         '.',
       ],
       slots: [
         {
-          options: ['multiply their multipliers together', 'add their percentages together'],
+          options: [
+            'undo them one at a time, dividing by each one\'s multiplier',
+            'add the percentages and undo that as one change',
+          ],
           correct: 0,
           diagnosis: [
             '',
@@ -713,19 +724,29 @@ function stageTwoChanges(p: Params): Stage {
           diagnosis: [
             '',
             'Only the first change is a percentage of the original. The second is a percentage of the '
-            + 'amount after the first change — which is why the percentages cannot be added, and their '
-            + 'multipliers are multiplied instead.',
+            + 'amount after the first change — which is why the percentages cannot be added, and each '
+            + 'change is undone on the amount it was a percentage of.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
       ],
-      because: 'Each change multiplies whatever is there at the time by its own multiplier, so two changes '
-        + 'in a row multiply by both, one after the other — the same as multiplying once by the two '
-        + 'multiplied together. Dividing by that undoes both at once. Adding the percentages treats the '
-        + 'second change as a percentage of the original, and it was not.',
-      algebraLead: 'In symbols, with R for the rise and F for the fall, both in per cent:',
-      algebra: 'now = before × (1 + {R/100}) × (1 − {F/100})\n'
-        + 'before = now ÷ ((1 + {R/100}) × (1 − {F/100}))',
+      because: 'Each change multiplied whatever was there at the time by its own multiplier, so dividing by '
+        + 'that multiplier takes the price back exactly one step. Undoing the fall gives the price after '
+        + 'the rise, and undoing the rise from there gives the price before both. Last first is not a rule '
+        + '— dividing in the other order lands on the same answer — but it makes the amount in between a '
+        + 'real price. Adding the percentages treats the second change as a percentage of the original, '
+        + 'and it was not.',
+      algebraLead: 'In symbols, with R for the rise and F for the fall, both in per cent, undoing the last '
+        + 'change first:',
+      algebra: 'after the rise = now ÷ (1 − {F/100})\n'
+        + 'before = after the rise ÷ (1 + {R/100})',
+    },
+    aside: {
+      head: 'Or in one division',
+      body: `The two divisions can be done as one: ÷ ${dec(down)} and then ÷ ${dec(up)} is the same as `
+        + `dividing once by ${dec(up)} × ${dec(down)} = ${dec(both)}, and ${money(now)} ÷ ${dec(both)} = `
+        + `${money(old)}. It is quicker on a calculator. One at a time shows you the price in between, and `
+        + 'each step is a single change you already know how to undo.',
     },
     check: [
       {
@@ -753,7 +774,7 @@ export const reversePercentageInvestigation: Investigation = {
       'explain why putting the same percentage back on does not undo a percentage change',
       'find the original amount from a sale price, through 1% of the original',
       'calculate the amount before a percentage increase by dividing by the multiplier',
-      'work back through two percentage changes in a single division',
+      'work back through two percentage changes, undoing them one at a time',
     ],
   },
   parameters: {

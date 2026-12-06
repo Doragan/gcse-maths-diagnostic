@@ -306,9 +306,9 @@ describe('section 3: undoing a rise', () => {
   })
 })
 
-describe('section 4: two changes, one division', () => {
+describe('section 4: two changes, one at a time', () => {
   /** Every pair of changes a student can set: 99 × 99, per scenario. */
-  it('lands back by dividing by the combined multiplier, and never by adding the percentages', () => {
+  it('lands back by undoing each change in turn, and never by adding the percentages', () => {
     const problems: string[] = []
     let checked = 0
     for (const stage of stages(3)) {
@@ -317,25 +317,56 @@ describe('section 4: two changes, one division', () => {
       const base = inputBase(c)
       for (const v of controlValues(c)) {
         const [r, f] = splitInputs(v, 2, base)
-        const [changes, now, division, added] = c.row!(v)
+        const [changes, now, undoFall, undoRise, added] = c.row!(v)
         const where = `£${start}, +${r}% −${f}%`
         const k = (1 + r / 100) * (1 - f / 100)
         if (changes !== `+${r}%, −${f}%`) problems.push(`${where}: "${changes}"`)
         if (!near(pounds(now), start * k)) problems.push(`${where}: price now ${now}`)
-        // "÷ 0.0749 = £550": the two multipliers multiplied, and what dividing by that gives.
-        const [mk] = numbersIn(division)
-        const [divided] = amounts(division)
-        if (!division.startsWith('÷ ') || Math.abs(mk - k) > 1e-9) problems.push(`${where}: "${division}"`)
-        if (!near(divided, start)) problems.push(`${where}: ÷ combined gives ${divided}`)
+        // "÷ 0.8 = £660": the fall's own multiplier, and the price after the rise.
+        const [mFall] = numbersIn(undoFall)
+        const [afterRise] = amounts(undoFall)
+        if (!undoFall.startsWith('÷ ') || Math.abs(mFall - (1 - f / 100)) > 1e-9) problems.push(`${where}: "${undoFall}"`)
+        if (!near(afterRise, start * (1 + r / 100))) problems.push(`${where}: undoing the fall gives ${afterRise}`)
+        // "÷ 1.2 = £550": the rise's own multiplier, from the price in between.
+        const [mRise] = numbersIn(undoRise)
+        const [before] = amounts(undoRise)
+        if (!undoRise.startsWith('÷ ') || Math.abs(mRise - (1 + r / 100)) > 1e-9) problems.push(`${where}: "${undoRise}"`)
+        if (!near(afterRise / mRise, before) || !near(before, start)) problems.push(`${where}: ${afterRise} ÷ ${mRise} is not ${before}`)
         const wrong = (start * k) / (1 + (r - f) / 100)
         if (!near(pounds(added), wrong)) problems.push(`${where}: adding gives ${added}, not ${wrong}`)
         // "Never lands back — not even when the two percentages are the same."
-        if (amounts(added)[0] === divided) problems.push(`${where}: adding the percentages lands back`)
+        if (amounts(added)[0] === before) problems.push(`${where}: adding the percentages lands back`)
         checked++
       }
     }
     expect(problems.slice(0, 10)).toEqual([])
     expect(checked).toBe(3 * 99 * 99)
+  })
+
+  it('works the answer one change at a time, the fall first, and keeps one division for the aside', () => {
+    for (const stage of stages(3)) {
+      const [now] = askAmounts(stage)
+      const [a, b] = askPercents(stage)
+      const [fall, rise] = stage.predict!.explain!
+      // "… ÷ 0.9 = £660." then "£660 ÷ 1.2 = £550."
+      const [f0, f1] = amounts(fall)
+      const [r0, r1] = amounts(rise)
+      expect(fall, stage.ask).toContain(`÷ ${1 - b / 100} =`)
+      expect(rise, stage.ask).toContain(`÷ ${1 + a / 100} =`)
+      expect(f0, stage.ask).toBe(now)
+      expect(f1, stage.ask).toBeCloseTo(now / (1 - b / 100), 6)
+      expect(r0, stage.ask).toBe(f1)
+      expect(r1, stage.ask).toBeCloseTo(f1 / (1 + a / 100), 6)
+      // The combined multiplier is never the method: not in the working, only in the aside.
+      expect(stage.predict!.explain!.join(' '), stage.ask).not.toContain(` × `)
+      const body = stage.aside!.body
+      const both = Number(((1 + a / 100) * (1 - b / 100)).toFixed(6))
+      expect(body, stage.ask).toContain(`${1 + a / 100} × ${1 - b / 100} = ${both}`)
+      const [x0, x1] = amounts(body)
+      expect(x0, stage.ask).toBe(now)
+      expect(x1, stage.ask).toBeCloseTo(now / both, 6)
+      expect(x1, stage.ask).toBe(r1)
+    }
   })
 
   it('offers adding the percentages and undoing each the wrong way, worked out right', () => {
