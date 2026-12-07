@@ -8,8 +8,8 @@ import type { GridLabel, RenderedGrid } from '../questions/gridDraw'
 import type { Block, Stage } from '../../data/investigations/types'
 
 /**
- * Reverse percentage. Sections 1 and 2 are bar models whose labels carry every
- * number, and sections 3 and 4 tables that put two routes back side by side.
+ * Reverse percentage. Sections 1 to 3 are bar models whose labels carry every
+ * number, and sections 3 and 4 have tables that put two routes back side by side.
  * Every number the student is shown is checked against the arithmetic it
  * claims, for every value every section allows — and every rule the page
  * states about those numbers ("stops short", "never lands back") is checked
@@ -364,9 +364,9 @@ describe('section 3: undoing a rise', () => {
   })
 })
 
-describe('section 3: the bar, section 2 for a rise', () => {
+describe('section 3: two bars, section 2 for a rise', () => {
   /** Every rise from 1% to 100%, for every scenario. */
-  it('works back from the new price through 1%, and drops the rise away, for every rise', () => {
+  it('works back from the new price through 1% to a second bar, for every rise', () => {
     const problems: string[] = []
     let checked = 0
     for (const stage of stages(2)) {
@@ -377,8 +377,11 @@ describe('section 3: the bar, section 2 for a rise', () => {
         const where = `£${before}, ${v}% rise`
         const all = 100 + v
         const now = (before * all) / 100
-        const known = find(g, new RegExp(`^${all}% = £[\\d,.]+$`))
+        // Named as the WHOLE new price, over the top bar — under it, a bare
+        // "125% = £75" read as the 100% (review, 2026-12-07).
+        const known = find(g, new RegExp(`^new price: ${all}% = £[\\d,.]+$`))
         if (!known || !near(amounts(known.text)[0], now)) problems.push(`${where}: "${known?.text}"`)
+        else if (known.y !== 80 || !((known.dy ?? 0) < 0)) problems.push(`${where}: the new price is not over the top bar`)
         const one = find(g, /^1% = .* ÷ /)
         if (!one) {
           problems.push(`${where}: no 1% line`)
@@ -386,10 +389,13 @@ describe('section 3: the bar, section 2 for a rise', () => {
           const [o0, o1] = amounts(one.text)
           if (!near(o0, now) || !one.text.includes(`÷ ${all} =`) || !near(o1, before / 100)) problems.push(`${where}: "${one.text}"`)
           if (!near(o0 / all, o1)) problems.push(`${where}: "${one.text}" does not divide`)
+          // Between the bars: under the new price, over the price before.
+          if (one.y !== 60 || !((one.dy ?? 0) > 0)) problems.push(`${where}: the 1% line is not between the bars`)
         }
         const whole = find(g, /^100% = /)!
         const [w0, w1] = amounts(whole.text)
         if (!near(w0, before / 100) || !near(w1, before)) problems.push(`${where}: "${whole.text}"`)
+        if (whole.y !== 20) problems.push(`${where}: the 100% line is not under the lower bar`)
         // The section's trap on the same numbers: v% of the NEW price taken
         // off, shown as it is, and always too much off.
         const trap = find(g, /^taking /)
@@ -406,23 +412,34 @@ describe('section 3: the bar, section 2 for a rise', () => {
         }
         // In order: the new price, then 1%, then 100%.
         if (known && one && !(known.appear! < one.appear! && one.appear! < whole.appear!)) problems.push(`${where}: out of order`)
-        // The pieces: the new price there from the start, an amber 1% ending
-        // the 100%, and the rise dropping from v to nothing after 1% is found.
-        const pieces = [...g.background.matchAll(/<rect x="([\d.]+)" y="40" width="([\d.]+)"[^>]*?fill="([^"]+)"[^>]*?(\/>|>(<animate[^]*?)<\/rect>|>(<animate[^>]*?\/>))/g)]
-          .map(m => ({ x: Number(m[1]), w: Number(m[2]), fill: m[3], anim: m[5] ?? m[6] ?? '' }))
-        if (!pieces.some(p => !p.anim && p.x === 0 && p.w === 99 && p.fill !== 'none')) problems.push(`${where}: no still bar up to 99%`)
-        if (!pieces.some(p => p.x === 99 && p.w === 1 && p.fill !== 'none' && p.fill !== '#2563eb')) problems.push(`${where}: no amber 1% at the end of 100%`)
-        const drop = pieces.find(p => p.x === 100 && /attributeName="width"/.test(p.anim))
-        if (!drop) {
-          problems.push(`${where}: no rise dropping away`)
-        } else {
-          const vals = drop.anim.match(/values="([^"]+)"/)![1].split(';').map(Number)
-          const dur = Number(drop.anim.match(/dur="([\d.]+)s"/)![1])
-          const start = Number(drop.anim.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
-          if (vals[0] !== v || vals[vals.length - 1] !== 0 || drop.w !== 0) problems.push(`${where}: the rise goes ${vals.join('→')}`)
-          if (one && !(one.appear! < start)) problems.push(`${where}: drops before 1% is found`)
-          if (!(dur <= whole.appear! + 1e-9)) problems.push(`${where}: 100% named before the rise has gone`)
+        // Two bars. On top the new price, still, as 100% and the rise — two
+        // pieces, so 100% ends on a firm edge — with a divider every 10% to
+        // its end, the rise included, and none finer.
+        const pieces = [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"[^>]*?(\/>|>(<animate[^]*?)<\/rect>)/g)]
+          .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), anim: m[5] ?? '' }))
+        const top = pieces.filter(p => p.y === 60)
+        if (JSON.stringify(top.map(p => [p.x, p.w])) !== JSON.stringify([[0, 100], [100, v]]) || top.some(p => p.anim)) {
+          problems.push(`${where}: the new price is drawn ${JSON.stringify(top)}`)
         }
+        const dividers = (y: number) => [...g.background.matchAll(new RegExp(`<line x1="([\\d.]+)" y1="${y}"`, 'g'))].map(m => Number(m[1]))
+        const tens = Array.from({ length: Math.ceil(all / 10) - 1 }, (_, k) => (k + 1) * 10)
+        if (JSON.stringify(dividers(60)) !== JSON.stringify(tens)) problems.push(`${where}: top dividers ${dividers(60)}`)
+        if (JSON.stringify(dividers(20)) !== JSON.stringify([10, 20, 30, 40, 50, 60, 70, 80, 90])) problems.push(`${where}: lower dividers ${dividers(20)}`)
+        // Under it the price before, 100% long, growing from nothing once 1%
+        // is known, and whole by the time it is named.
+        const low = pieces.filter(p => p.y === 20)
+        const grow = low.length === 1 && low[0].x === 0 && low[0].w === 100 ? low[0].anim : ''
+        if (!/attributeName="width"/.test(grow)) {
+          problems.push(`${where}: the price before is not grown, ${JSON.stringify(low)}`)
+        } else {
+          const vals = grow.match(/values="([^"]+)"/)![1].split(';').map(Number)
+          const dur = Number(grow.match(/dur="([\d.]+)s"/)![1])
+          const start = Number(grow.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
+          if (vals[0] !== 0 || vals[vals.length - 1] !== 100) problems.push(`${where}: the price before grows ${vals.join('→')}`)
+          if (one && !(one.appear! < start)) problems.push(`${where}: grows before 1% is found`)
+          if (!(dur <= whole.appear! + 1e-9)) problems.push(`${where}: 100% named before the bar is whole`)
+        }
+        if (pieces.length !== 3) problems.push(`${where}: ${pieces.length} pieces`)
         problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
         checked++
       }
