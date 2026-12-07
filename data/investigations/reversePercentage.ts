@@ -2,6 +2,7 @@ import type { Investigation, Params, Stage, Block } from './types'
 import type { GridLabel, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
 import { barModelGrid, fitLabel, labelHalfWidth } from '../../lib/skills/investigationFigures'
+import type { BarModel } from '../../lib/skills/investigationFigures'
 import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation'
 import { colors } from '../../lib/styles'
 import {
@@ -285,8 +286,23 @@ const STEP_LOW = 20
  * price before both, with a firm edge where that 100% stops. The line under
  * it finds 1% of the price before both, and the bottom bar grows to 100%.
  * Last, the section's trap: the two percentages added, as one change.
+ *
+ * Stepped (review, 2026-12-08: "add controls … to allow the animation to be
+ * stepped through"), one step per move in `TWO_STEP_CAPTIONS`: what earlier
+ * steps drew is there and still, the step on show animates in, and later
+ * steps are not drawn yet. No step is the last step, whole.
  */
-export function twoStepBars(before: number, v: number | undefined): RenderedGrid {
+export const TWO_STEP_CAPTIONS = [
+  'The price now. After the fall it is (100 − the fall)% of the price after the rise, so this bar is '
+    + 'marked in tenths of the price after the rise.',
+  'Undo the fall: divide by (100 − the fall) to find 1% of the price after the rise, then multiply by '
+    + '100 to build that price.',
+  'Undo the rise: the price after the rise is (100 + the rise)% of the price before both — the outline '
+    + 'is its first 100%. Divide by (100 + the rise) to find 1%, then multiply by 100.',
+  'The price before both changes. Adding the two percentages, and undoing them as one change, misses it.',
+] as const
+
+export function twoStepBars(before: number, v: number | undefined, step?: number): RenderedGrid {
   if (v === undefined) {
     return barModelGrid({
       x: AX_RISE,
@@ -295,57 +311,65 @@ export function twoStepBars(before: number, v: number | undefined): RenderedGrid
       labels: [above(50, STEP_LOW + 20, '100% = the price before both — not known yet', AX_RISE)],
     })
   }
+  const s = step ?? TWO_STEP_CAPTIONS.length - 1
   const [r, f] = changes(v)
   const mid = 100 + r
   const top = (mid * (100 - f)) / 100
   const pounds = (x: number) => (before * x) / 100
-  const known = PAUSE
-  const one1 = known + 0.8
-  const grow1 = one1 + 0.8
-  const whole1 = grow1 + GROW * 1.5
-  const one2 = whole1 + 0.8
-  const grow2 = one2 + 0.8
-  const whole2 = grow2 + GROW * 1.5
+  // Each step's own clock: its working, then its bar growing, then what the bar comes to.
+  const working = PAUSE
+  const grow = working + 0.8
+  const whole = grow + GROW * 1.5
   const net = r - f
   const added = `as one change of ${net === 0 ? '0' : signed(net)}%: `
     + `${about((pounds(top) * 100) / (100 + net))}, not ${money(before)}`
-  return barModelGrid({
-    x: AX_RISE,
-    y: AY_STEPS,
-    bars: [{
-      // The price now, in tenths of the price after the rise.
-      y: STEP_TOP,
-      height: 20,
-      pieces: [{ from: 0, to: top, fill: 'light' }],
-      dividers: Array.from({ length: 10 }, (_, k) => (k * mid) / 10),
-    }, {
-      // The price after the rise, grown once 1% of it is known.
+  /** A label of step `k` at `t` on that step's clock: still once its step is past. */
+  const at = (k: number, t: number, l: GridLabel): GridLabel[] => (k > s ? [] : [k < s ? l : { ...l, appear: t }])
+  /** A bar of step `k` growing from nothing: whole and still once its step is past. */
+  const growing = (k: number) => (k === s ? { grow: { from: 0, start: grow, end: whole } } : {})
+  const bars: BarModel[] = [{
+    // The price now, in tenths of the price after the rise.
+    y: STEP_TOP,
+    height: 20,
+    pieces: [{ from: 0, to: top, fill: 'light' }],
+    dividers: Array.from({ length: 10 }, (_, k) => (k * mid) / 10),
+  }]
+  if (s >= 1) {
+    // The price after the rise, grown once 1% of it is known.
+    bars.push({
       y: STEP_MID,
       height: 20,
-      pieces: [{ from: 0, to: mid, fill: 'light', grow: { from: 0, start: grow1, end: whole1 } }],
+      pieces: [{ from: 0, to: mid, fill: 'light', ...growing(1) }],
       dividers: tensUpTo(mid),
-    }, {
-      // Then its first 100% outlined in full ink: the price before both,
-      // inside it, as the second step starts.
+    })
+  }
+  if (s >= 2) {
+    // Its first 100% outlined in full ink: the price before both, inside it,
+    // as the second step starts. Then the price before both.
+    bars.push({
       y: STEP_MID,
       height: 20,
       pieces: [{ from: 0, to: 100, fill: 'empty' }],
-      appear: one2,
+      ...(s === 2 ? { appear: working } : {}),
     }, {
-      // The price before both.
       y: STEP_LOW,
       height: 20,
-      pieces: [{ from: 0, to: 100, fill: 'shaded', grow: { from: 0, start: grow2, end: whole2 } }],
+      pieces: [{ from: 0, to: 100, fill: 'shaded', ...growing(2) }],
       dividers: tenths(100),
-    }],
+    })
+  }
+  return barModelGrid({
+    x: AX_RISE,
+    y: AY_STEPS,
+    bars,
     labels: [
-      { ...above(top / 2, STEP_TOP + 20, `price now: ${100 - f}% = ${exact(pounds(top))}`, AX_RISE), appear: known },
+      ...at(0, working, above(top / 2, STEP_TOP + 20, `price now: ${100 - f}% = ${exact(pounds(top))}`, AX_RISE)),
       // Not after a 99% fall, where the price now IS 1%, and the line above says it.
-      ...(f === 99 ? [] : [{ ...below(top / 2, STEP_TOP, `1% = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, AX_RISE), appear: one1 }]),
-      { ...below(mid / 2, STEP_MID, `100% = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, AX_RISE), appear: whole1 },
-      { ...below(mid / 2, STEP_MID, `${exact(pounds(mid))} is ${mid}%, so 1% = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, AX_RISE, 2), appear: one2 },
-      { ...below(50, STEP_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole2 },
-      { ...below(100, STEP_LOW, added, AX_RISE, 2), appear: whole2 + 0.6 },
+      ...(f === 99 ? [] : at(1, working, below(top / 2, STEP_TOP, `1% = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, AX_RISE))),
+      ...at(1, whole, below(mid / 2, STEP_MID, `100% = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, AX_RISE)),
+      ...at(2, working, below(mid / 2, STEP_MID, `${exact(pounds(mid))} is ${mid}%, so 1% = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, AX_RISE, 2)),
+      ...at(2, whole, below(50, STEP_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE)),
+      ...at(3, working, below(100, STEP_LOW, added, AX_RISE, 2)),
     ],
   })
 }
@@ -666,14 +690,17 @@ function stageUndoRise(p: Params): Stage {
       misconception: ['', 'percentage_from_the_wrong_base', ''],
     },
     // Through 1%, the section's method, and checked by adding the rise back
-    // on: no multiplier anywhere (review, 2026-12-07).
+    // on: no multiplier anywhere (review, 2026-12-07). A line per move, so it
+    // reads as working rather than a paragraph (review, 2026-12-08).
     fix: [
       `The ${r}% was ${r}% of the price before, which is not known yet — so it cannot be worked out from `
-        + `${money(samNow)}. Instead, ${money(samNow)} is 100% + ${r}% = ${100 + r}% of the price before, so `
-        + `1% = ${money(samNow)} ÷ ${100 + r} = ${money(samOld / 100)}, and 100% = ${money(samOld)}.`,
+        + `${money(samNow)}.`,
+      `Instead: ${money(samNow)} is 100% + ${r}% = ${100 + r}% of the price before.`,
+      `1% = ${money(samNow)} ÷ ${100 + r} = ${money(samOld / 100)}, so 100% = ${money(samOld)}.`,
       `Check: ${r}% of ${money(samOld)} is ${money((samOld * r) / 100)}, and ${money(samOld)} + `
-        + `${money((samOld * r) / 100)} = ${money(samNow)} ✓ — Sam's answer fails it: ${money(samAnswer)} + `
-        + `${money((samAnswer * r) / 100)} = ${money(samAnswer * (1 + r / 100))}, not ${money(samNow)}.`,
+        + `${money((samOld * r) / 100)} = ${money(samNow)} ✓`,
+      `Sam's answer fails the same check: ${money(samAnswer)} + ${money((samAnswer * r) / 100)} = `
+        + `${money(samAnswer * (1 + r / 100))}, not ${money(samNow)}.`,
     ],
   }
   return {
@@ -739,9 +766,11 @@ function stageUndoRise(p: Params): Stage {
       // the new price is. Finding 1% follows from it; the multiplier is the
       // aside (review, 2026-12-07 — the rule used to be "divide by the
       // multiplier", a shortcut, not the idea).
+      // The reviewer's own wording (2026-12-08).
       sentence: [
-        'To find the price before a rise: the new price is ',
-        ' of it, so divide by that number to find 1%, then multiply by 100. The rise was a percentage of ',
+        'To find the original price of something before a price rise: the new price is ',
+        ' of the original value, so divide by that percentage to find 1% of the original value. Then '
+          + 'multiply that by 100 to find the original price. The rise was a percentage of ',
         '.',
       ],
       slots: [
@@ -753,29 +782,31 @@ function stageUndoRise(p: Params): Stage {
             'That makes the new price the whole thing, so the rise is taken as a percentage of the new '
             + 'price. It is what Sam did, and the last column of your table, which never lands back.',
             'That is what is left after a DECREASE. A rise adds on, so the new price is more than 100% of '
-            + 'the price before.',
+            + 'the original value.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base', ''],
         },
         {
-          // "before it", not "before": the working says "150% of the price
-          // before", and a blank it fills word for word is a blank given away.
-          options: ['the price before it', 'the new price'],
+          // Not given away: the working says "of the price before", never
+          // "the original price".
+          options: ['the original price', 'the new price'],
           correct: 0,
           diagnosis: [
             '',
-            `A ${q}% rise adds ${q}% of the price before. The new price is bigger, so ${q}% of it is more `
+            `A ${q}% rise adds ${q}% of the original price. The new price is bigger, so ${q}% of it is more `
             + 'than was added.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
       ],
-      because: 'The new price is the price before plus the rise, so it is (100 + the rise)% of the price '
-        + 'before. Dividing by (100 + the rise) gives 1% of the price before, and 100 of those make it. '
-        + 'That is why the "through 1%" column of your table lands back every time. Taking the '
-        + 'percentage off the new price takes off too much, because the new price is bigger than the '
-        + 'price before. It works for a decrease too: after 20% off, a price is 80% of the original, so '
-        + '÷ 80 finds 1%.',
+      // Not only prices (review, 2026-12-08), though that is how it turns up most.
+      because: 'The new price is the original plus the rise, so it is (100 + the rise)% of the original. '
+        + 'Dividing by (100 + the rise) gives 1% of the original, and 100 of those make it. That is why '
+        + 'the "through 1%" column of your table lands back every time. Taking the percentage off the '
+        + 'new price takes off too much, because the new price is bigger than the original. It works for '
+        + 'a decrease too: after 20% off, a price is 80% of the original, so ÷ 80 finds 1%. And it is not '
+        + 'only prices, though that is how it turns up most often: a pay rise, a population that has '
+        + 'grown, a bill with VAT added all work back the same way.',
       algebraLead: 'In symbols, with P for the rise in per cent:',
       algebra: '1% = new ÷ (100 + P)\n'
         + 'before = 100 × new ÷ (100 + P)',
@@ -861,12 +892,17 @@ function stageTwoChanges(p: Params): Stage {
     control: {
       name: 'the two changes',
       verb: 'try',
-      render: (drawn, current) => twoStepBars(old, drawn[current]),
+      // Stepped, a move at a time (review, 2026-12-08). Before anything is
+      // tried, the question's own changes, so the steps have numbers to work.
+      steps: TWO_STEP_CAPTIONS,
+      restartSteps: true,
+      render: (drawn, current, _before, step) => twoStepBars(old, drawn[current] ?? joinInputs([a, b], BASE), step),
       inputs: ['rise', 'fall'],
       inputUnit: '%',
-      prompt: `The same console, starting from ${money(old)}, with two changes of your own. Set the rise `
-        + 'and the fall, then compare undoing them one at a time with undoing the two percentages added '
-        + 'together, in the last column.',
+      prompt: `The diagram works back from the price now, one change at a time — step through it with `
+        + `Next. It starts on the question's own changes. Then try two changes of your own, starting from `
+        + `${money(old)} each time: the table compares undoing them one at a time with undoing the two `
+        + 'percentages added together, in the last column.',
       hint: 'Any whole percentages from 1 to 99.',
       domain: CHANGE,
       // Two worth seeing: a pair that does cancel, and the same percentage

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { reversePercentageInvestigation as inv, GUIDE_GAP } from '../../data/investigations/reversePercentage'
-import { allDraws, controlValues, splitInputs, inputBase } from './investigation'
+import { allDraws, controlValues, splitInputs, inputBase, joinInputs } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { numbersIn } from './checkValues'
 import { CELL } from '../questions/gridSvg'
@@ -15,6 +15,27 @@ import type { Block, Stage } from '../../data/investigations/types'
  * states about those numbers ("stops short", "never lands back") is checked
  * on all of them, not on the few a reviewer happens to try.
  */
+
+/** A bar model's rectangles, with their attributes and any animation in them. */
+const rectsOf = (g: RenderedGrid) =>
+  [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"([^>]*?)(\/>|>(<animate[^]*?)<\/rect>)/g)]
+    .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), attrs: m[4], anim: m[6] ?? '' }))
+
+/**
+ * Why the bar at `y`, `w` long, does not grow from nothing after `after` and
+ * finish by `by` — or null when it does.
+ */
+function growsIn(rs: ReturnType<typeof rectsOf>, y: number, w: number, after: number | undefined, by: number | undefined): string | null {
+  const p = rs.find(q => q.y === y && q.x === 0 && Math.abs(q.w - w) < 1e-6 && /attributeName="width"/.test(q.anim))
+  if (!p) return `no bar of ${w} growing at y ${y}`
+  const vals = p.anim.match(/values="([^"]+)"/)![1].split(';').map(Number)
+  const dur = Number(p.anim.match(/dur="([\d.]+)s"/)![1])
+  const start = Number(p.anim.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
+  if (vals[0] !== 0 || Math.abs(vals.at(-1)! - w) > 1e-6) return `the bar at y ${y} grows ${vals.join('→')}`
+  if (after === undefined || !(after < start)) return `the bar at y ${y} grows before its 1%`
+  if (by === undefined || !(dur <= by + 1e-9)) return `the bar at y ${y} is named before it is whole`
+  return null
+}
 
 /** Each section's stage, once per scenario. */
 function stages(section: number): Stage[] {
@@ -344,19 +365,27 @@ describe('section 3: undoing a rise', () => {
       // And run forwards it misses, which is what the fix says.
       const fwd = Math.round(answerLine[0] * (1 + r / 100) * 100) / 100
       expect(fwd).not.toBeCloseTo(samNow, 2)
-      expect(amounts(sam.fix[1])).toContain(fwd)
-      // Put right through 1%: "£200 is … = 125% of the price before, so
-      // 1% = £200 ÷ 125 = £1.60, and 100% = £160."
-      const put = amounts(sam.fix[0])
-      expect(sam.fix[0], sam.start).toContain(`= ${100 + r}% of the price before, so 1% = £`)
-      expect(sam.fix[0], sam.start).toContain(`÷ ${100 + r} = `)
-      expect(put.at(-2)!, sam.start).toBeCloseTo(samNow / (100 + r), 6)
-      expect(put.at(-1)!, sam.start).toBeCloseTo(put.at(-2)! * 100, 6)
-      // Checked by adding the rise back on: "20% of £50 is £10, and £50 + £10 = £60".
-      const [c0, c1, c2, c3, c4] = amounts(sam.fix[1])
-      expect([c0, c2], sam.start).toEqual([put.at(-1)!, put.at(-1)!])
+      // Put right through 1%, a line per move (review, 2026-12-08):
+      // why not, what percentage, 1% and 100%, the check, and Sam's answer failing it.
+      expect(sam.fix, sam.start).toHaveLength(5)
+      const [why, whatPct, onePct, check, fails] = sam.fix
+      expect(amounts(why), sam.start).toEqual([samNow])
+      expect(whatPct, sam.start).toBe(`Instead: £${samNow} is 100% + ${r}% = ${100 + r}% of the price before.`)
+      // "1% = £200 ÷ 125 = £1.60, so 100% = £160."
+      const put = amounts(onePct)
+      expect(onePct, sam.start).toMatch(new RegExp(`^1% = £${samNow} ÷ ${100 + r} = £[\\d.]+, so 100% = £`))
+      expect(put[1], sam.start).toBeCloseTo(samNow / (100 + r), 6)
+      expect(put[2], sam.start).toBeCloseTo(put[1] * 100, 6)
+      // Checked by adding the rise back on: "20% of £50 is £10, and £50 + £10 = £60 ✓".
+      const [c0, c1, c2, c3, c4] = amounts(check)
+      expect([c0, c2], sam.start).toEqual([put[2], put[2]])
       expect(c1, sam.start).toBeCloseTo((c0 * r) / 100, 6)
       expect([c3, c4], sam.start).toEqual([c1, samNow])
+      // And Sam's answer, run forwards the same way, misses.
+      const [s0, s1, s2, s3] = amounts(fails)
+      expect(s0, sam.start).toBe(answerLine[0])
+      expect(s1, sam.start).toBeCloseTo(Math.round(answerLine[0] * r) / 100, 6)
+      expect([s2, s3], sam.start).toEqual([fwd, samNow])
       expect(sam.lines[sam.wrongAt].line).toContain(`${r}% of £`)
       expect(sam.notHere[sam.wrongAt]).toBe('')
       // No number that reads as another: "find 75%" beside "£75" (seen live).
@@ -562,10 +591,31 @@ describe('section 4: two changes, one at a time', () => {
       expect(said, stage.ask).not.toMatch(/multiplier|÷ \d\.\d/)
       expect(stage.aside!.body, stage.ask).toMatch(/÷ \d\.\d/)
     }
-    // Section 3's first blank is the idea: what percentage of the price before the new price is.
+    // Section 3's first blank is the idea: what percentage of the original the new price is.
     for (const stage of stages(2)) {
-      const [slot] = stage.conclude!.slots
+      const [slot, of] = stage.conclude!.slots
       expect(slot.options[slot.correct]).toBe('(100 + the rise)%')
+      // The reviewer's wording, filled in (2026-12-08).
+      const c = stage.conclude!
+      expect(c.sentence[0] + slot.options[slot.correct] + c.sentence[1] + of.options[of.correct] + c.sentence[2]).toBe(
+        'To find the original price of something before a price rise: the new price is (100 + the rise)% '
+        + 'of the original value, so divide by that percentage to find 1% of the original value. Then '
+        + 'multiply that by 100 to find the original price. The rise was a percentage of the original price.')
+      // And not only prices, though that is how it turns up most.
+      expect(c.because).toMatch(/not only prices/)
+    }
+  })
+
+  it('steps through its figure, from the question’s own changes, and from the start again for each try', () => {
+    for (const stage of stages(3)) {
+      const c = stage.control!
+      const [a, b] = askPercents(stage)
+      expect(c.steps!.length, stage.ask).toBe(4)
+      expect(c.restartSteps, stage.ask).toBe(true)
+      // Nothing tried yet: the question's own rise and fall, worked.
+      const g = c.render!([], 0, undefined, 3)
+      expect(words(g), stage.ask).toContain(words(c.render!([joinInputs([a, b], inputBase(c))], 0, undefined, 3))[0])
+      expect(words(g)[0], stage.ask).toMatch(new RegExp(`^price now: ${100 - b}% = ${stage.ask.match(/costs (£[\d,]+(?:\.\d\d)?)/)![1]}$`))
     }
   })
 
@@ -639,32 +689,45 @@ describe('section 4: two changes, one at a time', () => {
           }
           if (t0 === before) problems.push(`${where}: adding the percentages lands back`)
         }
-        // In the order the working goes.
-        const order = [now, one1, m100, one2, low100, trap].filter(Boolean).map(l => l!.appear!)
-        if (order.some((t, k) => k > 0 && !(t > order[k - 1]))) problems.push(`${where}: out of order ${order.join(', ')}`)
-        // The bars: the price now still; the price after the rise and the
-        // price before both grown from nothing once their 1% is known; the
-        // firm outline of 100% inside the middle bar as the second step starts.
-        const rects = [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"([^>]*?)(\/>|>(<animate[^]*?)<\/rect>)/g)]
-          .map(m => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), attrs: m[4], anim: m[6] ?? '' }))
-        const grows = (y: number, w: number, after: number | undefined, by: number | undefined) => {
-          const p = rects.find(q => q.y === y && q.x === 0 && same(q.w, w) && /attributeName="width"/.test(q.anim))
-          if (!p) return `no bar of ${w} growing at y ${y}`
-          const vals = p.anim.match(/values="([^"]+)"/)![1].split(';').map(Number)
-          const dur = Number(p.anim.match(/dur="([\d.]+)s"/)![1])
-          const start = Number(p.anim.match(/keyTimes="([^"]+)"/)![1].split(';')[1]) * dur
-          if (vals[0] !== 0 || !same(vals.at(-1)!, w)) return `the bar at y ${y} grows ${vals.join('→')}`
-          if (after !== undefined && !(after < start)) return `the bar at y ${y} grows before its 1%`
-          if (by !== undefined && !(dur <= by + 1e-9)) return `the bar at y ${y} is named before it is whole`
-          return null
+        // The finished figure is the last step: every bar there and still —
+        // the price now, the price after the rise with its first 100%
+        // outlined, the price before both — and only the trap coming in.
+        const rects = rectsOf(g)
+        const still = (y: number, w: number, fill?: RegExp) =>
+          rects.some(q => q.y === y && q.x === 0 && same(q.w, w) && !q.anim && (!fill || fill.test(q.attrs)))
+        if (!still(120, top) || !still(80, mid) || !still(80, 100, /fill="none"/) || !still(20, 100) || rects.length !== 4) {
+          problems.push(`${where}: the finished figure is ${JSON.stringify(rects.map(q => [q.y, q.w, !!q.anim]))}`)
         }
-        if (!rects.some(q => q.y === 120 && q.x === 0 && same(q.w, top) && !q.anim)) problems.push(`${where}: no still price now of ${top}`)
-        const g1 = grows(80, mid, (one1 ?? now)?.appear, m100?.appear)
-        const g2 = grows(20, 100, one2?.appear, low100?.appear)
-        for (const e of [g1, g2]) if (e) problems.push(`${where}: ${e}`)
-        const outline = rects.find(q => q.y === 80 && q.x === 0 && q.w === 100 && /fill="none"/.test(q.attrs))
-        if (!outline || !one2 || !/attributeName="opacity"/.test(outline.anim)) problems.push(`${where}: no 100% outlined in the middle bar`)
-        if (rects.length !== 4) problems.push(`${where}: ${rects.length} rects`)
+        if ([now, one1, m100, one2, low100].some(l => l?.appear !== undefined) || trap?.appear === undefined) {
+          problems.push(`${where}: on the last step only the trap should come in`)
+        }
+        // Stepped through (review, 2026-12-08): each step adds its own move,
+        // on its own clock, over what the steps before it left, still.
+        const step = (s: number) => {
+          const gs = c.render!([v], 0, undefined, s)
+          return { r: rectsOf(gs), l: gs.labels ?? [] }
+        }
+        const named = (ls: GridLabel[], l?: GridLabel) => ls.find(x => x.text === l?.text)
+        // 1: the price now, and nothing else.
+        const s0 = step(0)
+        if (s0.r.length !== 1 || s0.r[0].anim || s0.l.length !== 1 || named(s0.l, now)?.appear === undefined) {
+          problems.push(`${where}: step 1 draws ${JSON.stringify(s0.l.map(l => l.text))}`)
+        }
+        // 2: 1% of the price after the rise, then that price grown from it.
+        const s1 = step(1)
+        const e1 = growsIn(s1.r, 80, mid, named(s1.l, one1)?.appear ?? 0, named(s1.l, m100)?.appear)
+        if (e1 || s1.r.length !== 2 || named(s1.l, now)?.appear !== undefined
+          || (f !== 99 && named(s1.l, one1)?.appear === undefined) || s1.l.some(l => l.y === 20)) {
+          problems.push(`${where}: step 2 ${e1 ?? JSON.stringify(s1.l.map(l => l.text))}`)
+        }
+        // 3: the outline and 1% of the price before both, then that price grown from it.
+        const s2 = step(2)
+        const e2 = growsIn(s2.r, 20, 100, named(s2.l, one2)?.appear, named(s2.l, low100)?.appear)
+        const ring = s2.r.find(q => q.y === 80 && q.w === 100 && /fill="none"/.test(q.attrs))
+        if (e2 || !ring || !/attributeName="opacity"/.test(ring.anim) || s2.r.some(q => q.y === 80 && /attributeName="width"/.test(q.anim))
+          || named(s2.l, one2)?.appear === undefined || named(s2.l, m100)?.appear !== undefined || named(s2.l, trap)) {
+          problems.push(`${where}: step 3 ${e2 ?? JSON.stringify(s2.l.map(l => [l.text, l.appear]))}`)
+        }
         // Each bar marked in tenths of the price before it.
         const lines = (y: number) => [...g.background.matchAll(new RegExp(`<line x1="([\\d.]+)" y1="${y}"`, 'g'))].map(m => Number(m[1]))
         const want = (step: number, end: number) => Array.from({ length: 20 }, (_, k) => (k + 1) * step).filter(x => x < end - 1e-9)
