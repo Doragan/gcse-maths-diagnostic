@@ -25,10 +25,9 @@ import {
 // It stands alone: someone arriving from search, or straight at a section from
 // a wrong answer, meets the effect again in its own numbers.
 //
-// Sections 1 and 2 draw the paper's picture, the bar model, with percentage
-// change's helpers; sections 3 and 4 are tables, because what they compare is
-// two ROUTES back for the same numbers, row by row, and a bar per row would
-// repeat section 1's picture.
+// Sections 1 to 3 draw the paper's picture, the bar model, with percentage
+// change's helpers; section 3 adds a table, and section 4 is one, because what
+// they compare is two ROUTES back for the same numbers, row by row.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Money, marked "about" when the pence do not stop: a route that misses rarely lands on a penny. */
@@ -190,71 +189,70 @@ export function saleBar(original: number, v: number | undefined): RenderedGrid {
   })
 }
 
-/** Section 3's axes: room for a rise of up to 100%, so the bar can reach 200%. */
+/** Section 3's axes: room for a rise of up to 100%, so the new price can reach 200%. */
 const AX_RISE = { min: 0, max: 200, step: 20, label: '' }
-const AY_RISE = { min: 0, max: 80, step: 20, label: '' }
+/** Two bars, a line of working between them and two under the lower one. */
+const AY_RISE = { min: 0, max: 100, step: 20, label: '' }
+/** Where section 3's bars sit: the new price on top, the price before under it. */
+const RISE_TOP = 60
+const RISE_LOW = 20
+
+/** Every 10% strictly inside a bar `length` long, whether or not it ends on one. */
+const tensUpTo = (length: number) => Array.from({ length: Math.ceil(length / 10) - 1 }, (_, k) => (k + 1) * 10)
 
 /**
- * Section 3: section 2's bar, for a rise (review, 2026-12-06). The new price is
- * the bar you know, and it is MORE than 100% now: (100 + v)% of a price before
- * that nobody knows yet. It is cut into its equal parts, 1% turns amber — the
- * one that will end the 100% — and the rise drops away, back to 100%. Then the
- * section's trap on the same numbers: v% of the NEW price taken off, which
- * takes off too much.
+ * Section 3: section 2's working, for a rise, as two bars (review, 2026-12-07).
  *
- * At twice section 2's range, 1% is half as wide: still a line of its own at
- * the edge of the rise.
+ * On top, the new price: all of it, (100 + v)%, marked in tens right to its
+ * end, with a firm edge where 100% stops and the rise begins. Under it, the
+ * price before, built from 1% as section 2 built the original: the line
+ * between the bars finds 1%, and the lower bar grows to 100% under the part of
+ * the top bar it matches. Last, the section's trap on the same numbers: v% of
+ * the NEW price taken off, which takes off too much.
+ *
+ * The first try (2026-12-06) was one bar cut into 1% parts, with the rise
+ * dropping away: 1% at this scale is a hairline, and the label under the whole
+ * bar read as the 100%.
  */
 export function riseBar(before: number, v: number | undefined): RenderedGrid {
   if (v === undefined) {
     return barModelGrid({
       x: AX_RISE,
       y: AY_RISE,
-      bars: [{ y: 40, height: 20, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
-      labels: [above(50, 60, '100% = the price before — not known yet', AX_RISE)],
+      bars: [{ y: RISE_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
+      labels: [above(50, RISE_LOW + 20, '100% = the price before — not known yet', AX_RISE)],
     })
   }
   const all = 100 + v
   const now = (before * all) / 100
   const known = PAUSE
   const onePct = known + 0.8
-  const drop = onePct + 0.8
-  const whole = drop + GROW * 1.5
+  const build = onePct + 0.8
+  const whole = build + GROW * 1.5
   const takenOff = `taking ${v}% of ${money(now)} off: ${about((now * (100 - v)) / 100)}, not ${money(before)}`
   return barModelGrid({
     x: AX_RISE,
     y: AY_RISE,
     bars: [{
-      y: 40,
+      // The new price. Two pieces, so the edge between them — where 100%
+      // stops — is drawn in full ink, not as one more faint tenth.
+      y: RISE_TOP,
       height: 20,
-      pieces: [
-        // 1% of the price before, ending the 100%: blue until it is found,
-        // then amber. The blue steps aside as the amber arrives.
-        { from: 0, to: 99, fill: 'shaded' },
-        { from: 99, to: 100, fill: 'shaded', vanish: onePct - 0.3 },
-        { from: 99, to: 100, fill: 'shaded', tone: colors.warning, appear: onePct, snap: true },
-        // The rise: there at the start, then it drops away to nothing.
-        { from: 100, to: 100, fill: 'shaded', grow: { from: v, start: drop, end: whole } },
-      ],
-      dividers: tenths(100),
+      pieces: [{ from: 0, to: 100, fill: 'light' }, { from: 100, to: all, fill: 'light' }],
+      dividers: tensUpTo(all),
     }, {
-      // The new price cut into its (100 + v) equal parts as 1% is found.
-      // Dashed, so once the rise has dropped away what is left of it is an
-      // outline with its parts in it: the rise, crossed out.
-      y: 40,
+      // The price before, grown from nothing once 1% is known.
+      y: RISE_LOW,
       height: 20,
-      pieces: [{ from: 0, to: all, fill: 'removed' }],
-      dividers: Array.from({ length: all - 1 }, (_, k) => k + 1),
-      appear: onePct,
+      pieces: [{ from: 0, to: 100, fill: 'shaded', grow: { from: 0, start: build, end: whole } }],
+      dividers: tenths(100),
     }],
     labels: [
-      { ...below(all / 2, 40, `${all}% = ${money(now)}`, AX_RISE), appear: known },
-      { ...below(99.5, 40, `1% = ${money(now)} ÷ ${all} = ${money(before / 100)}`, AX_RISE, 2), appear: onePct },
-      { ...above(50, 60, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole },
-      // No label on the rise itself: at small rises it sits on top of the new
-      // price's, and the dashed outline already says it has gone.
-      // A third line, under the working.
-      { x: fitLabel(100, takenOff, AX_RISE), y: 40, text: takenOff, dy: 43, appear: whole + 0.6 },
+      // Over the whole top bar, and saying it is the whole of it.
+      { ...above(all / 2, RISE_TOP + 20, `new price: ${all}% = ${money(now)}`, AX_RISE), appear: known },
+      { ...below(all / 2, RISE_TOP, `1% = ${money(now)} ÷ ${all} = ${money(before / 100)}`, AX_RISE), appear: onePct },
+      { ...below(50, RISE_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole },
+      { ...below(100, RISE_LOW, takenOff, AX_RISE, 2), appear: whole + 0.6 },
     ],
   })
 }
@@ -561,7 +559,7 @@ function stageUndoRise(p: Params): Stage {
     reason: {
       prompt: 'What went wrong in that line?',
       options: [
-        `It takes ${r}% of ${money(samNow)}, the price AFTER the rise — but the ${r}% was of the price before`,
+        `The ${r}% should be of the price before, not of ${money(samNow)}`,
         `It should have found ${100 - r}% of ${money(samNow)}, not ${r}%`,
         `${r}% of ${money(samNow)} is not ${money(samPart)}`,
       ],
@@ -616,8 +614,9 @@ function stageUndoRise(p: Params): Stage {
       name: 'rise',
       verb: 'try',
       render: (drawn, current) => riseBar(old, drawn[current]),
-      prompt: `The same membership, starting from ${money(old)}, with other rises. Pick a percentage rise: `
-        + 'the bar works back from the new price as in section 2, and the table compares the two ways back.',
+      prompt: `Try other rises on the same membership, starting from ${money(old)} each time. The diagram `
+        + 'works back from the new price, the same way as section 2. The table compares two ways back: '
+        + 'dividing by the multiplier, and taking the percentage off.',
       hint: 'Any whole percentage from 1 to 100.',
       domain: { min: 1, max: 100, step: 1 },
       suggest: [10, 60],
@@ -638,13 +637,16 @@ function stageUndoRise(p: Params): Stage {
     },
     blocks: [sam],
     conclude: {
-      sentence: ['To undo a percentage increase, ', ', because the percentage was worked out on ', '.'],
+      // Plain words, in the section's own terms (review, 2026-12-07: "To undo a
+      // percentage increase, …, because the percentage was worked out on …"
+      // was not clear).
+      sentence: ['To find the price before a rise, ', '. The rise was a percentage of ', '.'],
       slots: [
         {
           options: [
-            'divide the new amount by the multiplier',
-            'take the percentage of the new amount off',
-            'divide the new amount by the percentage',
+            'divide the new price by the multiplier',
+            'take the percentage of the new price off',
+            'divide the new price by the percentage',
           ],
           correct: 0,
           diagnosis: [
@@ -657,23 +659,23 @@ function stageUndoRise(p: Params): Stage {
           misconception: ['', 'percentage_from_the_wrong_base', ''],
         },
         {
-          options: ['the amount before the change', 'the amount after the change'],
+          // "before it", not "before": the working says "150% of the price
+          // before", and a blank it fills word for word is a blank given away.
+          options: ['the price before it', 'the new price'],
           correct: 0,
           diagnosis: [
             '',
-            'A rise of some percentage is that percentage of the amount BEFORE it — that is what a rise '
-            + 'means. The new amount is bigger, so the same percentage of it is more money.',
+            `A ${q}% rise adds ${q}% of the price before. The new price is bigger, so ${q}% of it is more `
+            + 'than was added.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
       ],
-      because: 'It is section 2 again, with the bar longer than 100% instead of shorter: the new price is '
-        + '(100 + the rise)% of the price before, and ÷ that, × 100 is the same as ÷ the multiplier. An '
-        + 'increase multiplies the amount before it by the multiplier. Dividing by the same '
-        + 'multiplier undoes that exactly, whatever the percentage — which is why the "÷ multiplier" '
-        + 'column of your table lands back every time. Taking the percentage off the new amount does '
-        + 'not, because that is a percentage of the wrong amount: the bigger, new one. It works for a '
-        + 'decrease too: a price after 20% off, ÷ 0.8, is the original.',
+      because: 'The new price is (100 + the rise)% of the price before. Dividing by (100 + the rise) '
+        + 'gives 1%, and × 100 gives the price before — the same as dividing by the multiplier. That is '
+        + 'why the "÷ multiplier" column of your table lands back every time. Taking the percentage off '
+        + 'the new price takes off too much, because the new price is bigger than the price before. '
+        + 'It works for a decrease too: a price after 20% off, ÷ 0.8, is the original.',
       algebraLead: 'In symbols, with P for the percentage. Going forwards multiplies; going back divides by '
         + 'the same number:',
       algebra: 'new = before × (1 + {P/100})\n'
