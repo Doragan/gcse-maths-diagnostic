@@ -935,7 +935,7 @@ export default function InvestigatePage() {
                                         <span key={k} style={styles.row}>
                                           <label htmlFor={`v-${i}-${k}`} style={styles.varLabel}>{name} =</label>
                                           {box(k)}
-                                          <span style={styles.unit}>{unit}</span>
+                                          <span style={styles.unit}>{typeof unit === 'string' ? unit : unit[k]}</span>
                                         </span>
                                       ))}
                                       {tryButton}
