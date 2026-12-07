@@ -25,13 +25,23 @@ import {
 // It stands alone: someone arriving from search, or straight at a section from
 // a wrong answer, meets the effect again in its own numbers.
 //
-// Sections 1 to 3 draw the paper's picture, the bar model, with percentage
-// change's helpers; section 3 adds a table, and section 4 is one, because what
-// they compare is two ROUTES back for the same numbers, row by row.
+// Every section draws the paper's picture, the bar model, with percentage
+// change's helpers, and works back through 1%: the multiplier is a shortcut,
+// in an aside, never the method (review, 2026-12-07). Sections 3 and 4 add a
+// table, because what they compare is two ROUTES back, row by row.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Money, marked "about" when the pence do not stop: a route that misses rarely lands on a penny. */
 const about = (n: number) => (Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? money(n) : `≈ ${money(n)}`)
+/**
+ * Money exactly, past the penny when it has to be: "£7.315". Section 4's
+ * working divides by percentages the student picks, and a 1% rounded to the
+ * penny makes "100 × £7.32 = £731.50" false. Every amount there has at most
+ * four places, so this never rounds.
+ */
+const exact = (n: number) => (Math.abs(n * 100 - Math.round(n * 100)) < 1e-6
+  ? money(n)
+  : `£${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`)
 
 // ─── Figures ─────────────────────────────────────────────────────────────────
 
@@ -253,6 +263,89 @@ export function riseBar(before: number, v: number | undefined): RenderedGrid {
       { ...below(all / 2, RISE_TOP, `1% = ${money(now)} ÷ ${all} = ${money(before / 100)}`, AX_RISE), appear: onePct },
       { ...below(50, RISE_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole },
       { ...below(100, RISE_LOW, takenOff, AX_RISE, 2), appear: whole + 0.6 },
+    ],
+  })
+}
+
+/** Section 4's height: three bars, a line of working under the top one and two under the others. */
+const AY_STEPS = { min: 0, max: 160, step: 20, label: '' }
+/** Where section 4's bars sit: the price now, the price after the rise, the price before both. */
+const STEP_TOP = 120
+const STEP_MID = 80
+const STEP_LOW = 20
+
+/**
+ * Section 4: section 3's two bars, twice over (review, 2026-12-07).
+ *
+ * Every bar is drawn on one scale, the price before both as 100, and every
+ * bar is marked in tenths of the price before IT, so a percentage of the next
+ * bar down can be read off it. On top, the price now: (100 − f)% of the price
+ * after the rise, in tenths of that price. The line under it finds 1% of it,
+ * and the price after the rise grows from that — marked in tenths of the
+ * price before both, with a firm edge where that 100% stops. The line under
+ * it finds 1% of the price before both, and the bottom bar grows to 100%.
+ * Last, the section's trap: the two percentages added, as one change.
+ */
+export function twoStepBars(before: number, v: number | undefined): RenderedGrid {
+  if (v === undefined) {
+    return barModelGrid({
+      x: AX_RISE,
+      y: AY_STEPS,
+      bars: [{ y: STEP_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
+      labels: [above(50, STEP_LOW + 20, '100% = the price before both — not known yet', AX_RISE)],
+    })
+  }
+  const [r, f] = changes(v)
+  const mid = 100 + r
+  const top = (mid * (100 - f)) / 100
+  const pounds = (x: number) => (before * x) / 100
+  const known = PAUSE
+  const one1 = known + 0.8
+  const grow1 = one1 + 0.8
+  const whole1 = grow1 + GROW * 1.5
+  const one2 = whole1 + 0.8
+  const grow2 = one2 + 0.8
+  const whole2 = grow2 + GROW * 1.5
+  const net = r - f
+  const added = `as one change of ${net === 0 ? '0' : signed(net)}%: `
+    + `${about((pounds(top) * 100) / (100 + net))}, not ${money(before)}`
+  return barModelGrid({
+    x: AX_RISE,
+    y: AY_STEPS,
+    bars: [{
+      // The price now, in tenths of the price after the rise.
+      y: STEP_TOP,
+      height: 20,
+      pieces: [{ from: 0, to: top, fill: 'light' }],
+      dividers: Array.from({ length: 10 }, (_, k) => (k * mid) / 10),
+    }, {
+      // The price after the rise, grown once 1% of it is known.
+      y: STEP_MID,
+      height: 20,
+      pieces: [{ from: 0, to: mid, fill: 'light', grow: { from: 0, start: grow1, end: whole1 } }],
+      dividers: tensUpTo(mid),
+    }, {
+      // Then its first 100% outlined in full ink: the price before both,
+      // inside it, as the second step starts.
+      y: STEP_MID,
+      height: 20,
+      pieces: [{ from: 0, to: 100, fill: 'empty' }],
+      appear: one2,
+    }, {
+      // The price before both.
+      y: STEP_LOW,
+      height: 20,
+      pieces: [{ from: 0, to: 100, fill: 'shaded', grow: { from: 0, start: grow2, end: whole2 } }],
+      dividers: tenths(100),
+    }],
+    labels: [
+      { ...above(top / 2, STEP_TOP + 20, `price now: ${100 - f}% = ${exact(pounds(top))}`, AX_RISE), appear: known },
+      // Not after a 99% fall, where the price now IS 1%, and the line above says it.
+      ...(f === 99 ? [] : [{ ...below(top / 2, STEP_TOP, `1% = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, AX_RISE), appear: one1 }]),
+      { ...below(mid / 2, STEP_MID, `100% = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, AX_RISE), appear: whole1 },
+      { ...below(mid / 2, STEP_MID, `${exact(pounds(mid))} is ${mid}%, so 1% = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, AX_RISE, 2), appear: one2 },
+      { ...below(50, STEP_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole2 },
+      { ...below(100, STEP_LOW, added, AX_RISE, 2), appear: whole2 + 0.6 },
     ],
   })
 }
@@ -572,16 +665,19 @@ function stageUndoRise(p: Params): Stage {
       ],
       misconception: ['', 'percentage_from_the_wrong_base', ''],
     },
+    // Through 1%, the section's method, and checked by adding the rise back
+    // on: no multiplier anywhere (review, 2026-12-07).
     fix: [
       `The ${r}% was ${r}% of the price before, which is not known yet — so it cannot be worked out from `
-        + `${money(samNow)}. Instead, ${money(samNow)} is ${100 + r}% of the price before: `
-        + `${money(samNow)} ÷ ${dec(1 + r / 100)} = ${money(samOld)}.`,
-      `Check: ${money(samOld)} × ${dec(1 + r / 100)} = ${money(samNow)} ✓ — and Sam's answer fails it: `
-        + `${money(samAnswer)} × ${dec(1 + r / 100)} = ${money(samAnswer * (1 + r / 100))}, not ${money(samNow)}.`,
+        + `${money(samNow)}. Instead, ${money(samNow)} is 100% + ${r}% = ${100 + r}% of the price before, so `
+        + `1% = ${money(samNow)} ÷ ${100 + r} = ${money(samOld / 100)}, and 100% = ${money(samOld)}.`,
+      `Check: ${r}% of ${money(samOld)} is ${money((samOld * r) / 100)}, and ${money(samOld)} + `
+        + `${money((samOld * r) / 100)} = ${money(samNow)} ✓ — Sam's answer fails it: ${money(samAnswer)} + `
+        + `${money((samAnswer * r) / 100)} = ${money(samAnswer * (1 + r / 100))}, not ${money(samNow)}.`,
     ],
   }
   return {
-    title: 'Undoing a rise in one step',
+    title: 'Back from a rise',
     ask: `A gym membership goes up by ${q}%, and now costs ${money(now)}. What did it cost before the rise?`,
     predict: {
       prompt: 'Before the rise it cost…',
@@ -594,19 +690,20 @@ function stageUndoRise(p: Params): Stage {
           `${money((now * (100 - q)) / 100)} takes ${q}% of ${money(now)} off. But the ${q}% that went on was `
             + `${q}% of the price before, which is less than ${money(now)} — so ${q}% of ${money(now)} takes `
             + 'off too much.',
-          `${money(now / (1 - q / 100))} divides by ${dec(1 - q / 100)}, the multiplier for a ${q}% DECREASE. `
-            + 'The price went up, so that takes it further up, not back.',
-          `${money(now / q)} divides by ${q}, the percentage itself. A percentage is not a multiplier.`,
+          `${money(now / (1 - q / 100))} treats ${money(now)} as ${100 - q}% of the price before, as if `
+            + `the price had come DOWN by ${q}%. It went up, so it is ${100 + q}% of the price before.`,
+          `${money(now / q)} divides by ${q}, the rise on its own. But ${money(now)} is ${100 + q}% of the `
+            + `price before, not ${q}% of it — dividing by ${100 + q} is what finds 1%.`,
         ],
       },
       right: `${money(old)} — ${money(now)} is ${100 + q}% of it.`,
-      // Section 2's route first, since it is the same idea (review,
-      // 2026-12-06), then the one step it comes to.
+      // Section 2's route, through 1%: the method, not a first step towards
+      // the multiplier, which is the aside (review, 2026-12-07).
       explain: [
         `As in section 2, through 1%: ${money(now)} is 100% + ${q}% = ${100 + q}% of the price before, so `
           + `1% = ${money(now)} ÷ ${100 + q} = ${money(old / 100)}, and 100% = ${money(old)}.`,
-        `In one step: ${100 + q}% is × ${dec(m)}, so going back is ${money(now)} ÷ ${dec(m)} = ${money(old)}.`,
-        `Check it forwards: ${money(old)} × ${dec(m)} = ${money(now)}.`,
+        `Check it forwards: ${q}% of ${money(old)} is ${money((old * q) / 100)}, and ${money(old)} + `
+          + `${money((old * q) / 100)} = ${money(now)}.`,
       ],
     },
     axes: { x: AX_RISE, y: AY_RISE },
@@ -616,14 +713,15 @@ function stageUndoRise(p: Params): Stage {
       render: (drawn, current) => riseBar(old, drawn[current]),
       prompt: `Try other rises on the same membership, starting from ${money(old)} each time. The diagram `
         + 'works back from the new price, the same way as section 2. The table compares two ways back: '
-        + 'dividing by the multiplier, and taking the percentage off.',
+        + 'through 1%, and taking the percentage off.',
       hint: 'Any whole percentage from 1 to 100.',
       domain: { min: 1, max: 100, step: 1 },
       suggest: [10, 60],
       label: v => `a rise of ${v}%`,
       row: v => {
         const k = 1 + v / 100
-        return [`${v}%`, money(old * k), `÷ ${dec(k)} = ${money(old)}`, about(old * k * (1 - v / 100))]
+        // ÷ (100 + v) finds 1%, × 100 makes 100%: the bar's working in one cell.
+        return [`${v}%`, money(old * k), `÷ ${100 + v} × 100 = ${money(old)}`, about(old * k * (1 - v / 100))]
       },
       coverage: drawn => (new Set(drawn).size < 2
         ? 'Try a second rise — one row could be a coincidence.'
@@ -632,29 +730,30 @@ function stageUndoRise(p: Params): Stage {
     observe: {
       // Four short columns, for a phone: the two ways back are the point, side
       // by side, and five columns put them off the edge of a 302px column
-      // (seen at 375px, 2026-12-06). The multiplier lives in the division.
-      headers: ['rise', 'new price', '÷ multiplier', '− rise %'],
+      // (seen at 375px, 2026-12-06).
+      headers: ['rise', 'new price', 'through 1%', '− rise %'],
     },
     blocks: [sam],
     conclude: {
-      // Plain words, in the section's own terms (review, 2026-12-07: "To undo a
-      // percentage increase, …, because the percentage was worked out on …"
-      // was not clear).
-      sentence: ['To find the price before a rise, ', '. The rise was a percentage of ', '.'],
+      // The idea the section is about: what percentage of the price before
+      // the new price is. Finding 1% follows from it; the multiplier is the
+      // aside (review, 2026-12-07 — the rule used to be "divide by the
+      // multiplier", a shortcut, not the idea).
+      sentence: [
+        'To find the price before a rise: the new price is ',
+        ' of it, so divide by that number to find 1%, then multiply by 100. The rise was a percentage of ',
+        '.',
+      ],
       slots: [
         {
-          options: [
-            'divide the new price by the multiplier',
-            'take the percentage of the new price off',
-            'divide the new price by the percentage',
-          ],
+          options: ['(100 + the rise)%', '100%', '(100 − the rise)%'],
           correct: 0,
           diagnosis: [
             '',
-            'That is the last column of your table, and it never lands back on the price you started '
-            + 'from. It is what Sam did.',
-            'A percentage is not a multiplier. In your table, it is the new price ÷ the multiplier that '
-            + 'gets back to the start, every time.',
+            'That makes the new price the whole thing, so the rise is taken as a percentage of the new '
+            + 'price. It is what Sam did, and the last column of your table, which never lands back.',
+            'That is what is left after a DECREASE. A rise adds on, so the new price is more than 100% of '
+            + 'the price before.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base', ''],
         },
@@ -671,24 +770,31 @@ function stageUndoRise(p: Params): Stage {
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
       ],
-      because: 'The new price is (100 + the rise)% of the price before. Dividing by (100 + the rise) '
-        + 'gives 1%, and × 100 gives the price before — the same as dividing by the multiplier. That is '
-        + 'why the "÷ multiplier" column of your table lands back every time. Taking the percentage off '
-        + 'the new price takes off too much, because the new price is bigger than the price before. '
-        + 'It works for a decrease too: a price after 20% off, ÷ 0.8, is the original.',
-      algebraLead: 'In symbols, with P for the percentage. Going forwards multiplies; going back divides by '
-        + 'the same number:',
-      algebra: 'new = before × (1 + {P/100})\n'
-        + 'before = new ÷ (1 + {P/100})',
+      because: 'The new price is the price before plus the rise, so it is (100 + the rise)% of the price '
+        + 'before. Dividing by (100 + the rise) gives 1% of the price before, and 100 of those make it. '
+        + 'That is why the "through 1%" column of your table lands back every time. Taking the '
+        + 'percentage off the new price takes off too much, because the new price is bigger than the '
+        + 'price before. It works for a decrease too: after 20% off, a price is 80% of the original, so '
+        + '÷ 80 finds 1%.',
+      algebraLead: 'In symbols, with P for the rise in per cent:',
+      algebra: '1% = new ÷ (100 + P)\n'
+        + 'before = 100 × new ÷ (100 + P)',
+    },
+    // The multiplier, as the shortcut it is (review, 2026-12-07).
+    aside: {
+      head: 'A shortcut: the multiplier',
+      body: `÷ ${100 + q} and then × 100 can be done in one step: ÷ ${dec(m)}, since ${100 + q}% as a `
+        + `decimal is ${dec(m)}. ${money(now)} ÷ ${dec(m)} = ${money(old)}. It is quicker on a calculator, `
+        + 'and it is the same working: finding 1% is what it does.',
     },
     naming: {
       label: 'Worth knowing',
       term: 'run it forwards',
-      means: 'To check a reverse percentage, run your answer forwards: multiply it by the multiplier and '
-        + 'see whether you land on the amount you were given. That is how Sam\'s mistake shows itself: '
-        + 'run forwards, the answer does not get back to the price in the question.',
-      elsewhere: 'Every receipt with VAT on it can be checked this way: the price before VAT × 1.2 must '
-        + 'come to the total.',
+      means: 'To check a reverse percentage, run your answer forwards: work out the rise on your answer, '
+        + 'add it on, and see whether you land on the amount you were given. That is how Sam\'s mistake '
+        + 'shows itself: run forwards, the answer does not get back to the price in the question.',
+      elsewhere: 'Every receipt with VAT on it can be checked this way: the price before VAT, plus 20% of '
+        + 'it, must come to the total.',
       onThePaper: 'A TV costs £504 including VAT at 20%. Work out the cost of the TV before VAT was added.',
     },
     check: [
@@ -740,18 +846,22 @@ function stageTwoChanges(p: Params): Stage {
         ],
       },
       right: `${money(old)}.`,
-      // One change at a time, the last one first (the reviewer, 2026-12-06).
-      // Dividing once by both multipliers is the aside, not the method.
+      // One change at a time, the last one first (the reviewer, 2026-12-06),
+      // each through 1% as in sections 2 and 3 (2026-12-07). Multipliers are
+      // the aside, not the method.
       explain: [
-        `Undo the last change first. Down ${b}% multiplied the price by ${dec(down)}, so before the fall it `
-          + `was ${money(now)} ÷ ${dec(down)} = ${money(mid)}.`,
-        `Then undo the rise. Up ${a}% multiplied the price by ${dec(up)}, so before the rise it was `
-          + `${money(mid)} ÷ ${dec(up)} = ${money(old)}.`,
+        `Undo the last change first. After the ${b}% fall, ${money(now)} is 100% − ${b}% = ${100 - b}% of `
+          + `the price after the rise, so 1% = ${money(now)} ÷ ${100 - b} = ${money(mid / 100)}, and `
+          + `100% = ${money(mid)}.`,
+        `Then undo the rise. ${money(mid)} is 100% + ${a}% = ${100 + a}% of the price before both, so `
+          + `1% = ${money(mid)} ÷ ${100 + a} = ${money(old / 100)}, and 100% = ${money(old)}.`,
       ],
     },
+    axes: { x: AX_RISE, y: AY_STEPS },
     control: {
       name: 'the two changes',
       verb: 'try',
+      render: (drawn, current) => twoStepBars(old, drawn[current]),
       inputs: ['rise', 'fall'],
       inputUnit: '%',
       prompt: `The same console, starting from ${money(old)}, with two changes of your own. Set the rise `
@@ -772,8 +882,8 @@ function stageTwoChanges(p: Params): Stage {
         return [
           `+${r}%, −${f}%`,
           about(old * k),
-          `÷ ${dec(1 - f / 100)} = ${money(old * (1 + r / 100))}`,
-          `÷ ${dec(1 + r / 100)} = ${money(old)}`,
+          `÷ ${100 - f} × 100 = ${money(old * (1 + r / 100))}`,
+          `÷ ${100 + r} × 100 = ${money(old)}`,
           about((old * k) / (1 + (r - f) / 100)),
         ]
       },
@@ -795,7 +905,7 @@ function stageTwoChanges(p: Params): Stage {
       slots: [
         {
           options: [
-            'undo them one at a time, dividing by each one\'s multiplier',
+            'undo them one at a time, each through 1% of the price before it',
             'add the percentages and undo that as one change',
           ],
           correct: 0,
@@ -821,23 +931,24 @@ function stageTwoChanges(p: Params): Stage {
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
       ],
-      because: 'Each change multiplied whatever was there at the time by its own multiplier, so dividing by '
-        + 'that multiplier takes the price back exactly one step. Undoing the fall gives the price after '
-        + 'the rise, and undoing the rise from there gives the price before both. Last first is not a rule '
-        + '— dividing in the other order lands on the same answer — but it makes the amount in between a '
-        + 'real price. Adding the percentages treats the second change as a percentage of the original, '
-        + 'and it was not.',
+      because: 'Each change was a percentage of the price just before it. So the price now is (100 − the '
+        + 'fall)% of the price after the rise: dividing by (100 − the fall) gives 1% of that price, and '
+        + '× 100 gives it back. That price is (100 + the rise)% of the price before both, so the same '
+        + 'again gives the price before both. Last first is not a rule — the other order lands on the '
+        + 'same answer — but it makes the amount in between a real price. Adding the percentages treats '
+        + 'the second change as a percentage of the original, and it was not.',
       algebraLead: 'In symbols, with R for the rise and F for the fall, both in per cent, undoing the last '
         + 'change first:',
-      algebra: 'after the rise = now ÷ (1 − {F/100})\n'
-        + 'before = after the rise ÷ (1 + {R/100})',
+      algebra: 'after the rise = 100 × now ÷ (100 − F)\n'
+        + 'before = 100 × after the rise ÷ (100 + R)',
     },
+    // Multipliers, as the shortcut (review, 2026-12-07).
     aside: {
-      head: 'Or in one division',
-      body: `The two divisions can be done as one: ÷ ${dec(down)} and then ÷ ${dec(up)} is the same as `
-        + `dividing once by ${dec(up)} × ${dec(down)} = ${dec(both)}, and ${money(now)} ÷ ${dec(both)} = `
-        + `${money(old)}. It is quicker on a calculator. One at a time shows you the price in between, and `
-        + 'each step is a single change you already know how to undo.',
+      head: 'A shortcut: multipliers',
+      body: `Each "÷, then × 100" is one division by a multiplier: ÷ ${100 - b} then × 100 is ÷ ${dec(down)}, `
+        + `and ÷ ${100 + a} then × 100 is ÷ ${dec(up)}. The two can even be done as one: ${money(now)} ÷ `
+        + `(${dec(up)} × ${dec(down)}) = ${money(now)} ÷ ${dec(both)} = ${money(old)}. It is quicker on a `
+        + 'calculator. One at a time shows you the price in between.',
     },
     check: [
       {
@@ -864,7 +975,7 @@ export const reversePercentageInvestigation: Investigation = {
     points: [
       'explain why putting the same percentage back on does not undo a percentage change',
       'find the original amount from a sale price, through 1% of the original',
-      'calculate the amount before a percentage increase by dividing by the multiplier',
+      'calculate the amount before a percentage increase, through 1% of it',
       'work back through two percentage changes, undoing them one at a time',
     ],
   },

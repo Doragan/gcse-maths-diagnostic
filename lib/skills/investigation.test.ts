@@ -218,8 +218,10 @@ describe('every legal draw builds a usable investigation', () => {
           // draw) the ends, their neighbours, and every tenth — walking all of
           // it ran past the suite's timeout once percentage change drew bars.
           // A ratio control's pairs are walked in full: 81 of them is short.
+          // Reverse percentage's two changes are 99 × 99, and its own test
+          // walks every one, so here they are sampled like a long domain.
           const all = controlValues(c)
-          const values = c.inputs || all.length <= 25
+          const values = all.length <= 25 || (c.inputs && all.length <= 400)
             ? all
             : all.filter((_, k) => k <= 1 || k >= all.length - 2 || k % 10 === 0)
           for (const v of values) {

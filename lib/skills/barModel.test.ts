@@ -99,8 +99,12 @@ describe('every investigation’s bar models', () => {
           if (seen.has(key)) return
           seen.add(key)
           // A ratio control's pairs are walked in full: 81 of them is short.
+          // Reverse percentage's two changes are 99 × 99, so sampled like a
+          // long domain — and its own test walks every pair.
           const all = controlValues(c)
-          const values = c.inputs || all.length <= 25 ? all : all.filter((_, k) => k <= 1 || k >= all.length - 2 || k % 10 === 0)
+          const values = all.length <= 25 || (c.inputs && all.length <= 400)
+            ? all
+            : all.filter((_, k) => k <= 1 || k >= all.length - 2 || k % 10 === 0)
           for (const v of values) {
             const grid = c.render([v], 0)
             if (grid.showGrid !== false) continue
