@@ -16,8 +16,10 @@ import type { SkillBriefing } from './types'
 // backwards: `forward_percentage_instead_of_reverse`,
 // `add_fifty_percent_to_the_given_value`, `subtract_the_percentage_from_the_new_price`,
 // `multiply_not_divide`, `divide_by_the_wrong_multiplier`. The method leads on
-// naming the given amount as a percentage of the original, and the self-check is
-// running the answer forwards.
+// naming the given amount as a percentage of the original, then finding 1% (÷
+// that number, × 100), and the self-check is running the answer forwards. The
+// decimal multiplier is the calculator shortcut, never the method — as in the
+// investigation (review, 2026-12-07).
 //
 // Do not restate any framing percentage here or in `recognise`: the page
 // computes its own headline claim from the audit.
@@ -78,7 +80,7 @@ export const reversePercentageBriefing: SkillBriefing = {
       isThisSkill: true,
       worked: [
         'With 20% VAT added, £504 is 120% of the price before',
-        '£504 ÷ 1.2 = £420',
+        '1% = £504 ÷ 120 = £4.20, so 100% = £420',
       ],
       cue: '£504 already has the VAT in it, so it is 120% of the price you want.',
     },
@@ -88,7 +90,7 @@ export const reversePercentageBriefing: SkillBriefing = {
       isThisSkill: true,
       worked: [
         'It kept 65%, so £7,800 is 65% of the original',
-        '£7,800 ÷ 0.65 = £12,000',
+        '1% = £7,800 ÷ 65 = £120, so 100% = £12,000',
       ],
       cue: '"Now worth" is the after. The car kept 65% of its value, so £7,800 is 65% of the original.',
     },
@@ -120,15 +122,15 @@ export const reversePercentageBriefing: SkillBriefing = {
           example: 'VAT was added, so £504 is 120% of the price before',
     },
     {
-      do: 'Divide the amount you were given by that percentage as a decimal: £68 ÷ 0.85. Without a '
-        + 'calculator, find 1% first (£68 ÷ 85) and multiply by 100.',
+      do: 'Divide the amount you were given by that percentage to find 1%, then multiply by 100: '
+        + '£68 ÷ 85 = £0.80, so 100% = £80.',
       because:
-        'Going forwards is × 0.85, so going back is ÷ 0.85. Both routes give £80, and both are what '
-        + 'the mark scheme credits.',
+        'The £68 is 85 lots of 1% of the original, so dividing by 85 gives 1%, and 100 of those make the '
+        + 'original. With a calculator, £68 ÷ 0.85 does both in one step — the mark scheme credits either.',
       watch:
         'Adding the 15% back on. 15% of £68 added to £68 is £78.20, not £80 — the 15% was of the '
         + 'original, which is a bigger number than £68.',
-          example: '£504 ÷ 1.2 = £420',
+          example: '1% = £504 ÷ 120 = £4.20, so 100% = £420',
     },
     {
       do: 'Check whether the question wants the original amount or the change — the price before VAT, '
@@ -169,35 +171,38 @@ export const reversePercentageBriefing: SkillBriefing = {
           + 'The bike now costs £300. Work out the original price of the bike.',
         isThisSkill: true,
       worked: [
-        'Undo the 20% fall: £300 ÷ 0.8 = £375, the price after the rise',
-        'Undo the 25% rise: £375 ÷ 1.25 = £300 — the two changes cancel out exactly',
+        'Undo the 20% fall: £300 is 80% of the price after the rise',
+        '1% = £300 ÷ 80 = £3.75, so the price after the rise is £375',
+        'Undo the 25% rise: £375 is 125% of the original price',
+        '1% = £375 ÷ 125 = £3, so the original is £300 — the two changes cancel out exactly',
       ],
         cue: 'Only the final price is given, after two changes. Undo them one at a time, the last one '
-          + 'first: ÷ 0.8, then ÷ 1.25.',
+          + 'first, each through 1%.',
       },
     ],
 
     methodExample: 'A bike price rises 25%, then the new price falls 20%. It now costs £300. Find the original.',
     steps: [
-      // One change at a time, the last one first (the reviewer, 2026-12-06):
-      // the single combined division is a side note, not the method.
+      // One change at a time, the last one first (the reviewer, 2026-12-06),
+      // each through 1% (2026-12-07): multipliers are the calculator shortcut.
       {
-        do: 'Undo the last change first: divide by its multiplier to get the amount before it.',
+        do: 'Undo the last change first: say what percentage the amount is of the price before that '
+          + 'change, find 1%, then multiply by 100.',
         because:
-          'The fall was 20% of the price after the rise, so £300 is 80% of THAT price. Dividing by 0.8 '
+          'The fall was 20% of the price after the rise, so £300 is 80% of THAT price. ÷ 80, then × 100, '
           + 'takes it back exactly one step.',
         watch:
           'Adding the percentages. +25% then −20% is not +5%: the 20% was of a bigger amount than the '
           + '25% was.',
-        example: '£300 ÷ 0.8 = £375, the price after the rise',
+        example: '1% = £300 ÷ 80 = £3.75, so the price after the rise is £375',
       },
       {
         do: 'Then undo the change before it in the same way, back to the start.',
         because:
           'Each change was a percentage of the amount just before it, so each is undone on its own. '
-          + 'With a calculator, the two divisions can also be done as one: £300 ÷ (1.25 × 0.8).',
-        watch: 'Stopping after one division. £375 is the price after the rise, not the original.',
-        example: '£375 ÷ 1.25 = £300 — the two changes cancel out exactly',
+          + 'With a calculator, multipliers shorten it: £300 ÷ 0.8 ÷ 1.25, or £300 ÷ (1.25 × 0.8) in one go.',
+        watch: 'Stopping after one step. £375 is the price after the rise, not the original.',
+        example: '£375 is 125%: 1% = £375 ÷ 125 = £3, so the original is £300',
       },
     ],
 
