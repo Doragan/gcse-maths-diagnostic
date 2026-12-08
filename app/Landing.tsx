@@ -13,6 +13,8 @@ import { checkAnswer } from '../lib/questions/answerChecker'
 import { skillsById } from '../lib/skills/skillGraph'
 import { PLANS } from '../lib/studentPlans'
 import { colors, font, radius } from '../lib/styles'
+import LearnPractiseNext from '../components/home/LearnPractiseNext'
+import type { HomeLearn } from '../lib/homeContent'
 
 /**
  * Counted from the skill graph, never typed in. The page claimed 152 in three
@@ -371,11 +373,16 @@ function DemoQuestion({ initialPool, initialQuestion }: {
   )
 }
 
-export default function Landing({ demoPool, demoQuestion }: {
+export default function Landing({ demoPool, demoQuestion, practiseExample, learn, counts }: {
   /** Fetched on the server — see app/page.tsx. */
   demoPool: DemoQ[]
   /** Pre-rendered on the server so the demo is in the HTML, not fetched later. */
   demoQuestion: Rendered | null
+  /** A second pool question with a trap, for the Practise it panel. */
+  practiseExample: Rendered | null
+  /** Lesson figure and counts, worked out on the server: lib/homeContent.ts. */
+  learn: HomeLearn | null
+  counts: { lessons: number; briefings: number }
 }) {
   // Drives every call to action on the page, not just the nav: a signed-in
   // student was being asked to log in and set up an account they already have.
@@ -527,7 +534,8 @@ export default function Landing({ demoPool, demoQuestion }: {
         }}>
           {[
             { number: String(SKILL_COUNT), label: 'GCSE Maths skills' },
-            { number: '10', label: 'questions a session' },
+            { number: String(counts.lessons), label: 'interactive lessons' },
+            { number: String(counts.briefings), label: 'exam briefings' },
             // Counted 2026-09-01: 716 authored traps across 263 published
             // questions. Stated as a floor because the bank only grows, so this
             // can never become an overclaim between refreshes — and it puts a
@@ -542,127 +550,7 @@ export default function Landing({ demoPool, demoQuestion }: {
         </div>
       </section>
 
-      {/* ── Features ───────────────────────────────────────────────────────────── */}
-      <section style={{ padding: 'clamp(48px, 8vw, 80px) 24px', background: '#f8fafc' }}>
-        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
-          <h2 style={{
-            fontSize: 'clamp(24px, 4vw, 36px)',
-            fontWeight: '800',
-            textAlign: 'center' as const,
-            color: colors.textPrimary,
-            margin: '0 0 48px',
-            letterSpacing: '-0.02em',
-          }}>
-            Everything you need to revise smarter
-          </h2>
-          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' as const }}>
-            {[
-              {
-                emoji: '🧠',
-                title: 'Feedback that spots your mistake',
-                body: 'Every question knows the common errors and tells you exactly where you went wrong — so you actually learn, not just score.',
-              },
-              {
-                emoji: '🎯',
-                title: 'Targeted practice',
-                body: "Questions matched to your level, so you always work on the right thing. No time wasted on skills you've already mastered.",
-              },
-              {
-                emoji: '📈',
-                title: 'Track your mastery',
-                body: `Watch ${SKILL_COUNT} skills move from 'not started' to 'mastered'. See your progress build question by question, session by session.`,
-              },
-            ].map(({ emoji, title, body }) => (
-              <div key={title} style={{
-                flex: '1 1 260px',
-                background: '#ffffff',
-                borderRadius: radius.lg,
-                border: `1px solid ${colors.border}`,
-                padding: '28px 24px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-              }}>
-                <div style={{ fontSize: '32px', marginBottom: '14px' }}>{emoji}</div>
-                <h3 style={{ fontSize: font.lg, fontWeight: '700', color: colors.textPrimary, margin: '0 0 10px' }}>{title}</h3>
-                <p style={{ fontSize: font.base, color: colors.textSecondary, margin: 0, lineHeight: '1.65' }}>{body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── How it works ───────────────────────────────────────────────────────── */}
-      <section style={{ padding: 'clamp(48px, 8vw, 80px) 24px', background: '#ffffff' }}>
-        <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-          <h2 style={{
-            fontSize: 'clamp(24px, 4vw, 36px)',
-            fontWeight: '800',
-            textAlign: 'center' as const,
-            color: colors.textPrimary,
-            margin: '0 0 48px',
-            letterSpacing: '-0.02em',
-          }}>
-            From gaps to gains — in minutes
-          </h2>
-
-          <div style={{ display: 'flex', flexDirection: 'column' as const }}>
-            {[
-              {
-                n: '1',
-                title: 'Try real questions — free',
-                body: 'Jump straight into GCSE Maths questions with instant feedback. No sign-up needed to start.',
-              },
-              {
-                n: '2',
-                title: 'Learn from every mistake',
-                body: 'Each question pinpoints the exact error and explains the method — so the next one sticks.',
-              },
-              {
-                n: '3',
-                title: 'Create a free account to keep going',
-                body: `Save your progress and get questions targeted at your weak skills. Watch ${SKILL_COUNT} skills go from 'not started' to 'mastered'.`,
-              },
-            ].map(({ n, title, body }, i) => (
-              <div key={n} style={{ display: 'flex', gap: '20px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column' as const, alignItems: 'center', flexShrink: 0 }}>
-                  <div style={{
-                    width: 42, height: 42, borderRadius: '50%',
-                    background: colors.primary, color: '#fff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontWeight: '800', fontSize: font.lg, flexShrink: 0,
-                  }}>
-                    {n}
-                  </div>
-                  {i < 2 && <div style={{ width: 2, flex: 1, background: colors.border, minHeight: '32px', marginTop: '6px' }} />}
-                </div>
-                <div style={{ paddingBottom: i < 2 ? '32px' : 0, paddingTop: '8px' }}>
-                  <h3 style={{ fontSize: font.lg, fontWeight: '700', color: colors.textPrimary, margin: '0 0 8px' }}>{title}</h3>
-                  <p style={{ fontSize: font.base, color: colors.textSecondary, margin: 0, lineHeight: '1.65' }}>{body}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ textAlign: 'center' as const, marginTop: '48px' }}>
-            <Link
-              href="/practice"
-              onClick={() => trackEvent('howitworks_practice_clicked')}
-              style={{
-                background: colors.primary,
-                color: '#fff',
-                padding: '15px 32px',
-                borderRadius: radius.md,
-                fontSize: font.lg,
-                fontWeight: '800',
-                textDecoration: 'none',
-                display: 'inline-block',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              {signedIn ? 'Continue practising →' : 'Start practising free →'}
-            </Link>
-          </div>
-        </div>
-      </section>
+      <LearnPractiseNext example={practiseExample} learn={learn} />
 
       {/*
         ── After the first session ───────────────────────────────────────────
@@ -837,13 +725,13 @@ export default function Landing({ demoPool, demoQuestion }: {
       }}>
         <div style={{ maxWidth: '600px', margin: '0 auto', textAlign: 'center' as const }}>
           <p style={{ fontSize: font.sm, fontWeight: '700', color: colors.primary, margin: '0 0 14px', letterSpacing: '0.08em', textTransform: 'uppercase' as const }}>
-            For teachers
+            For teachers &amp; tutors
           </p>
           <h2 style={{ fontSize: 'clamp(22px, 3.5vw, 30px)', fontWeight: '800', color: colors.textPrimary, margin: '0 0 16px', letterSpacing: '-0.02em' }}>
-            Using Mathsense with a class?
+            Teach a class, or tutor one to one?
           </h2>
           <p style={{ fontSize: font.md, color: colors.textSecondary, margin: '0 0 28px', lineHeight: '1.65' }}>
-            Track which skills each student has mastered, spot gaps across the group, and focus your teaching where it matters most.
+            See each student's progress skill by skill, run a lesson with no pupil logins, and set work that marks itself. Free for teachers and tutors.
           </p>
           <Link
             href="/for-teachers"
@@ -859,7 +747,7 @@ export default function Landing({ demoPool, demoQuestion }: {
               textDecoration: 'none',
             }}
           >
-            Find out more for teachers →
+            For teachers and tutors →
           </Link>
         </div>
       </section>

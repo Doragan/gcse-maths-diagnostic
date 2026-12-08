@@ -13,6 +13,7 @@
  */
 
 import { fetchDemoPool, renderOne, shuffled } from '../lib/demoQuestions'
+import { homeCounts, homeLearn } from '../lib/homeContent'
 import Landing from './Landing'
 
 /**
@@ -36,6 +37,15 @@ export default async function Page() {
   // returns [] on error, and the demo renders its own empty state.
   const pool = shuffled(await fetchDemoPool())
   const first = pool.length > 0 ? renderOne(pool[0]) : null
+  // A different question from the hero's, with a trap, for the homepage's
+  // Practise it panel. Rendered here for the same reason as `first`: its
+  // parameters are drawn once, so server and browser agree.
+  // A trap's answer is a value for MATCHING, not for display: a draw can make
+  // it 6.666666666666667. Only show one a student could plausibly have typed.
+  const readable = (a: string) => /^-?\d{1,6}(\.\d{1,2})?$|^-?\d{1,3}\/\d{1,3}$/.test(a.replace(/<[^>]*>/g, '').trim())
+  const second = pool.slice(1).map(renderOne)
+    .map(r => ({ ...r, traps: r.traps.filter(t => readable(t.answer)) }))
+    .find(r => r.traps.length > 0) ?? null
 
-  return <Landing demoPool={pool} demoQuestion={first} />
+  return <Landing demoPool={pool} demoQuestion={first} practiseExample={second} learn={homeLearn()} counts={homeCounts()} />
 }
