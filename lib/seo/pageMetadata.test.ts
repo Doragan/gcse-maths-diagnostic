@@ -139,7 +139,7 @@ describe('investigationMetadata (every real investigation)', () => {
 describe('static route metadata', () => {
   it('states the briefing count from the registry', () => {
     const n = briefedSkillIds().length
-    expect(skillsIndexMetadata().description).toContain(`${n} have an exam briefing`)
+    expect(skillsIndexMetadata().description).toContain(`${n} have exam tips`)
   })
 
   it('gives each static page a distinct title and description', () => {
