@@ -1087,6 +1087,11 @@ export default function InvestigatePage() {
                                 const step = steps ? Math.min(st.step, steps.length - 1) : undefined
                                 return (
                                   <>
+                                    {stage.control.figureHeading && (
+                                      <p style={styles.figureHeading} aria-live="polite">
+                                        {prose(stage.control.figureHeading(st.drawn, st.current))}
+                                      </p>
+                                    )}
                                     <figure style={styles.figure}>
                                       <GridCanvas
                                         // A fresh canvas for each value and step shown. A
@@ -1520,6 +1525,11 @@ const styles: Record<string, React.CSSProperties> = {
   stepCaption: { margin: 0, fontSize: font.base, color: colors.textPrimary },
   stepCount: { fontSize: font.sm, color: colors.textSecondary },
   stepButtons: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' },
+  // Over the figure, at its width like the stepper under it: which value it shows.
+  figureHeading: {
+    width: '100%', maxWidth: '420px', alignSelf: 'center', boxSizing: 'border-box',
+    margin: 0, fontSize: font.base, fontWeight: '600', color: colors.textPrimary,
+  },
   tryAfterSteps: {
     display: 'flex', flexDirection: 'column', gap: '12px',
     borderTop: `1px solid ${colors.border}`, paddingTop: '16px', marginTop: '4px',
