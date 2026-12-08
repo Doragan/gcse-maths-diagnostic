@@ -59,7 +59,7 @@ students they teach: drilling one skill or a whole topic, weak-spot sessions,
 progress trends, no daily limit on new stops, and unlimited mini-exams. The
 students get exactly what a personal subscription gives, through arm (b).
 
-**The offer in one line:** "Free for you. £4.99 a month gives up to N of
+**The offer in one line:** "Free for you. £4.99 a month gives up to 12 of
 your students the full student plan."
 
 That line is clear to a tutor. It is also what a tutor's parents care about:
@@ -79,11 +79,11 @@ Arm (b) is uncapped today. At £4.99, uncapped means:
 - **A school teacher can buy it for a whole class**, which undercuts the
   hand-provisioned school grants (doc 20).
 
-**Recommendation: a cap of N covered students per paying tutor, N = 10.**
-- At 10 students the tutor pays 50p a student, a third of the student price.
+**Decided by the reviewer, 2026-12-08: a cap of 12 covered students per paying tutor.** (Recommended 10.)
+- At 12 students the tutor pays about 42p a student, under a third of the student price.
 - A tutor breaks even against personal plans at 4 students (4 × £1.49 =
   £5.96).
-- 10 is a full one-to-one caseload, and a class of 30 is clearly a school's
+- 12 is a full one-to-one caseload, and a class of 30 is clearly a school's
   business.
 
 How the cap works, keeping the rule `20261027` set (never block a
@@ -97,7 +97,7 @@ How the cap works, keeping the rule `20261027` set (never block a
 - **When a covered student leaves, the next one in line is covered
   automatically.** The rank is recomputed on every read and nothing is
   stored.
-- **The tutor sees it:** "8 of 10 covered", or "12 students — 10 covered" with
+- **The tutor sees it:** "8 of 12 covered", or "14 students — 12 covered" with
   the two who aren't named, and a line saying how to change that (remove a
   student, or get in touch).
 
@@ -137,7 +137,7 @@ student plans.
      `anon` and `public`, as before.
 2. **`lib/classGrant.ts`, server path:** the same rank check. The two paths
    must agree, which is the whole point of the file. A shared test fixture
-   should cover: 10 students, then an 11th, then one of the first ten leaving.
+   should cover: 12 students, then a 13th, then one of the first twelve leaving.
 3. **Checkout:** a new `/api/stripe/tutor-checkout`.
    - Teacher-authenticated; subscription mode; price from
      `STRIPE_TUTOR_MONTHLY_PRICE_ID`; metadata `{ teacher_id, plan:
@@ -146,7 +146,7 @@ student plans.
 4. **Webhook:**
    - `checkout.session.completed`: the teacher branch splits on
      `metadata.plan`. With `tutor_monthly` it stores the customer and
-     subscription ids and `covered_seats = 10`. With no plan it is the legacy
+     subscription ids and `covered_seats = 12`. With no plan it is the legacy
      fixed-date pass, left exactly as it is for any old session still in
      flight.
    - Renewal and cancellation: match the subscription id on `teachers` as
@@ -163,8 +163,8 @@ student plans.
 - **`/for-teachers`** (review step 2): the price line in the one-to-one
   section, read from `lib/tutorPlan.ts`.
 - **The teacher dashboard, Your students:** a quiet card, "Cover your
-  students' practice: £4.99 a month for up to 10". Once bought, it becomes
-  the "8 of 10 covered" line and a Manage billing link.
+  students' practice: £4.99 a month for up to 12". Once bought, it becomes
+  the "8 of 12 covered" line and a Manage billing link.
 - **Nowhere student-facing.** A student never sees the tutor price.
 
 ### B6 — Don't let anyone pay twice
@@ -235,7 +235,7 @@ avoids.
    step 3 deploys.
 3. **Checkout, webhook, portal, `lib/tutorPlan.ts` and the server grant path
    (B4.2–6),** with the shared rank fixture. Test the webhook in Stripe test
-   mode end to end: buy, renew, cancel, and an 11th student.
+   mode end to end: buy, renew, cancel, and a 13th student.
 4. **Surfaces (B5, B6):** the dashboard card, the covered count, and
    upgrade-page suppression.
 5. **`/for-teachers` rewrite** (review step 2), now able to state the offer.
@@ -260,7 +260,7 @@ avoids.
 ## Open questions for the reviewer
 
 1. **B1:** is "the £4.99 covers your students" the offer?
-2. **B2:** cap at 10, a different number, or uncapped?
+2. ~~**B2:** cap at 10, a different number, or uncapped?~~ Decided: 12.
 3. **B7:** founder price only (the exam pass stays at £9.99), or the exam
    pass entirely?
 4. **B7:** delete `FounderUpgradeModal`, or reword it?
