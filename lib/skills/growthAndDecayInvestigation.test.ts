@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  growthAndDecayInvestigation as inv, yearByYear, goneBy, crossing, sup, MAX_YEARS, THOUSAND,
+  growthAndDecayInvestigation as inv, yearByYear, goneBy, crossing, sup, MAX_YEARS, GROWTH_YEARS, THOUSAND,
 } from '../../data/investigations/growthAndDecay'
 import { allDraws, controlValues, splitInputs, inputBase, rejectValue, triedValue } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
@@ -9,8 +9,8 @@ import type { GridLabel, RenderedGrid } from '../questions/gridDraw'
 import type { Block, Stage } from '../../data/investigations/types'
 
 /**
- * Growth and decay. Sections 1 and 2 draw a bar a year, with the amounts in
- * their labels; sections 3 and 4 are tables. Every amount is checked against
+ * Growth and decay. Section 1 is a line graph; section 2 draws a bar a year
+ * with a line graph under it; sections 3 and 4 are tables. Every amount is checked against
  * the arithmetic it claims for every value a section allows, and every rule
  * the page states about them — "passes simple interest", "never reaches zero",
  * "the first year past the target" — is checked on all of them.
@@ -55,7 +55,8 @@ function overlaps(g: RenderedGrid): string[] {
 
 function offFigure(g: RenderedGrid): string[] {
   const k = g.x.step / CELL
-  const lo = g.x.min - 40 * k
+  // A graph's left margin holds its value axis's numbers; a bar model's is empty.
+  const lo = g.y.label ? g.x.min : g.x.min - 40 * k
   const hi = g.x.max + 16 * k
   return (g.labels ?? []).flatMap(l => {
     const [a, b] = extent(l, g.x.step)
@@ -63,9 +64,13 @@ function offFigure(g: RenderedGrid): string[] {
   })
 }
 
-/** Rectangles as [x, y, width]. */
-const rects = (g: RenderedGrid) =>
-  [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+/** Pounds per unit up a graph's value axis, from what the axis says it is in. */
+const perUnit = (g: RenderedGrid) => (g.y.label === 'value (£1000s)' ? THOUSAND : g.y.label === 'value (£)' ? 1 : NaN)
+
+/** A graph's lines as [x1, y1, x2, y2], for one trace style, with the values in pounds. */
+const segments = (g: RenderedGrid, style: string) =>
+  [...g.background.matchAll(new RegExp(`<line data-trace="${style}" x1="([\\d.]+)" y1="([\\d.]+)" x2="([\\d.]+)" y2="([\\d.]+)"`, 'g'))]
+    .map(m => m.slice(1).map(Number)).map(([a, b, c, d]) => [a, b * perUnit(g), c, d * perUnit(g)])
 
 /** The amount labels down the right, year 0 first: "start: £2,000", then "£2,100 (+£100)". */
 const yearLabels = (g: RenderedGrid) => (g.labels ?? []).filter(l => /^start: |^£[\d,.]+ \(/.test(l.text))
@@ -117,58 +122,57 @@ function walkBars(
 }
 
 describe('section 1: interest on interest', () => {
-  it('draws each year\'s interest on its own, growing every year past simple interest\'s line', () => {
+  it('graphs the account curving up away from simple interest\'s straight line, the gap growing every year', () => {
     const { problems, checked } = walkBars(0, (g, start, rate, years, where) => {
       const out: string[] = []
       const v = yearByYear(start, rate, years)
       const each = (start * rate) / 100
-      const ls = (g.labels ?? []).filter(l => /^year \d+: \+£/.test(l.text))
-      if (ls.length !== years) return [`${where}: ${ls.length} year labels`]
-      ls.forEach((l, i) => {
-        const k = i + 1
-        const [interest] = amounts(l.text)
-        if (!l.text.startsWith(`year ${k}: `)) out.push(`${where}: "${l.text}" is not year ${k}`)
-        if (!near(interest, v[k] - v[k - 1])) out.push(`${where}, year ${k}: "${l.text}"`)
-        // The interest is r% of the value at the START of the year.
-        if (Math.abs(interest - (v[k - 1] * rate) / 100) > 0.005 + 1e-9) out.push(`${where}, year ${k}: not ${rate}% of ${v[k - 1]}`)
-        // Year 1 IS simple interest; every year after earns more than the year before — what the rule says.
-        if (k === 1 && !near(interest, each)) out.push(`${where}: year 1 is not simple interest's £${each}`)
-        if (k >= 2 && !(interest > amounts(ls[i - 1].text)[0])) out.push(`${where}, year ${k}: the interest did not grow`)
-      })
-      // Simple interest's amount, named under the dashed line.
-      const simple = (g.labels ?? []).find(l => l.text.startsWith('simple interest: '))
-      if (!simple || !near(amounts(simple.text)[0], each) || !simple.text.endsWith(' a year')) {
-        out.push(`${where}: simple interest's label is "${simple?.text}"`)
+      const simple = v.map((_, k) => start + k * each)
+      const per = perUnit(g)
+      // Years across; the value up the side from £0, fitted to the try: the
+      // end on the picture, filling most of it, in at most eight round steps.
+      const top = g.y.max * per
+      if (g.x.min !== 0 || g.x.max !== GROWTH_YEARS || g.y.min !== 0) out.push(`${where}: axes`)
+      if (v[years] > top + 1e-9) out.push(`${where}: £${v[years]} is off the top, £${top}`)
+      if (!(v[years] >= 0.6 * top)) out.push(`${where}: £${v[years]} fills too little of £${top}`)
+      if (g.y.max / g.y.step > 8 || !Number.isInteger(Math.round(g.y.max / g.y.step * 1e9) / 1e9)) out.push(`${where}: ${g.y.max} in steps of ${g.y.step}`)
+      // Five-figure ticks run into the axis label, so those are in £1000s.
+      if ((top >= 10000) !== (per === THOUSAND)) out.push(`${where}: ${g.y.label} for £${top}`)
+      const drawn = (a: number, b: number) => Math.abs(a - b) <= 0.00005 * per + 1e-9
+      // Both lines, a segment a year, through every year's value.
+      const live = segments(g, 'live')
+      const dashed = segments(g, 'dashed')
+      if (live.length !== years || dashed.length !== years) return [...out, `${where}: ${live.length} / ${dashed.length} segments`]
+      for (let i = 0; i < years; i++) {
+        const [x1, y1, x2, y2] = live[i]
+        if (x1 !== i || x2 !== i + 1 || !drawn(y1, v[i]) || !drawn(y2, v[i + 1])) out.push(`${where}, year ${i + 1}: (${x1}, ${y1}) → (${x2}, ${y2})`)
+        const [d1, e1, d2, e2] = dashed[i]
+        if (d1 !== i || d2 !== i + 1 || !drawn(e1, simple[i]) || !drawn(e2, simple[i + 1])) out.push(`${where}, simple's year ${i + 1}: (${d1}, ${e1}) → (${d2}, ${e2})`)
       }
-      // The totals: compound's interest against the rate × the years.
-      const total = (g.labels ?? []).find(l => l.text.startsWith('in all: '))
-      if (!total) return [...out, `${where}: no total`]
-      const [all, ...rest] = amounts(total.text)
-      if (!near(all, v[years] - start)) out.push(`${where}: "${total.text}"`)
+      // The same after a year; above from the second year, and further above every year.
+      for (let k = 2; k <= years; k++) {
+        if (!(v[k] - simple[k] > v[k - 1] - simple[k - 1] + 1e-9)) out.push(`${where}, year ${k}: the gap did not grow`)
+      }
+      // One label, above the curve's end: its value, and how far past simple interest.
+      const ls = g.labels ?? []
+      if (ls.length !== 1) return [...out, `${where}: ${ls.length} labels`]
+      const [l] = ls
+      const gap = Math.round((v[years] - simple[years]) * 100) / 100
+      const [left, right] = extent(l, g.x.step)
+      if (!(left <= years && years <= right && near(l.y * per, v[years]) && (l.dy ?? 0) < 0)) out.push(`${where}: "${l.text}" is not above the end`)
       if (years === 1) {
-        if (!total.text.endsWith('the same as simple interest')) out.push(`${where}: "${total.text}"`)
-      } else {
-        const [one, times] = rest
-        if (!near(one, each) || !near(times, years * each) || !total.text.includes(`not ${years} × `)) out.push(`${where}: "${total.text}"`)
-        if (!(all > years * each)) out.push(`${where}: compound's £${all} is not more than simple's £${years * each}`)
+        if (!near(amounts(l.text)[0], v[1]) || !l.text.endsWith(': the same as simple')) out.push(`${where}: "${l.text}"`)
+      } else if (!near(amounts(l.text)[0], v[years]) || !near(amounts(l.text)[1], gap) || !l.text.endsWith(' more than simple')) {
+        out.push(`${where}: "${l.text}"`)
       }
-      // The bars: every one reaches the dashed line, and from year 2 on goes past it.
-      const guide = g.background.match(/<line x1="([\d.]+)" y1="20" /)
-      if (!guide) return [...out, `${where}: no dashed line`]
-      const gx = Number(guide[1])
-      const rows = new Map<number, number>()
-      for (const [x, y, w] of rects(g)) rows.set(y, Math.max(rows.get(y) ?? 0, x + w))
-      const ends = [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, e]) => e)
-      if (ends.length !== years) return [...out, `${where}: ${ends.length} bars`]
-      ends.forEach((e, i) => {
-        if (i === 0 && Math.abs(e - gx) > 1e-3) out.push(`${where}: year 1's bar ends at ${e}, the line is at ${gx}`)
-        if (i >= 1 && !(e > gx + 1e-3)) out.push(`${where}: year ${i + 1}'s bar stops at ${e}, the line is at ${gx}`)
-        if (i >= 1 && !(e > ends[i - 1])) out.push(`${where}: year ${i + 1}'s bar is no longer than year ${i}'s`)
-      })
+      // A label above a point near the top of the axes would leave the picture.
+      for (const l of g.labels ?? []) {
+        if ((l.dy ?? 0) < 0 && l.y > 0.85 * g.y.max) out.push(`${where}: "${l.text}" is above the top`)
+      }
       return out
     })
     expect(problems.slice(0, 10)).toEqual([])
-    expect(checked).toBe(4 * 25 * MAX_YEARS)
+    expect(checked).toBe(4 * 25 * GROWTH_YEARS)
   })
 
   it('works the prediction a year at a time, each year on the value before it', () => {
@@ -185,11 +189,20 @@ describe('section 1: interest on interest', () => {
         expect(after, line).toBe(v[k + 1])
         expect(line, line).toContain(`× ${1 + r / 100} =`)
       })
-      // The answer offered is what the working ends on, and "more than" it is.
+      // The ask is a percentage, so the options are: the rate × the years, and
+      // more, exactly or less. The answer is what the working ends on, as a
+      // percentage of the start — exactly, and more.
+      const n = years.length
       const on = stage.predict!.on
       if (on.kind !== 'choice') throw new Error('a choice')
-      expect(amounts(stage.predict!.right)[0], stage.ask).toBe(v[years.length])
-      expect(amounts(on.options[0])[0], stage.ask).toBeLessThan(v[years.length])
+      expect(on.options, stage.ask).toEqual([`more than ${r * n}%`, `exactly ${r * n}%`, `less than ${r * n}%`])
+      expect(stage.ask, stage.ask).toContain(`grown by ${r * n}%?`)
+      const grown = ((v[n] - start) / start) * 100
+      expect(Math.abs(grown * 1e4 - Math.round(grown * 1e4)), stage.ask).toBeLessThan(1e-6)
+      expect(grown, stage.ask).toBeGreaterThan(r * n)
+      expect(amounts(stage.predict!.right)[0], stage.ask).toBe(v[n])
+      expect(stage.predict!.right, stage.ask).toContain(`which is ${+grown.toFixed(4)}% of`)
+      expect(stage.predict!.explain.at(-1), stage.ask).toContain(`= ${+grown.toFixed(4)}% — not ${r * n}%`)
     }
   })
 
@@ -209,10 +222,12 @@ describe('section 1: interest on interest', () => {
   })
 
   it('refuses more years than the picture holds, saying why', () => {
-    const stage = stages(0)[0]
-    expect(rejectValue(stage, `5:${MAX_YEARS + 1}`)).toMatch(/years/)
-    expect(rejectValue(stage, `5:${MAX_YEARS}`)).toBeNull()
-    expect(splitInputs(triedValue(stage, '5:3'), 2, inputBase(stage.control!))).toEqual([5, 3])
+    // Section 1's graph runs to 20 years; section 2's bars, a row a year, to 8.
+    for (const [stage, most] of [[stages(0)[0], GROWTH_YEARS], [stages(1)[0], MAX_YEARS]] as const) {
+      expect(rejectValue(stage, `5:${most + 1}`)).toMatch(/years/)
+      expect(rejectValue(stage, `5:${most}`)).toBeNull()
+      expect(splitInputs(triedValue(stage, '5:3'), 2, inputBase(stage.control!))).toEqual([5, 3])
+    }
   })
 })
 
@@ -250,17 +265,16 @@ describe('section 2: losing value every year', () => {
   })
 
   it('graphs the same years under the bars: a curve that never reaches £0, a dashed line that can', () => {
-    /** A graph's lines as [x1, y1, x2, y2], for one trace style, with the values back in pounds. */
-    const segments = (g: RenderedGrid, style: string) =>
-      [...g.background.matchAll(new RegExp(`<line data-trace="${style}" x1="([\\d.]+)" y1="([\\d.]+)" x2="([\\d.]+)" y2="([\\d.]+)"`, 'g'))]
-        .map(m => m.slice(1).map(Number)).map(([a, b, c, d]) => [a, b * THOUSAND, c, d * THOUSAND])
-    /** The drawing keeps 4 decimal places of £1000s: to within 5p either way. */
-    const drawn = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9
     const { problems, checked } = walkBars(1, (g, start, rate, years, where) => {
       const out: string[] = []
       const v = yearByYear(start, -rate, years)
-      // Every year a whole number of years across, and the value up the side in £1000s from 0 to the price new.
-      if (g.x.min !== 0 || g.x.max !== MAX_YEARS || g.y.min !== 0 || g.y.max !== start / THOUSAND || g.y.label !== 'value (£1000s)') out.push(`${where}: axes`)
+      const per = perUnit(g)
+      /** The drawing keeps 4 decimal places of the axis's unit: to 5p either way in £1000s. */
+      const drawn = (a: number, b: number) => Math.abs(a - b) <= 0.00005 * per + 1e-9
+      // Every year a whole number of years across, and the value up the side from 0 to the price new.
+      if (g.x.min !== 0 || g.x.max !== MAX_YEARS || g.y.min !== 0 || g.y.max * per !== start) out.push(`${where}: axes`)
+      // Five-figure ticks run into the axis label, so those are in £1000s.
+      if ((start >= 10000) !== (per === THOUSAND)) out.push(`${where}: ${g.y.label} for £${start}`)
       // The car's line: one segment a year, through every year's value.
       const live = segments(g, 'live')
       if (live.length !== years) return [...out, `${where}: ${live.length} segments for ${years} years`]
@@ -281,8 +295,23 @@ describe('section 2: losing value every year', () => {
       // The labels say what the lines end on.
       const texts = (g.labels ?? []).map(l => l.text)
       if (!texts.some(t => near(pounds(t), v[years]) && /^£[\d,.]+$/.test(t))) out.push(`${where}: no "${v[years]}" at the curve's end`)
-      if (!texts.includes(`same amount off: £${ey === 0 ? '0' : ey.toLocaleString('en-GB', { minimumFractionDigits: ey % 1 ? 2 : 0 })}`)) {
-        out.push(`${where}: the dashed line's label is ${JSON.stringify(texts)}`)
+      if (ey > 0) {
+        if (!texts.includes(`same amount off: £${ey.toLocaleString('en-GB', { minimumFractionDigits: ey % 1 ? 2 : 0 })}`)) {
+          out.push(`${where}: the dashed line's label is ${JSON.stringify(texts)}`)
+        }
+      } else {
+        // Gone: the words are in the top corner, and the curve under them is
+        // well below — just above the axis, it ran through them.
+        const l = (g.labels ?? []).find(m => m.text === `same amount off: gone by year ${Math.ceil(100 / rate)}`)
+        if (!l || l.y !== g.y.max) return [...out, `${where}: the dashed line's label is ${JSON.stringify(texts)}`]
+        const [a] = extent(l, g.x.step)
+        // The words hang 12px below the top, so their bottom is about 16px down.
+        const bottom = (g.y.max - (16 * g.y.step) / CELL) * per
+        // The curve falls, so under the words it is highest at their left edge
+        // (between two years there, the straight segment joining them).
+        const k = Math.floor(a)
+        const atLeft = a >= years ? -Infinity : v[k] + (v[Math.min(k + 1, years)] - v[k]) * (a - k)
+        if (atLeft > bottom) out.push(`${where}: the curve is at £${atLeft} under "${l.text}"`)
       }
       return out
     })
@@ -337,8 +366,10 @@ describe('section 3: the same multiplier again and again', () => {
       const m = 1 + r / 100
       const c = stage.control!
       for (const n of controlValues(c)) {
-        const [years, mult, value, simple] = c.row!(n)
         const where = `£${start}, ${r}%, ${n} years`
+        const row = c.row!(n)
+        if (row.length !== stage.observe!.headers.length) problems.push(`${where}: ${row.length} cells`)
+        const [years, mult, value, simple, diff] = row
         if (years !== String(n)) problems.push(`${where}: "${years}"`)
         if (!mult.startsWith(`${m}${sup(n)} `)) problems.push(`${where}: "${mult}"`)
         const shown = Number(mult.split(/[=≈]/)[1])
@@ -349,8 +380,14 @@ describe('section 3: the same multiplier again and again', () => {
         if (!near(pounds(value), start * m ** n)) problems.push(`${where}: value ${value}`)
         if (!near(pounds(simple), start * (1 + (n * r) / 100))) problems.push(`${where}: simple ${simple}`)
         if (n >= 2 && !(pounds(value) > pounds(simple))) problems.push(`${where}: the power is not ahead`)
-        // Four columns only fit a 375px phone (measured in the browser) while
-        // every amount is four figures: £10,000 and up scrolls sideways.
+        // The difference is the two columns beside it subtracted, as shown — a
+        // student checking it gets the same — and it grows every year.
+        if (!near(pounds(diff), Math.round((pounds(value) - pounds(simple)) * 100) / 100)) problems.push(`${where}: difference ${diff}`)
+        if (n >= 2 && !(pounds(diff) > pounds(c.row!(n - 1)[4]))) problems.push(`${where}: the difference did not grow`)
+        // Amounts stay four figures, so the table is as narrow as it can be.
+        // Five columns (2026-12-08, the user's difference column) are 415px at
+        // 14px type, so on a 375px phone the table scrolls sideways, as
+        // ratio's five-column tables already do; five figures would add more.
         if (value.length > '£9,999.99'.length || simple.length > '£9,999.99'.length) {
           problems.push(`${where}: ${value} / ${simple} is too wide for a phone`)
         }
@@ -413,6 +450,33 @@ describe('section 4: how many years', () => {
       expect(c.coverage([first - 1])).not.toBeNull()
       expect(c.coverage([first + 3, first - 1])).not.toBeNull()
       expect(c.coverage([first - 1, first])).toBeNull()
+    }
+  })
+
+  it('concludes on the answer the table found, with each wrong year answered in its own numbers', () => {
+    for (const stage of stages(3)) {
+      const [start, target] = askAmounts(stage)
+      const [r] = askPercents(stage)
+      const falls = /falls/.test(stage.ask)
+      const rate = falls ? -r : r
+      const m = 1 + rate / 100
+      const { first, simple } = crossing(start, rate, target)
+      const value = (n: number) => Math.round(start * m ** n * 100) / 100
+      const word = (n: number) => `${n} year${n === 1 ? '' : 's'}`
+      const { sentence, slots } = stage.conclude!
+      expect(sentence[0], stage.ask).toBe(`So it is first worth ${falls ? 'less' : 'more'} than ${stage.ask.match(/£[\d,]+(?=\?)/)![0]} after `)
+      const [answer] = slots
+      expect(answer.options, stage.ask).toEqual([word(first), word(first - 1), word(simple)])
+      expect(answer.correct).toBe(0)
+      // The year before: its own value, and still not there.
+      expect(amounts(answer.diagnosis[1])[0], stage.ask).toBe(value(first - 1))
+      expect(answer.diagnosis[1], stage.ask).toMatch(/^After \d+ years? it is £/)
+      // Simple interest's year: its own value, which side of the target it is, and the right answer.
+      expect(amounts(answer.diagnosis[2])[0], stage.ask).toBe(value(simple))
+      expect(answer.diagnosis[2], stage.ask).toContain(falls ? 'not yet' : `already was after ${word(first)}`)
+      expect(answer.diagnosis[2], stage.ask).toContain(falls ? 'so it takes longer' : 'so it gets there sooner')
+      // The sentence has one gap per slot.
+      expect(sentence.length, stage.ask).toBe(slots.length + 1)
     }
   })
 })
