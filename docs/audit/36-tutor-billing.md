@@ -21,7 +21,16 @@ Checked against `main` on 2026-12-08.
   returns 410, and `app/dashboard/upgrade/page.tsx` redirects to the
   dashboard.
 - Every teacher tool is free: classes, invitations, no-login class sessions,
-  marking, feedback sheets, assignments and mini-exams.
+  marking, feedback sheets and assignments. A teacher can also read the
+  mini-exams their students chose to sit.
+- **Teachers cannot set a mini-exam.** The teacher view of the runner is a
+  preview that records nothing (`components/exam/ExamRunner.tsx`: "Assigning
+  mini-exams to a class is coming next"). So every mini-exam today is one the
+  student started, and it uses their free one a month.
+  **Rule for when assigning is built (reviewer, 2026-12-08): a mini-exam a
+  teacher or tutor sets never counts against the student's allowance.** Only a
+  self-started one does. The allowance is spent in the `/api/exam/quota` POST,
+  so an assigned sitting must not go through that call.
 
 **The way to pay a teacher's students' way already exists.**
 
