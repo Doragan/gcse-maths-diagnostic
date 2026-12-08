@@ -489,7 +489,9 @@ describe('section 3: two bars, section 2 for a rise', () => {
         // No trap line: the table's last column shows it (review, 2026-12-08).
         if (labels.some(l => /taking|off/.test(l.text))) problems.push(`${where}: the taking-off line is still drawn`)
         // In order: what the new price is of it, then 1%, then 100%; nothing of step 1 moves.
-        if (!(l1?.appear! < l2?.appear! && l2?.appear! < l3?.appear!)) problems.push(`${where}: out of order`)
+        // NaN for a line that is missing or still, so the comparison fails.
+        const when = (l?: GridLabel) => l?.appear ?? NaN
+        if (!(when(l1) < when(l2) && when(l2) < when(l3))) problems.push(`${where}: out of order`)
         if ([known, rise, name].some(l => l?.appear !== undefined)) problems.push(`${where}: step 1 moves on step 2`)
         // The bars: the new price as 100% and the rise — two pieces, so 100%
         // ends on a firm edge — the rise red on top of it as it is undone, the
