@@ -2,6 +2,8 @@ import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { STUDENT_EXAM_PASS_UNTIL } from '../../../../lib/examPass'
+import { TUTOR_PLAN } from '../../../../lib/tutorPlan'
+import { periodEndOf, stripeId } from '../../../../lib/tutorBilling'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -74,6 +76,22 @@ export async function POST(req: Request) {
     if (error) console.warn(`[stripe webhook] conversion event not recorded: ${error.message}`)
   }
 
+  /**
+   * The tutor plan's events (docs/audit/36 §5). Best-effort, exactly like
+   * recordConversion: analytics must never fail a payment. Kept apart from
+   * `subscription_started`, which the usage report reads as a STUDENT
+   * conversion.
+   */
+  async function recordEvent(name: string, properties: Record<string, string>) {
+    const { error } = await adminClient.from('analytics_events').insert({
+      event: name,
+      path: '/stripe/webhook',
+      session_id: event.id,
+      properties,
+    })
+    if (error) console.warn(`[stripe webhook] ${name} event not recorded: ${error.message}`)
+  }
+
   // Run a Supabase write and turn a DB failure into a 500 so Stripe RETRIES
   // (instead of the old behaviour: swallow the error, return 200, and leave a
   // paying customer with no access). Returns a 500 response on failure, else null.
@@ -96,7 +114,34 @@ export async function POST(req: Request) {
     const studentId = session.metadata?.student_id
     const plan      = session.metadata?.plan
 
-    if (teacherId) {
+    if (teacherId && plan === TUTOR_PLAN.id) {
+      // The tutor plan (docs/audit/36): a monthly subscription covering up to
+      // TUTOR_PLAN.coveredSeats of the teacher's students. paid_until is set
+      // here as well as on renewal, because Stripe may deliver the first
+      // invoice before this event (see lib/tutorBilling.ts).
+      const subscriptionId = stripeId(session.subscription)
+      const customerId = stripeId(session.customer)
+      let subscription: unknown = null
+      if (subscriptionId) {
+        try {
+          subscription = await stripe.subscriptions.retrieve(subscriptionId)
+        } catch (err) {
+          console.warn('[stripe webhook] tutor subscription lookup failed, using fallback period end:', err)
+        }
+      }
+      const fail = await applyOrFail('tutor plan start', () =>
+        adminClient.from('teachers').update({
+          paid_until: periodEndOf(subscription),
+          covered_seats: TUTOR_PLAN.coveredSeats,
+          ...(subscriptionId ? { stripe_subscription_id: subscriptionId } : {}),
+          ...(customerId ? { stripe_customer_id: customerId } : {}),
+        }).eq('id', teacherId))
+      if (fail) return fail
+      await recordEvent('tutor_conversion', { teacher_id: teacherId, plan })
+
+    } else if (teacherId) {
+      // The retired fixed-date teacher pass, left exactly as it was for any
+      // old session still in flight. Its covered_seats stays null: uncapped.
       const fail = await applyOrFail('teacher pass grant', () =>
         adminClient.from('teachers').update({ paid_until: TEACHER_PASS_UNTIL }).eq('id', teacherId))
       if (fail) return fail
@@ -157,6 +202,12 @@ export async function POST(req: Request) {
     const fail = await applyOrFail('subscription renewal', () =>
       adminClient.from('students').update({ paid_until: paidUntil }).eq('stripe_subscription_id', subscriptionId))
     if (fail) return fail
+
+    // A subscription id belongs to a student or a tutor, never both, so one of
+    // these two updates matches nothing. Both run: cheaper than a lookup first.
+    const tutorFail = await applyOrFail('tutor plan renewal', () =>
+      adminClient.from('teachers').update({ paid_until: paidUntil }).eq('stripe_subscription_id', subscriptionId))
+    if (tutorFail) return tutorFail
   }
 
   // ── Cancellation ───────────────────────────────────────────────────────────
@@ -169,6 +220,23 @@ export async function POST(req: Request) {
         stripe_subscription_id: null,
       }).eq('stripe_subscription_id', subscription.id))
     if (fail) return fail
+
+    // The tutor plan ends: the students fall back to the free tier and keep
+    // everything they did. covered_seats is left as it was; with paid_until
+    // null it grants nothing. The customer id stays, so a returning tutor
+    // keeps one Stripe customer.
+    const { data: ended, error: tutorError } = await adminClient
+      .from('teachers')
+      .update({ paid_until: null, stripe_subscription_id: null })
+      .eq('stripe_subscription_id', subscription.id)
+      .select('id')
+    if (tutorError) {
+      console.error('[stripe webhook] tutor plan cancel failed:', tutorError.message)
+      return NextResponse.json({ error: `tutor plan cancel: ${tutorError.message}` }, { status: 500 })
+    }
+    for (const t of (ended ?? []) as { id: string }[]) {
+      await recordEvent('tutor_cancelled', { teacher_id: t.id })
+    }
   }
 
   // ── Mark processed (best-effort; missing table is non-fatal) ────────────────

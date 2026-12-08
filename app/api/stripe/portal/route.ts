@@ -41,20 +41,35 @@ export async function POST(req: Request) {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
     )
+    // A user is a student or a teacher. Teachers can hold the tutor plan
+    // (docs/audit/36), so look on both tables and send each back to their
+    // own dashboard.
     const { data: student } = await adminClient
       .from('students')
       .select('stripe_customer_id')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (!student?.stripe_customer_id) {
+    let customerId: string | null = student?.stripe_customer_id ?? null
+    let returnPath = '/student/dashboard'
+    if (!student) {
+      const { data: teacher } = await adminClient
+        .from('teachers')
+        .select('stripe_customer_id')
+        .eq('id', user.id)
+        .maybeSingle()
+      customerId = teacher?.stripe_customer_id ?? null
+      returnPath = '/dashboard'
+    }
+
+    if (!customerId) {
       return NextResponse.json({ error: 'No subscription to manage' }, { status: 400 })
     }
 
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
     const session = await stripe.billingPortal.sessions.create({
-      customer: student.stripe_customer_id,
-      return_url: `${process.env.NEXT_PUBLIC_SITE_URL}/student/dashboard`,
+      customer: customerId,
+      return_url: `${process.env.NEXT_PUBLIC_SITE_URL}${returnPath}`,
     })
 
     return NextResponse.json({ url: session.url })

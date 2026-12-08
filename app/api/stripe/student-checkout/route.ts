@@ -2,6 +2,7 @@ import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { priceIdFor, isSubscriptionPlan, toPlan } from '../../../../lib/stripePlans'
+import { fetchClassGrant } from '../../../../lib/classGrant'
 
 export async function POST(req: Request) {
   try {
@@ -25,6 +26,20 @@ export async function POST(req: Request) {
     const { data: { user }, error: userError } = await supabase.auth.getUser(token)
     if (userError || !user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
+    }
+
+    // Don't sell a plan to a student a class already covers (docs/audit/36,
+    // B6): their tutor's plan, or a school grant. The upgrade page hides the
+    // buttons; this is the backstop for a stale page.
+    const grantClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    )
+    if (await fetchClassGrant(grantClient, user.id)) {
+      return NextResponse.json(
+        { error: 'A class you are in already covers the full plan, so there is nothing to buy.', code: 'COVERED_BY_CLASS' },
+        { status: 409 },
+      )
     }
 
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)

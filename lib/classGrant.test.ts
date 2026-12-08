@@ -126,6 +126,41 @@ describe('fetchClassGrant', () => {
     expect(calls).toEqual(['class_memberships', 'classes'])
   })
 
+  // ── The tutor plan's seat cap (docs/audit/36, B2) ────────────────────────
+  // The fake ignores filters, so class_memberships answers both the "my
+  // classes" read and the "everyone in the teacher's classes" read with the
+  // same rows: three students joined in order, the tutor has 2 seats.
+  const capped = () => fakeClient({
+    class_memberships: [
+      { class_id: 'c1', student_id: 'first',  joined_at: '2026-12-01T09:00:00Z' },
+      { class_id: 'c1', student_id: 'second', joined_at: '2026-12-01T10:00:00Z' },
+      { class_id: 'c2', student_id: 'third',  joined_at: '2026-12-01T11:00:00Z' },
+    ],
+    classes: [{ id: 'c1', school_id: null, teacher_id: 't1' }, { id: 'c2', school_id: null, teacher_id: 't1' }],
+    schools: [],
+    teachers: [{ id: 't1', covered_seats: 2 }],
+  })
+
+  it('covers a student within the tutor seats', async () => {
+    expect(await fetchClassGrant(capped().client, 'second', NOW)).toBe(true)
+  })
+
+  it('does not cover a student past the tutor seats, across classes', async () => {
+    expect(await fetchClassGrant(capped().client, 'third', NOW)).toBe(false)
+  })
+
+  it('treats a null covered_seats as uncapped (the legacy pass)', async () => {
+    const { client, calls } = fakeClient({
+      class_memberships: [{ class_id: 'c1', student_id: 'third', joined_at: '2026-12-01T11:00:00Z' }],
+      classes: [{ id: 'c1', school_id: null, teacher_id: 't1' }],
+      schools: [],
+      teachers: [{ id: 't1', covered_seats: null }],
+    })
+    expect(await fetchClassGrant(client, 'third', NOW)).toBe(true)
+    // No rank needed, so no second look at the classes.
+    expect(calls.filter(t => t === 'classes')).toHaveLength(1)
+  })
+
   it('returns false rather than throwing when a query blows up', async () => {
     const client = { from: () => { throw new Error('network') } }
     expect(await fetchClassGrant(client, 'student-1', NOW)).toBe(false)

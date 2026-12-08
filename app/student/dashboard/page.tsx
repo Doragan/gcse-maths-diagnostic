@@ -768,6 +768,14 @@ export default function StudentDashboardPage() {
           traced back to Stripe at all), that test would offer a portal with
           nothing in it. The subscription id is the thing that actually means
           "something recurring exists", and the webhook nulls it on cancel. */}
+      {/* Paying personally AND covered by a class (docs/audit/36, B6): both
+          stand, per the union rule. Tell them, and never cancel for them. */}
+      {profile.stripe_subscription_id && profile.activeClassMembership && (
+        <p style={{ fontSize: font.sm, color: colors.textSecondary, textAlign: 'center' as const, margin: '4px 0 0', lineHeight: '1.6' }}>
+          A class you&apos;re in also covers the full plan, so you could cancel your own
+          subscription. Nothing changes unless you do.
+        </p>
+      )}
       {isPaid && profile.stripe_subscription_id && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
           <button
