@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  growthAndDecayInvestigation as inv, yearByYear, goneBy, crossing, sup, MAX_YEARS,
+  growthAndDecayInvestigation as inv, yearByYear, goneBy, crossing, sup, MAX_YEARS, THOUSAND,
 } from '../../data/investigations/growthAndDecay'
 import { allDraws, controlValues, splitInputs, inputBase, rejectValue, triedValue } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
@@ -89,8 +89,16 @@ describe('the arithmetic underneath', () => {
   })
 })
 
-/** Both bar sections: every rate and every number of years the boxes allow. */
-function walkBars(section: number, check: (g: RenderedGrid, start: number, rate: number, years: number, where: string) => string[]) {
+/**
+ * Sections 1 and 2's figures: every rate and every number of years the boxes
+ * allow. `which` picks the figure — section 2 has its bars as the scene and a
+ * line graph as the render.
+ */
+function walkBars(
+  section: number,
+  check: (g: RenderedGrid, start: number, rate: number, years: number, where: string) => string[],
+  which: 'render' | 'scene' = 'render',
+) {
   const problems: string[] = []
   let checked = 0
   for (const stage of stages(section)) {
@@ -98,7 +106,7 @@ function walkBars(section: number, check: (g: RenderedGrid, start: number, rate:
     const [start] = askAmounts(stage)
     for (const v of controlValues(c)) {
       const [rate, years] = splitInputs(v, 2, inputBase(c))
-      const g = c.render!([v], 0)
+      const g = c[which]!([v], 0)
       const where = `£${start}, ${rate}% for ${years}`
       problems.push(...check(g, start, rate, years, where))
       problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
@@ -109,40 +117,54 @@ function walkBars(section: number, check: (g: RenderedGrid, start: number, rate:
 }
 
 describe('section 1: interest on interest', () => {
-  it('labels every year with its value and its interest, and the interest grows every year', () => {
+  it('draws each year\'s interest on its own, growing every year past simple interest\'s line', () => {
     const { problems, checked } = walkBars(0, (g, start, rate, years, where) => {
       const out: string[] = []
       const v = yearByYear(start, rate, years)
-      const ls = yearLabels(g)
-      if (ls.length !== years + 1) return [`${where}: ${ls.length} year labels`]
-      if (!near(amounts(ls[0].text)[0], start)) out.push(`${where}: "${ls[0].text}"`)
-      for (let k = 1; k <= years; k++) {
-        const [value, interest] = amounts(ls[k].text)
-        if (!near(value, v[k]) || !near(interest, v[k] - v[k - 1])) out.push(`${where}, year ${k}: "${ls[k].text}"`)
-        // Last year's value plus this year's interest is this year's value, to the penny.
-        if (!near(amounts(ls[k - 1].text)[0] + interest, value)) out.push(`${where}, year ${k}: does not add up`)
+      const each = (start * rate) / 100
+      const ls = (g.labels ?? []).filter(l => /^year \d+: \+£/.test(l.text))
+      if (ls.length !== years) return [`${where}: ${ls.length} year labels`]
+      ls.forEach((l, i) => {
+        const k = i + 1
+        const [interest] = amounts(l.text)
+        if (!l.text.startsWith(`year ${k}: `)) out.push(`${where}: "${l.text}" is not year ${k}`)
+        if (!near(interest, v[k] - v[k - 1])) out.push(`${where}, year ${k}: "${l.text}"`)
         // The interest is r% of the value at the START of the year.
         if (Math.abs(interest - (v[k - 1] * rate) / 100) > 0.005 + 1e-9) out.push(`${where}, year ${k}: not ${rate}% of ${v[k - 1]}`)
-        // And every year's is at least the year before's — what the rule says.
-        if (k >= 2 && interest < v[k - 1] - v[k - 2]) out.push(`${where}, year ${k}: the interest shrank`)
+        // Year 1 IS simple interest; every year after earns more than the year before — what the rule says.
+        if (k === 1 && !near(interest, each)) out.push(`${where}: year 1 is not simple interest's £${each}`)
+        if (k >= 2 && !(interest > amounts(ls[i - 1].text)[0])) out.push(`${where}, year ${k}: the interest did not grow`)
+      })
+      // Simple interest's amount, named under the dashed line.
+      const simple = (g.labels ?? []).find(l => l.text.startsWith('simple interest: '))
+      if (!simple || !near(amounts(simple.text)[0], each) || !simple.text.endsWith(' a year')) {
+        out.push(`${where}: simple interest's label is "${simple?.text}"`)
       }
-      // Simple interest, under them: the first year's interest every year.
-      const trap = (g.labels ?? []).find(l => l.text.startsWith('simple interest: '))
-      const each = (start * rate) / 100
-      const simple = start + years * each
-      if (!trap) return [...out, `${where}: no simple-interest bar`]
-      const [t0, t1, t2] = amounts(trap.text)
-      if (!near(t0, start) || !near(t1, each) || !near(t2, simple) || !trap.text.includes(` + ${years} × `)) {
-        out.push(`${where}: "${trap.text}"`)
+      // The totals: compound's interest against the rate × the years.
+      const total = (g.labels ?? []).find(l => l.text.startsWith('in all: '))
+      if (!total) return [...out, `${where}: no total`]
+      const [all, ...rest] = amounts(total.text)
+      if (!near(all, v[years] - start)) out.push(`${where}: "${total.text}"`)
+      if (years === 1) {
+        if (!total.text.endsWith('the same as simple interest')) out.push(`${where}: "${total.text}"`)
+      } else {
+        const [one, times] = rest
+        if (!near(one, each) || !near(times, years * each) || !total.text.includes(`not ${years} × `)) out.push(`${where}: "${total.text}"`)
+        if (!(all > years * each)) out.push(`${where}: compound's £${all} is not more than simple's £${years * each}`)
       }
-      // "More than the rate × the years, from the second year on" — on every value.
-      if (years >= 2 && !(v[years] > simple)) out.push(`${where}: compound £${v[years]} is not past simple £${simple}`)
-      if (years === 1 && !near(v[1], simple)) out.push(`${where}: one year is not simple interest`)
-      // The last year's bar is drawn past the dashed line at simple interest's end.
-      const last = rects(g).filter(r => r[1] === 22)
-      const end = Math.max(...last.map(r => r[0] + r[2]))
-      const guide = Number(g.background.match(/<line x1="([\d.]+)" y1="8" x2="[\d.]+" y2="27"/)![1])
-      if (years >= 2 && !(end > guide)) out.push(`${where}: the last bar stops at ${end}, the line is at ${guide}`)
+      // The bars: every one reaches the dashed line, and from year 2 on goes past it.
+      const guide = g.background.match(/<line x1="([\d.]+)" y1="20" /)
+      if (!guide) return [...out, `${where}: no dashed line`]
+      const gx = Number(guide[1])
+      const rows = new Map<number, number>()
+      for (const [x, y, w] of rects(g)) rows.set(y, Math.max(rows.get(y) ?? 0, x + w))
+      const ends = [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, e]) => e)
+      if (ends.length !== years) return [...out, `${where}: ${ends.length} bars`]
+      ends.forEach((e, i) => {
+        if (i === 0 && Math.abs(e - gx) > 1e-3) out.push(`${where}: year 1's bar ends at ${e}, the line is at ${gx}`)
+        if (i >= 1 && !(e > gx + 1e-3)) out.push(`${where}: year ${i + 1}'s bar stops at ${e}, the line is at ${gx}`)
+        if (i >= 1 && !(e > ends[i - 1])) out.push(`${where}: year ${i + 1}'s bar is no longer than year ${i}'s`)
+      })
       return out
     })
     expect(problems.slice(0, 10)).toEqual([])
@@ -220,6 +242,47 @@ describe('section 2: losing value every year', () => {
       } else {
         if (!trap.text.endsWith(`gone by year ${gone}`)) out.push(`${where}: "${trap.text}"`)
         if (!(start - gone * each <= 1e-9 && start - (gone - 1) * each > 0)) out.push(`${where}: gone by year ${gone} is wrong`)
+      }
+      return out
+    }, 'scene')
+    expect(problems.slice(0, 10)).toEqual([])
+    expect(checked).toBe(3 * 50 * MAX_YEARS)
+  })
+
+  it('graphs the same years under the bars: a curve that never reaches £0, a dashed line that can', () => {
+    /** A graph's lines as [x1, y1, x2, y2], for one trace style, with the values back in pounds. */
+    const segments = (g: RenderedGrid, style: string) =>
+      [...g.background.matchAll(new RegExp(`<line data-trace="${style}" x1="([\\d.]+)" y1="([\\d.]+)" x2="([\\d.]+)" y2="([\\d.]+)"`, 'g'))]
+        .map(m => m.slice(1).map(Number)).map(([a, b, c, d]) => [a, b * THOUSAND, c, d * THOUSAND])
+    /** The drawing keeps 4 decimal places of £1000s: to within 5p either way. */
+    const drawn = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9
+    const { problems, checked } = walkBars(1, (g, start, rate, years, where) => {
+      const out: string[] = []
+      const v = yearByYear(start, -rate, years)
+      // Every year a whole number of years across, and the value up the side in £1000s from 0 to the price new.
+      if (g.x.min !== 0 || g.x.max !== MAX_YEARS || g.y.min !== 0 || g.y.max !== start / THOUSAND || g.y.label !== 'value (£1000s)') out.push(`${where}: axes`)
+      // The car's line: one segment a year, through every year's value.
+      const live = segments(g, 'live')
+      if (live.length !== years) return [...out, `${where}: ${live.length} segments for ${years} years`]
+      live.forEach(([x1, y1, x2, y2], i) => {
+        if (x1 !== i || x2 !== i + 1 || !drawn(y1, v[i]) || !drawn(y2, v[i + 1])) out.push(`${where}, year ${i + 1}: (${x1}, ${y1}) → (${x2}, ${y2})`)
+        if (!(y2 > 0)) out.push(`${where}, year ${i + 1}: reaches £${y2}`)
+        // Each year's fall is smaller than the year before's: the curve flattens.
+        if (i >= 1 && !(y1 - y2 < live[i - 1][1] - live[i - 1][3])) out.push(`${where}, year ${i + 1}: the fall did not shrink`)
+      })
+      // The same amount off every year: one straight line, to £0 if it gets there in time.
+      const dashed = segments(g, 'dashed')
+      const each = (start * rate) / 100
+      const ex = Math.min(years, 100 / rate)
+      const ey = Math.max(0, start - years * each)
+      if (dashed.length !== 1) return [...out, `${where}: ${dashed.length} dashed lines`]
+      const [d1, d2, d3, d4] = dashed[0]
+      if (d1 !== 0 || !drawn(d2, start) || Math.abs(d3 - ex) > 1e-3 || !drawn(d4, ey)) out.push(`${where}: dashed (${d1}, ${d2}) → (${d3}, ${d4})`)
+      // The labels say what the lines end on.
+      const texts = (g.labels ?? []).map(l => l.text)
+      if (!texts.some(t => near(pounds(t), v[years]) && /^£[\d,.]+$/.test(t))) out.push(`${where}: no "${v[years]}" at the curve's end`)
+      if (!texts.includes(`same amount off: £${ey === 0 ? '0' : ey.toLocaleString('en-GB', { minimumFractionDigits: ey % 1 ? 2 : 0 })}`)) {
+        out.push(`${where}: the dashed line's label is ${JSON.stringify(texts)}`)
       }
       return out
     })
