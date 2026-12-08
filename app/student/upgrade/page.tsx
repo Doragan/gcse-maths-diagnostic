@@ -9,7 +9,7 @@ import {
   primaryButton, secondaryButton, pageContainer,
 } from '../../../lib/styles'
 import {
-  PLANS, FEATURES, planPricing, seatsLeftLabel, wantedFeatureLabel, type Plan,
+  PLANS, FEATURES, wantedFeatureLabel, type Plan,
 } from '../../../lib/studentPlans'
 import { skillsById } from '../../../lib/skills/skillGraph'
 import { fetchMyClassGrant } from '../../../lib/classGrant'
@@ -22,8 +22,6 @@ export default function StudentUpgradePage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [upgraded, setUpgraded] = useState(false)
-  // Founder seats remaining for the exam pass (null = still loading / unknown).
-  const [seatsLeft, setSeatsLeft] = useState<number | null>(null)
 
   /**
    * What the student was trying to do when they were sent here, from
@@ -73,11 +71,6 @@ export default function StudentUpgradePage() {
         }
       }
     })
-    // Founder-seat count for the exam-pass sale framing (aggregate, no PII).
-    fetch('/api/founder-seats')
-      .then(r => r.json())
-      .then(d => setSeatsLeft(typeof d.seatsLeft === 'number' ? d.seatsLeft : null))
-      .catch(() => {})
   }, [])
 
   async function handleUpgrade() {
@@ -130,7 +123,7 @@ export default function StudentUpgradePage() {
   }
 
   // Wording, the copy fallback and the `parent_pay_link_shared` event all live
-  // in lib/parentPayShare so this page and FounderUpgradeModal cannot drift.
+  // in lib/parentPayShare so every caller words it the same way.
   async function handleCopy() {
     if (!parentLink) return
     if (await copyParentLink(parentLink, 'upgrade_page')) {
@@ -311,8 +304,6 @@ export default function StudentUpgradePage() {
         <div style={styles.plans}>
           {PLANS.map(plan => {
             const selected = selectedPlan === plan.id
-            const pricing = planPricing(plan, seatsLeft)
-            const seatNote = plan.founder ? seatsLeftLabel(seatsLeft) : null
             return (
               <button
                 key={plan.id}
@@ -327,7 +318,7 @@ export default function StudentUpgradePage() {
                   <span style={{ fontSize: font.base, fontWeight: '600', color: colors.textPrimary }}>
                     {plan.label}
                   </span>
-                  {pricing.badge && (
+                  {plan.badge && (
                     <span style={{
                       fontSize: '11px',
                       fontWeight: '700',
@@ -336,19 +327,14 @@ export default function StudentUpgradePage() {
                       background: colors.primary,
                       color: '#fff',
                     }}>
-                      {pricing.badge}
+                      {plan.badge}
                     </span>
                   )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', margin: '6px 0 4px' }}>
                   <span style={{ fontSize: '28px', fontWeight: '700', color: colors.primary }}>
-                    {pricing.price}
+                    {plan.price}
                   </span>
-                  {pricing.strikePrice && (
-                    <span style={{ fontSize: font.base, color: colors.textHint, textDecoration: 'line-through' }}>
-                      {pricing.strikePrice}
-                    </span>
-                  )}
                   <span style={{ fontSize: font.sm, color: colors.textSecondary }}>
                     {plan.period}
                   </span>
@@ -360,11 +346,6 @@ export default function StudentUpgradePage() {
                 {plan.comparison && (
                   <p style={{ fontSize: font.sm, color: colors.textHint, margin: '6px 0 0', textAlign: 'left' as const }}>
                     {plan.comparison}
-                  </p>
-                )}
-                {seatNote && (
-                  <p style={{ fontSize: font.sm, fontWeight: 600, color: colors.primary, margin: '6px 0 0', textAlign: 'left' as const }}>
-                    {seatNote}
                   </p>
                 )}
               </button>
@@ -391,7 +372,7 @@ export default function StudentUpgradePage() {
             ? 'Redirecting to payment...'
             : (() => {
                 const p = PLANS.find(p => p.id === selectedPlan)
-                const price = p ? planPricing(p, seatsLeft).price : ''
+                const price = p?.price ?? ''
                 return `${selectedPlan === 'exam' ? 'Get access' : 'Subscribe'} — ${price}`
               })()}
         </button>

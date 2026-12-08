@@ -16,7 +16,6 @@ import { fetchMyClassGrant } from '../../../lib/classGrant'
 import { finishedInvestigations } from '../../../lib/investigationCompletions'
 import { investigatePath } from '../../../lib/skills/slug'
 import FeedbackWidget from '../../../components/FeedbackWidget'
-import FounderUpgradeModal from '../../../components/FounderUpgradeModal'
 import ProgressChart from '../../../components/ProgressChart'
 import CourseSetupCard from '../../../components/CourseSetupCard'
 import { applyAccountCourse } from '../../../lib/skills/accountCourse'
@@ -390,10 +389,6 @@ export default function StudentDashboardPage() {
   // ── Returning student with data ──────────────────────────────────────────
   return (
     <main style={styles.page}>
-
-      {/* Founder-price nudge — returning FREE students only. The component owns
-          the snooze + seats-remaining checks and stays hidden otherwise. */}
-      {!isPaid && <FounderUpgradeModal />}
 
       {/* Header */}
       <div style={styles.header}>

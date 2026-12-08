@@ -216,8 +216,8 @@ export type DailyDigestInput = {
   /** All students with unexpired paid access (a subset of them is listed in `paid`). */
   paidCount: number
   paid: PaidAccess[]
-  founderSeatsLeft: number
-  founderSeatCap: number
+  /** In-date one-off exam passes; null when the count failed. */
+  examPasses: number | null
 }
 
 export type BuiltEmail = { subject: string; html: string; text: string }
@@ -238,7 +238,7 @@ const FOOTNOTE =
   'A visit is one browser tab, not one person. Your own /admin pages are left out. All days are UTC.'
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
-  const { dateLabel, traffic, students, totalStudents, paidCount, paid, founderSeatsLeft, founderSeatCap } = input
+  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses } = input
   const { yesterday: ty, last7: t7, prev7: tp } = traffic
 
   const subject =
@@ -269,7 +269,7 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
     {
       heading: 'Paid access',
       lines: [
-        `${paidCount} active · founder seats left: ${founderSeatsLeft} of ${founderSeatCap}`,
+        `${paidCount} active · exam passes held: ${examPasses ?? 'unknown'}`,
         ...paid.map(p => `${p.id.slice(0, 8)} — ${ago(p.daysSincePractised)}`),
         ...(paidCount > paid.length ? [`…and ${paidCount - paid.length} more`] : []),
       ],
