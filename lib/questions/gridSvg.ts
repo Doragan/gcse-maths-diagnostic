@@ -172,7 +172,10 @@ export function buildGridFrame(grid: RenderedGrid, geo: GridGeometry): string {
 
   // Axis labels
   if (x.label) parts.push(`<text x="${PAD.left + (geo.cols * CELL) / 2}" y="${PAD.top + geo.rows * CELL + 28}" text-anchor="middle" font-size="10" fill="${colors.textSecondary}">${escXml(x.label)}</text>`)
-  if (y.label) parts.push(`<text x="${12}" y="${PAD.top + (geo.rows * CELL) / 2}" text-anchor="middle" font-size="10" fill="${colors.textSecondary}" transform="rotate(-90 12 ${PAD.top + (geo.rows * CELL) / 2})">${escXml(y.label)}</text>`)
+  // At x = 8, not 12: a four-figure tick (3000) ends at PAD.left − 6 and
+  // starts about x = 12, where the rotated label's glyphs reached
+  // (growth and decay's value axes, 2026-12-08).
+  if (y.label) parts.push(`<text x="${8}" y="${PAD.top + (geo.rows * CELL) / 2}" text-anchor="middle" font-size="10" fill="${colors.textSecondary}" transform="rotate(-90 8 ${PAD.top + (geo.rows * CELL) / 2})">${escXml(y.label)}</text>`)
   } // end showAxes
 
   // bars: make the columns VISIBLE. The author declares the slots and a tap
