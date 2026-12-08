@@ -12,6 +12,7 @@ import {
   PLANS, FEATURES, planPricing, seatsLeftLabel, wantedFeatureLabel, type Plan,
 } from '../../../lib/studentPlans'
 import { skillsById } from '../../../lib/skills/skillGraph'
+import { fetchMyClassGrant } from '../../../lib/classGrant'
 import { trackEvent } from '../../../lib/analytics'
 import { copyParentLink, emailParentLink, shareParentLink } from '../../../lib/parentPayShare'
 
@@ -36,6 +37,10 @@ export default function StudentUpgradePage() {
   const [linkLoading, setLinkLoading] = useState(false)
   const [copied, setCopied] = useState(false)
 
+  // Covered by a class already: a tutor's plan or a school grant (docs/audit/36,
+  // B6). Then there is nothing to sell, and the page says so instead.
+  const [coveredByClass, setCoveredByClass] = useState(false)
+
   /**
    * Which door the student came through. Almost everyone on this page is 13–16
    * and has no card of their own, yet the page is shaped around one: plans
@@ -50,6 +55,7 @@ export default function StudentUpgradePage() {
   useEffect(() => {
     getStudentProfile().then(p => {
       if (!p) { router.push('/student'); return }
+      fetchMyClassGrant().then(setCoveredByClass)
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search)
         if (params.get('upgraded') === 'true') setUpgraded(true)
@@ -162,6 +168,32 @@ export default function StudentUpgradePage() {
             </p>
             <p style={{ fontSize: font.base, color: colors.successText, margin: 0 }}>
               Your account has been upgraded. Enjoy targeted practice!
+            </p>
+          </div>
+          <button onClick={() => router.push('/student/dashboard')} style={primaryButton}>
+            Go to dashboard
+          </button>
+        </div>
+      </main>
+    )
+  }
+
+  if (coveredByClass) {
+    return (
+      <main style={pageContainer}>
+        <div style={styles.card}>
+          <div style={{
+            padding: '16px',
+            borderRadius: radius.md,
+            background: colors.successLight,
+            border: `1px solid ${colors.successBorder}`,
+          }}>
+            <p style={{ fontSize: font.lg, fontWeight: '600', margin: '0 0 4px', color: colors.successText }}>
+              You already have the full plan
+            </p>
+            <p style={{ fontSize: font.base, color: colors.successText, margin: 0, lineHeight: '1.6' }}>
+              A class you&apos;re in covers it, through your tutor or your school, so there&apos;s
+              nothing to buy.
             </p>
           </div>
           <button onClick={() => router.push('/student/dashboard')} style={primaryButton}>

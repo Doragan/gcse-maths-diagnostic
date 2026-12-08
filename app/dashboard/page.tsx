@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { getTutorStudents } from '../../lib/tutorStudents'
 import { type StudentAnalytics } from '../../lib/teacherAnalytics'
 import FeedbackWidget from '../../components/FeedbackWidget'
+import TutorPlanCard from '../../components/dashboard/TutorPlanCard'
 import {
   colors, font, radius, card,
   primaryButton, secondaryButton, sectionTitle, DASHBOARD_MAX_WIDTH,
@@ -323,6 +324,9 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+
+      {/* ── The tutor plan (docs/audit/36): offer, or who it covers ───────── */}
+      <TutorPlanCard />
 
       {/* ── The older flow, out of the way but not hidden ─────────────────── */}
       {assessmentCount > 0 && (

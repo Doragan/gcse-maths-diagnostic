@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { coverFor, type MembershipRow } from './tutorCover'
 
 /**
  * The CLASS arm of the entitlement union (docs/audit/20-school-accounts-design.md).
@@ -132,15 +133,47 @@ export async function fetchClassGrant(
 
     const { data: teachers } = await client
       .from('teachers')
-      .select('id')
+      .select('id, covered_seats')
       .in('id', teacherIds)
       .gt('paid_until', now.toISOString())
 
-    return (teachers ?? []).length > 0
+    const paying = (teachers ?? []) as Array<{ id: string; covered_seats: number | null }>
+    if (paying.length === 0) return false
+    // An uncapped pass (covered_seats null: the legacy fixed-date pass) covers
+    // every member, so no rank is needed.
+    if (paying.some(t => t.covered_seats === null || t.covered_seats === undefined)) return true
+
+    // ── The seat cap (docs/audit/36, B2) ─────────────────────────────────────
+    // Covered only if within the first covered_seats of that teacher's
+    // students. The rank spans ALL the teacher's classes, not just the ones
+    // this student is in, so it needs every class they own. Same rule as the
+    // SQL function; lib/tutorCover.ts holds it.
+    for (const t of paying) {
+      if (await isCoveredBy(client, t.id, t.covered_seats as number, studentId)) return true
+    }
+    return false
   } catch (err) {
     console.error('class grant lookup threw:', err)
     return false
   }
+}
+
+/** Is this student within the teacher's covered seats? See lib/tutorCover.ts. */
+async function isCoveredBy(
+  client: QueryClient,
+  teacherId: string,
+  seats: number,
+  studentId: string,
+): Promise<boolean> {
+  const { data: owned } = await client.from('classes').select('id').eq('teacher_id', teacherId)
+  const ownedIds = (owned ?? []).map((c: { id: string }) => c.id)
+  if (ownedIds.length === 0) return false
+  const { data: members } = await client
+    .from('class_memberships')
+    .select('student_id, joined_at')
+    .in('class_id', ownedIds)
+    .eq('status', 'active')
+  return coverFor((members ?? []) as MembershipRow[], seats).covered.has(studentId)
 }
 
 /**
