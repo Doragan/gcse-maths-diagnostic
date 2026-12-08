@@ -1103,7 +1103,11 @@ export default function InvestigatePage() {
                                       />
                                     </figure>
                                     {steps && step !== undefined && (
-                                      <Stepper at={step} captions={steps} go={k => update(i, { step: k })} />
+                                      <Stepper
+                                        at={step}
+                                        captions={stage.control.stepCaptions?.(st.drawn, st.current) ?? steps}
+                                        go={k => update(i, { step: k })}
+                                      />
                                     )}
                                   </>
                                 )

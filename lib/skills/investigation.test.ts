@@ -498,6 +498,11 @@ describe('a figure the student steps through', () => {
             c.steps.forEach((_, s) => {
               if (!c.render!([v], 0, undefined, s).background) problems.push(`${where} step ${s + 1}, ${v}: nothing drawn`)
             })
+            // Captions in the value's own numbers: one per step, none empty.
+            const said = c.stepCaptions?.([v], 0)
+            if (said && (said.length !== c.steps.length || said.some(t => !t.trim()))) {
+              problems.push(`${where}, ${v}: ${said.length} captions for ${c.steps.length} steps`)
+            }
             // A figure drawn with no step — a test, a print — is the finished one.
             const last = c.steps.length - 1
             if (JSON.stringify(c.render!([v], 0)) !== JSON.stringify(c.render!([v], 0, undefined, last))) {

@@ -124,6 +124,13 @@ export type Control = {
    */
   restartSteps?: boolean
   /**
+   * With `steps`: the captions in the value on show's own numbers, one per
+   * step — "£780 is 80% of the price after the rise" rather than "(100 − the
+   * fall)%" (review, 2026-12-08). `steps` stays the count and the wording
+   * with no numbers in it.
+   */
+  stepCaptions?: (drawn: readonly number[], current: number) => readonly string[]
+  /**
    * A second figure drawn ABOVE `render`, of the same value: the real thing
    * the graph is a record of — a car on a road above its distance–time graph.
    *

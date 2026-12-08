@@ -268,47 +268,94 @@ export function riseBar(before: number, v: number | undefined): RenderedGrid {
   })
 }
 
-/** Section 4's height: three bars, a line of working under the top one and two under the others. */
-const AY_STEPS = { min: 0, max: 160, step: 20, label: '' }
-/** Where section 4's bars sit: the price now, the price after the rise, the price before both. */
-const STEP_TOP = 120
-const STEP_MID = 80
-const STEP_LOW = 20
+/**
+ * Section 4's figure, wider than section 3's so each change can be named
+ * beside the end of its bar (review, 2026-12-08).
+ */
+const AX_STEPS = { min: 0, max: 240, step: 20, label: '' }
+/** Its height: four bars, each with its name over it and its working under it. */
+const AY_STEPS = { min: 0, max: 220, step: 20, label: '' }
+/**
+ * Where section 4's bars sit: the price now, the price after the rise, the
+ * price before both, and — on the last step — the percentages added.
+ */
+const STEP_TOP = 190
+const STEP_MID = 140
+const STEP_LOW = 80
+const STEP_TRAP = 20
+/** A word in the middle of a bar 20 high: its centre, nudged down by half a line. */
+const inside = (x: number, y: number, text: string): GridLabel => ({ x, y: y + 10, text, dy: 4 })
+/** A word just past the right-hand end of a bar 20 high. */
+const after = (end: number, y: number, text: string): GridLabel => {
+  const half = (labelHalfWidth(text) * AX_STEPS.step) / CELL
+  return { x: fitLabel(end + 3 + half, text, AX_STEPS), y: y + 10, text, dy: 4 }
+}
 
 /**
- * Section 4: section 3's two bars, twice over (review, 2026-12-07).
+ * Section 4: section 3's two bars, twice over (review, 2026-12-07), made
+ * concrete (review, 2026-12-08: "still quite abstract").
  *
- * Every bar is drawn on one scale, the price before both as 100, and every
- * bar is marked in tenths of the price before IT, so a percentage of the next
- * bar down can be read off it. On top, the price now: (100 − f)% of the price
- * after the rise, in tenths of that price. The line under it finds 1% of it,
- * and the price after the rise grows from that — marked in tenths of the
- * price before both, with a firm edge where that 100% stops. The line under
- * it finds 1% of the price before both, and the bottom bar grows to 100%.
- * Last, the section's trap: the two percentages added, as one change.
+ * Every bar is drawn on one scale, the price before both as 100, and each is
+ * NAMED over it: the price now, the price after the rise, the price before
+ * both. The two it is looking for start as outlines with a "?" in them, so
+ * the first step already shows where it is going.
  *
- * Stepped (review, 2026-12-08: "add controls … to allow the animation to be
- * stepped through"), one step per move in `TWO_STEP_CAPTIONS`: what earlier
- * steps drew is there and still, the step on show animates in, and later
- * steps are not drawn yet. No step is the last step, whole.
+ * The changes are drawn, not just said. The price now is marked in tenths of
+ * the price after the rise, and the fall is there as a dashed piece on its
+ * end — "−20% fall" beside it — so 80% reads as eight of ten tenths. The price
+ * after the rise gets a firm edge where its first 100% stops, and "+50% rise"
+ * beside the part past it.
+ *
+ * Stepped (review, 2026-12-08), one step per move in `TWO_STEP_CAPTIONS`:
+ * what earlier steps drew is there and still, the step on show animates in,
+ * and later steps are not drawn yet. No step is the last step, whole. On the
+ * last, the section's trap is drawn as a bar of its own, red and dashed: the
+ * two percentages added always come out SHORT of the price before both.
  */
 export const TWO_STEP_CAPTIONS = [
-  'The price now. After the fall it is (100 − the fall)% of the price after the rise, so this bar is '
-    + 'marked in tenths of the price after the rise.',
+  'The price now. The fall took a percentage of the price after the rise — the dashed part — so the price '
+    + 'now is (100 − the fall)% of it. The two outlines are the prices to find.',
   'Undo the fall: divide by (100 − the fall) to find 1% of the price after the rise, then multiply by '
     + '100 to build that price.',
-  'Undo the rise: the price after the rise is (100 + the rise)% of the price before both — the outline '
+  'Undo the rise: the price after the rise is (100 + the rise)% of the price before both — the firm edge '
     + 'is its first 100%. Divide by (100 + the rise) to find 1%, then multiply by 100.',
   'The price before both changes. Adding the two percentages together and undoing the total misses it.',
 ] as const
 
+/** `TWO_STEP_CAPTIONS` in one pair of changes' own numbers (review, 2026-12-08). */
+export function twoStepCaptions(before: number, v: number): string[] {
+  const [r, f] = changes(v)
+  const now = (before * (100 + r) * (100 - f)) / 10000
+  const mid = (before * (100 + r)) / 100
+  const net = r - f
+  return [
+    `The price now is ${exact(now)}, after a ${r}% rise and then a ${f}% fall. The fall took ${f}% of the `
+      + `price after the rise — the dashed part — so ${exact(now)} is the ${100 - f}% that was left. The two `
+      + 'outlines are the prices to find.',
+    f === 99
+      ? `Undo the fall. ${exact(now)} is the 1% that was left of the price after the rise, so 100% of it `
+        + `is 100 × ${exact(now)} = ${exact(mid)}.`
+      : `Undo the fall. ${exact(now)} is ${100 - f}% of the price after the rise, so 1% of it is `
+        + `${exact(now)} ÷ ${100 - f} = ${exact(mid / 100)}, and 100% is 100 × ${exact(mid / 100)} = ${exact(mid)}.`,
+    `Undo the rise. ${exact(mid)} is 100% + ${r}% = ${100 + r}% of the price before both — the firm edge is `
+      + `its first 100%. So 1% is ${exact(mid)} ÷ ${100 + r} = ${money(before / 100)}, and 100% is `
+      + `${money(before)}.`,
+    net === 0
+      ? `The price before both changes is ${money(before)}. Adding the two percentages says nothing changed, `
+        + `so it gives ${exact(now)} — but the ${f}% fall was ${f}% of ${exact(mid)}, not of ${money(before)}.`
+      : `The price before both changes is ${money(before)}. Adding the two percentages makes one change of `
+        + `${signed(net)}%, and undoing that gives ${about((now * 100) / (100 + net))} — the red bar. But the `
+        + `${f}% fall was ${f}% of ${exact(mid)}, not of ${money(before)}, so the two cannot be added.`,
+  ]
+}
+
 export function twoStepBars(before: number, v: number | undefined, step?: number): RenderedGrid {
   if (v === undefined) {
     return barModelGrid({
-      x: AX_RISE,
+      x: AX_STEPS,
       y: AY_STEPS,
       bars: [{ y: STEP_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
-      labels: [above(50, STEP_LOW + 20, '100% = the price before both — not known yet', AX_RISE)],
+      labels: [above(50, STEP_LOW + 20, '100% = the price before both — not known yet', AX_STEPS)],
     })
   }
   const s = step ?? TWO_STEP_CAPTIONS.length - 1
@@ -320,22 +367,35 @@ export function twoStepBars(before: number, v: number | undefined, step?: number
   const working = PAUSE
   const grow = working + 0.8
   const whole = grow + GROW * 1.5
+  // Step 1's own order: the price now, then the fall on its end, then the prices to find.
+  const fallIn = working + 0.6
+  const toFind = fallIn + 0.6
   const net = r - f
-  const added = `the % added, ${net === 0 ? '0' : signed(net)}%: `
-    + `${about((pounds(top) * 100) / (100 + net))}, not ${money(before)}`
+  const wrong = (top * 100) / (100 + net)
+  const added = `the % added, ${net === 0 ? '0' : signed(net)}%: ${about(pounds(wrong))}, not ${money(before)}`
   /** A label of step `k` at `t` on that step's clock: still once its step is past. */
   const at = (k: number, t: number, l: GridLabel): GridLabel[] => (k > s ? [] : [k < s ? l : { ...l, appear: t }])
+  /** A "?" in a price still to find: there until step `k` finds it. */
+  const unknown = (k: number, x: number, y: number): GridLabel[] => (s >= k ? [] : at(0, toFind, inside(x, y, '?')))
   /** A bar of step `k` growing from nothing: whole and still once its step is past. */
   const growing = (k: number) => (k === s ? { grow: { from: 0, start: grow, end: whole } } : {})
-  const bars: BarModel[] = [{
-    // The price now, in tenths of the price after the rise.
-    y: STEP_TOP,
-    height: 20,
-    pieces: [{ from: 0, to: top, fill: 'light' }],
-    dividers: Array.from({ length: 10 }, (_, k) => (k * mid) / 10),
-  }]
+  /** Something of step 1 turning up at `t`: still on every later step. */
+  const firstAt = (t: number) => (s === 0 ? { appear: t } : {})
+  const bars: BarModel[] = [
+    {
+      // The price now, and the fall on its end, dashed: in tenths of the
+      // price after the rise, so the part left is (100 − f) of 100 tenths.
+      y: STEP_TOP,
+      height: 20,
+      pieces: [{ from: 0, to: top, fill: 'light' }, { from: top, to: mid, fill: 'removed', ...firstAt(fallIn) }],
+      dividers: Array.from({ length: 10 }, (_, k) => (k * mid) / 10),
+    },
+    // The two prices to find, as outlines from the start.
+    { y: STEP_MID, height: 20, pieces: [{ from: 0, to: mid, fill: 'empty' }], ...firstAt(toFind) },
+    { y: STEP_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'empty' }], ...firstAt(toFind) },
+  ]
   if (s >= 1) {
-    // The price after the rise, grown once 1% of it is known.
+    // The price after the rise, grown into its outline once 1% of it is known.
     bars.push({
       y: STEP_MID,
       height: 20,
@@ -358,18 +418,38 @@ export function twoStepBars(before: number, v: number | undefined, step?: number
       dividers: tenths(100),
     })
   }
+  if (s >= 3) {
+    // The percentages added, drawn: always short of the price before both.
+    bars.push({
+      y: STEP_TRAP,
+      height: 20,
+      pieces: [{ from: 0, to: wrong, fill: 'removed', tone: colors.danger }],
+      appear: working,
+    })
+  }
   return barModelGrid({
-    x: AX_RISE,
+    x: AX_STEPS,
     y: AY_STEPS,
     bars,
     labels: [
-      ...at(0, working, above(top / 2, STEP_TOP + 20, `price now: ${100 - f}% = ${exact(pounds(top))}`, AX_RISE)),
-      // Not after a 99% fall, where the price now IS 1%, and the line above says it.
-      ...(f === 99 ? [] : at(1, working, below(top / 2, STEP_TOP, `1% = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, AX_RISE))),
-      ...at(1, whole, below(mid / 2, STEP_MID, `100% = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, AX_RISE)),
-      ...at(2, working, below(mid / 2, STEP_MID, `${exact(pounds(mid))} is ${mid}%, so 1% = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, AX_RISE, 2)),
-      ...at(2, whole, below(50, STEP_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE)),
-      ...at(3, working, below(100, STEP_LOW, added, AX_RISE, 2)),
+      // Step 1: the price now, the fall on its end, and the two prices to find.
+      ...at(0, working, above(top / 2, STEP_TOP + 20, `price now: ${exact(pounds(top))}`, AX_STEPS)),
+      ...at(0, fallIn, after(mid, STEP_TOP, `−${f}% fall`)),
+      ...at(0, toFind, above(mid / 2, STEP_MID + 20, 'price after the rise', AX_STEPS)),
+      ...unknown(1, mid / 2, STEP_MID),
+      ...at(0, toFind, above(50, STEP_LOW + 20, 'price before both', AX_STEPS)),
+      ...unknown(2, 50, STEP_LOW),
+      // Step 2: undo the fall. After a 99% fall the price now IS the 1%.
+      ...at(1, working, below(top / 2, STEP_TOP, f === 99
+        ? `${exact(pounds(top))} is the 1% that was left`
+        : `${exact(pounds(top))} is ${100 - f}%, so 1% = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, AX_STEPS)),
+      ...at(1, whole, below(mid / 2, STEP_MID, `100% = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, AX_STEPS)),
+      // Step 3: undo the rise.
+      ...at(2, working, after(mid, STEP_MID, `+${r}% rise`)),
+      ...at(2, working, below(mid / 2, STEP_MID, `${exact(pounds(mid))} is ${mid}%, so 1% = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, AX_STEPS, 2)),
+      ...at(2, whole, below(50, STEP_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_STEPS)),
+      // Step 4: the percentages added, which misses.
+      ...at(3, working, above(wrong / 2, STEP_TRAP + 20, added, AX_STEPS)),
     ],
   })
 }
@@ -889,7 +969,7 @@ function stageTwoChanges(p: Params): Stage {
           + `1% = ${money(mid)} ÷ ${100 + a} = ${money(old / 100)}, and 100% = ${money(old)}.`,
       ],
     },
-    axes: { x: AX_RISE, y: AY_STEPS },
+    axes: { x: AX_STEPS, y: AY_STEPS },
     control: {
       name: 'the two changes',
       verb: 'try',
@@ -897,6 +977,8 @@ function stageTwoChanges(p: Params): Stage {
       // tried, the question's own changes, so the steps have numbers to work.
       steps: TWO_STEP_CAPTIONS,
       restartSteps: true,
+      // The steps' words in the pair on show (review, 2026-12-08).
+      stepCaptions: (drawn, current) => twoStepCaptions(old, drawn[current] ?? joinInputs([a, b], BASE)),
       render: (drawn, current, _before, step) => twoStepBars(old, drawn[current] ?? joinInputs([a, b], BASE), step),
       inputs: ['rise', 'fall'],
       inputUnit: '%',
