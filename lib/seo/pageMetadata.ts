@@ -168,10 +168,10 @@ export function skillsIndexMetadata(): Metadata {
 
 export function aboutMetadata(): Metadata {
   return buildPageMetadata({
-    title: 'About: finding the gaps and showing what to do next',
+    title: 'About: GCSE maths practice that names the mistake',
     description:
-      'Mathsense is built to help students and teachers understand maths more clearly — '
-      + 'by identifying gaps and showing what to do next.',
+      'GCSE maths practice that tells you which mistake you made, with interactive lessons, '
+      + 'exam briefings and tools for teachers and tutors.',
   })
 }
 

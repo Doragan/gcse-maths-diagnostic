@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import SiteNav from '../../components/SiteNav'
+import SiteFooter from '../../components/SiteFooter'
 import { supabase } from '../../lib/supabase'
 import { skills } from '../../data/skills'
 import { courseFor, type Qualification } from '../../data/courses'
@@ -330,6 +331,7 @@ export default function SkillsIndexPage() {
         ← Back to practice
       </button>
     </main>
+    <SiteFooter />
     </>
   )
 }

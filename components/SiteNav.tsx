@@ -70,16 +70,23 @@ export default function SiteNav({ audience = 'student' }: {
     </>
   ) : (
     <>
-      <Link href="/for-teachers" style={linkStyle}>For teachers</Link>
+      {/* The teaching content (briefings, investigations) had no way in from
+          the top bar: /skills was linked only from the footer. On a phone this
+          and "For teachers" drop out and live in the footer instead. */}
+      <Link href="/skills" onClick={() => trackEvent('nav_skills_clicked')} style={linkStyle} className="site-nav-wide-only">
+        Skills &amp; lessons
+      </Link>
+      <Link href="/for-teachers" style={linkStyle} className="site-nav-wide-only">For teachers</Link>
       <Link href="/student" style={linkStyle}>Log in</Link>
       <Link href="/practice" onClick={() => trackEvent('nav_practice_clicked')} style={primaryStyle}>
-        Start practising free
+        <span className="site-nav-long">Start practising free</span>
+        <span className="site-nav-short">Practise free</span>
       </Link>
     </>
   )
 
   return (
-    <nav style={barStyle}>
+    <nav style={barStyle} className="site-nav">
       <Link href="/" style={{
         fontSize: font.xl,
         fontWeight: '800',
@@ -90,11 +97,11 @@ export default function SiteNav({ audience = 'student' }: {
         Mathsense
       </Link>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} className="site-nav-links">
         {account.state === 'signedIn' ? (
           <>
             {account.displayName && (
-              <span style={{
+              <span className="site-nav-wide-only" style={{
                 fontSize: font.sm,
                 color: colors.textSecondary,
                 fontWeight: '500',

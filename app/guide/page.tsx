@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import SiteNav from '../../components/SiteNav'
+import SiteFooter from '../../components/SiteFooter'
 import { colors, font, radius } from '../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -576,6 +577,7 @@ export default function GuidePage() {
         </div>
 
       </div>
+      <SiteFooter />
     </div>
   )
 }
