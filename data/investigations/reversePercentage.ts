@@ -1153,7 +1153,6 @@ export const reversePercentageInvestigation: Investigation = {
   skillId: 'reverse_percentage',
   title: 'Working Back from a Percentage Change',
   invite: 'you undo percentage changes yourself, and find out why the obvious way back does not work.',
-  underConstruction: 'New, and still being checked.',
   outcomes: {
     lead: 'A sale price, a bill with VAT added, pay after a rise — the amount you are shown has usually '
       + 'had a percentage applied already. Working back to what it was before is one of the commonest '
