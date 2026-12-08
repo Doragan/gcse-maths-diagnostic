@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { skills } from '../../data/skills'
 import { courseFor, type Qualification } from '../../data/courses'
 import { hasBriefing, briefedSkillIds } from '../../data/skillBriefings'
-import { hasInvestigation } from '../../data/investigations'
+import { hasInvestigation, investigations } from '../../data/investigations'
 import { skillPath, investigatePath } from '../../lib/skills/slug'
 import { getTier, setTier as persistTier } from '../../lib/skills/tierPreference'
 import {
@@ -44,7 +44,16 @@ import type { Tier } from '../../lib/skills/examProfile'
 /** Topic display order — roughly the order they are taught. */
 const TOPIC_ORDER = ['Number', 'Algebra', 'Ratio and Proportion', 'Shape and Space', 'Probability and Data']
 
-type Filter = 'all' | 'briefings' | 'weak'
+type Filter = 'all' | 'lessons' | 'briefings' | 'weak'
+
+/**
+ * Public names (site presentation review, 2026-12-08). "Investigation" and
+ * "briefing" are our words: a Year 10 or a parent doesn't know what an
+ * investigation is. The user chose both names (2026-12-08). The row badge says
+ * just "Lesson": two long badges on one row wrapped the skill name.
+ */
+const LESSON_LABEL = 'Interactive lesson'
+const BRIEFING_LABEL = 'Exam tips'
 
 export default function SkillsIndexPage() {
   const router = useRouter()
@@ -107,6 +116,7 @@ export default function SkillsIndexPage() {
       .filter(s => inTier.has(s.id))
       .filter(s => isPractisable(s.id, published))
       .filter(s => filter !== 'briefings' || hasBriefing(s.id))
+      .filter(s => filter !== 'lessons' || hasInvestigation(s.id))
       .filter(s => filter !== 'weak' || mastery[s.id] === 'needs_practice')
 
     const byTopic: Record<string, typeof skills> = {}
@@ -121,6 +131,14 @@ export default function SkillsIndexPage() {
   const briefingCount = briefedSkillIds().filter(id => inTier.has(id)).length
   const totalVisible = grouped.reduce((n, g) => n + g.list.length, 0)
 
+  // The interactive lessons on this course, finished ones only: the strip is
+  // a "start here", and a lesson still being checked is not that yet.
+  const lessons = useMemo(
+    () => Object.values(investigations)
+      .filter(inv => !inv.underConstruction && inTier.has(inv.skillId) && isPractisable(inv.skillId, published)),
+    [inTier, published],
+  )
+
   return (
     <>
     <SiteNav />
@@ -129,12 +147,19 @@ export default function SkillsIndexPage() {
       <header>
         <h1 style={styles.title}>Every skill on the course</h1>
         <p style={styles.sub}>
-          {briefingCount > 0
-            ? `${briefingCount} ${briefingCount === 1 ? 'skill has' : 'skills have'} an exam briefing so far —
-               how to spot the question, what it gets confused with, and how to check yourself.
-               We're adding more.`
-            : 'Exam briefings are on the way.'}
+          {`Every skill you can practise, by topic. ${lessons.length} have an interactive lesson, where you work the idea out step by step, and ${briefingCount} have exam tips: how to spot the question, what it gets confused with, and how to check yourself. We're adding more.`}
         </p>
+        {/* One line, not a block of cards: the full list stays at the top. */}
+        {lessons.length > 0 && filter !== 'lessons' && (
+          <p style={{ margin: '10px 0 0' }}>
+            <button
+              onClick={() => { setFilter('lessons'); trackEvent('skills_index_filter', { filter: 'lessons', from: 'intro_link' }) }}
+              style={{ ...styles.qualLink, fontSize: font.base, fontWeight: '600' }}
+            >
+              {`New to a topic? See the ${lessons.length} interactive lessons →`}
+            </button>
+          </p>
+        )}
       </header>
 
       {/* ── Controls ─────────────────────────────────────────────────────── */}
@@ -161,7 +186,8 @@ export default function SkillsIndexPage() {
         <div style={styles.filters}>
           {([
             ['all', 'All skills'],
-            ['briefings', 'Has a briefing'],
+            ['lessons', `Has an ${LESSON_LABEL.toLowerCase()}`],
+            ['briefings', `Has ${BRIEFING_LABEL.toLowerCase()}`],
             ...(signedIn ? [['weak', 'Needs practice'] as [Filter, string]] : []),
           ] as [Filter, string][]).map(([id, label]) => (
             <button
@@ -233,8 +259,37 @@ export default function SkillsIndexPage() {
         </div>
       )}
 
+      {/* ── The interactive lessons, as cards ────────────────────────────────
+          Shown in place of the list when the lessons filter is on. Not above
+          the full list: the reviewer did not want anything pushing the whole
+          list down where some visitors would never see it (2026-12-08). */}
+      {lessons.length > 0 && filter === 'lessons' && (
+        <section aria-labelledby="lessons-head">
+          <h2 id="lessons-head" style={styles.stripTitle}>Interactive lessons</h2>
+          <ul style={styles.strip}>
+            {lessons.map(inv => (
+              <li key={inv.skillId} style={{ display: 'flex' }}>
+                <a
+                  href={investigatePath(inv.skillId)}
+                  onClick={() => trackEvent('skills_index_lesson_card_click', { skill: inv.skillId, tier })}
+                  style={{
+                    ...styles.lessonCard,
+                    ...(mastery[inv.skillId] ? { borderLeft: `3px solid ${STATUS_TINT[mastery[inv.skillId]].edge}` } : {}),
+                  }}
+                >
+                  <span style={styles.lessonTopic}>{skills.find(s => s.id === inv.skillId)?.topic ?? ''}</span>
+                  <span style={styles.lessonTitle}>{inv.title}</span>
+                  <span style={styles.lessonInvite}>{`In this lesson ${inv.invite}`}</span>
+                  <span style={styles.lessonGo}>Start the lesson →</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* ── The map ──────────────────────────────────────────────────────── */}
-      {totalVisible === 0 ? (
+      {filter === 'lessons' ? null : totalVisible === 0 ? (
         <section style={styles.card}>
           <p style={{ ...styles.muted, margin: 0 }}>
             {filter === 'weak'
@@ -274,12 +329,12 @@ export default function SkillsIndexPage() {
                     }}>
                       {s.name}
                     </span>
-                    {briefed && <span style={styles.briefingBadge}>Briefing</span>}
+                    {briefed && <span style={styles.briefingBadge}>{BRIEFING_LABEL}</span>}
                     {/* A second badge rather than a replacement: a skill with
                         an investigation still has the briefing, and the two
                         answer different questions. */}
                     {investigated && (
-                      <span style={styles.investigationBadge}>Investigation</span>
+                      <span style={styles.investigationBadge}>Lesson</span>
                     )}
                   </span>
                 </>
@@ -327,8 +382,10 @@ export default function SkillsIndexPage() {
         </section>
       ))}
 
+      {/* Was "← Back to practice", which assumed the visitor came from there;
+          most arrive from the nav or a search. */}
       <button onClick={() => router.push('/practice')} style={{ ...secondaryButton, width: 'auto' }}>
-        ← Back to practice
+        Start practising →
       </button>
     </main>
     <SiteFooter />
@@ -393,6 +450,23 @@ const styles: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap',
   },
   filters: { display: 'flex', gap: '6px', flexWrap: 'wrap' },
+  stripTitle: { fontSize: font.lg, fontWeight: '700', color: colors.textPrimary, margin: '0 0 10px' },
+  strip: {
+    listStyle: 'none', padding: 0, margin: 0,
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '10px',
+  },
+  lessonCard: {
+    flex: 1, display: 'flex', flexDirection: 'column', gap: '6px',
+    background: colors.card, border: `1px solid ${colors.border}`, borderRadius: radius.lg,
+    padding: '14px 16px', textDecoration: 'none',
+  },
+  lessonTopic: {
+    fontSize: '11px', fontWeight: '700', color: colors.textHint,
+    textTransform: 'uppercase', letterSpacing: '0.06em',
+  },
+  lessonTitle: { fontSize: font.md, fontWeight: '700', color: colors.textPrimary, lineHeight: '1.3' },
+  lessonInvite: { fontSize: font.sm, color: colors.textSecondary, lineHeight: '1.55', flex: 1 },
+  lessonGo: { fontSize: font.sm, fontWeight: '700', color: colors.primary, marginTop: '4px' },
   qualLine: {
     margin: 0,
     fontSize: font.sm,

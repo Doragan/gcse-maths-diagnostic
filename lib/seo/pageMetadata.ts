@@ -159,9 +159,9 @@ export function investigationMetadata(slug: string): Metadata {
 export function skillsIndexMetadata(): Metadata {
   const n = briefedSkillIds().length
   return buildPageMetadata({
-    title: 'Every GCSE maths skill, with exam briefings',
+    title: 'Every GCSE maths skill, with exam tips and lessons',
     description: describe(
-      `Every skill on the GCSE maths course. ${n} ${n === 1 ? 'has' : 'have'} an exam briefing so far: `
+      `Every skill on the GCSE maths course. ${n} ${n === 1 ? 'has' : 'have'} exam tips so far: `
       + 'how to spot the question, what it gets confused with, and how to check yourself.',
     ),
   })
