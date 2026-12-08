@@ -213,6 +213,38 @@ const LETTERS = 'ABCDEFGH'
  * reader with scripts off) is served says what this investigation is for,
  * instead of just a title and "Setting up your version…".
  */
+/**
+ * Back and forward through a figure's steps: the student goes at their own
+ * pace, and over a step again — which an animation that plays once cannot do.
+ * It sits under the figure at the figure's width: a bar of Back, the step
+ * and Next at the figure's two edges, then the caption, left-aligned like the
+ * rest of the page. A centred caption squeezed between the buttons, over a
+ * left-aligned box to try, read as a mix of alignments (review, 2026-12-08).
+ * The buttons come first so a longer caption never moves them mid-click.
+ */
+function Stepper({ at, captions, go }: { at: number; captions: readonly string[]; go: (k: number) => void }) {
+  return (
+    <div style={styles.stepper} role="group" aria-label="Steps in the picture">
+      <div style={styles.stepButtons}>
+        <button
+          style={{ ...secondaryButton, width: 'auto', visibility: at === 0 ? 'hidden' : 'visible' }}
+          onClick={() => go(at - 1)}
+        >
+          ← Back
+        </button>
+        <span style={styles.stepCount}>Step {at + 1} of {captions.length}</span>
+        <button
+          style={{ ...primaryButton, width: 'auto', visibility: at === captions.length - 1 ? 'hidden' : 'visible' }}
+          onClick={() => go(at + 1)}
+        >
+          Next →
+        </button>
+      </div>
+      <p style={styles.stepCaption} aria-live="polite">{prose(captions[at])}</p>
+    </div>
+  )
+}
+
 function OutcomesIntro({ outcomes }: { outcomes: { lead: string; points: readonly string[] } }) {
   return (
     <>
@@ -672,23 +704,7 @@ export default function InvestigatePage() {
                         <figure style={styles.figure}>
                           <GridCanvas key={`build:${i}:${at}`} grid={reduceMotion ? still(grid) : grid} value={[]} readOnly />
                         </figure>
-                        <div style={styles.stepper} role="group" aria-label="Steps in the picture">
-                          <button
-                            style={{ ...secondaryButton, width: 'auto', visibility: at === 0 ? 'hidden' : 'visible' }}
-                            onClick={() => go(at - 1)}
-                          >
-                            ← Back
-                          </button>
-                          <p style={styles.stepCaption} aria-live="polite">
-                            <span style={styles.stepCount}>{at + 1} of {steps.length}</span>{prose(steps[at])}
-                          </p>
-                          <button
-                            style={{ ...primaryButton, width: 'auto', visibility: at === steps.length - 1 ? 'hidden' : 'visible' }}
-                            onClick={() => go(at + 1)}
-                          >
-                            Next →
-                          </button>
-                        </div>
+                        <Stepper at={at} captions={steps} go={go} />
                       </>
                     )
                   })()}
@@ -1087,26 +1103,7 @@ export default function InvestigatePage() {
                                       />
                                     </figure>
                                     {steps && step !== undefined && (
-                                      // Back and forward through the figure's steps: the
-                                      // student goes at their own pace, and over a step
-                                      // again — which an animation that plays once cannot do.
-                                      <div style={styles.stepper} role="group" aria-label="Steps in the picture">
-                                        <button
-                                          style={{ ...secondaryButton, width: 'auto', visibility: step === 0 ? 'hidden' : 'visible' }}
-                                          onClick={() => update(i, { step: step - 1 })}
-                                        >
-                                          ← Back
-                                        </button>
-                                        <p style={styles.stepCaption} aria-live="polite">
-                                          <span style={styles.stepCount}>{step + 1} of {steps.length}</span>{prose(steps[step])}
-                                        </p>
-                                        <button
-                                          style={{ ...primaryButton, width: 'auto', visibility: step === steps.length - 1 ? 'hidden' : 'visible' }}
-                                          onClick={() => update(i, { step: step + 1 })}
-                                        >
-                                          Next →
-                                        </button>
-                                      </div>
+                                      <Stepper at={step} captions={steps} go={k => update(i, { step: k })} />
                                     )}
                                   </>
                                 )
@@ -1114,7 +1111,10 @@ export default function InvestigatePage() {
                           </>
                         )
                         return stage.control.steps
-                          ? <>{pictures}{tryIt}</>
+                          // A rule between: the figure and its steps above, centred,
+                          // and the boxes to try, at the page's edge, are two things
+                          // (review, 2026-12-08).
+                          ? <>{pictures}<div style={styles.tryAfterSteps}>{tryIt}</div></>
                           : <>{tryIt}{pictures}</>
                       })()}
 
@@ -1507,9 +1507,19 @@ const styles: Record<string, React.CSSProperties> = {
   page: { minHeight: '100vh', background: colors.background, padding: '24px 16px 64px' },
   wrap: { maxWidth: '760px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' },
   boardNote: { fontSize: font.sm, color: colors.textSecondary, margin: 0 },
-  stepper: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' },
-  stepCaption: { flex: '1 1 160px', textAlign: 'center', margin: 0, fontSize: font.base, color: colors.textPrimary },
-  stepCount: { display: 'block', fontSize: font.sm, color: colors.textSecondary },
+  // The figure's own width (styles.figure), centred with it: the figure, its
+  // caption and its buttons read as one thing, apart from the box to try below.
+  stepper: {
+    width: '100%', maxWidth: '420px', alignSelf: 'center', boxSizing: 'border-box',
+    display: 'flex', flexDirection: 'column', gap: '10px',
+  },
+  stepCaption: { margin: 0, fontSize: font.base, color: colors.textPrimary },
+  stepCount: { fontSize: font.sm, color: colors.textSecondary },
+  stepButtons: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' },
+  tryAfterSteps: {
+    display: 'flex', flexDirection: 'column', gap: '12px',
+    borderTop: `1px solid ${colors.border}`, paddingTop: '16px', marginTop: '4px',
+  },
   boardLeave: { color: colors.primary, fontWeight: '600', textDecoration: 'none' },
   eyebrow: {
     fontSize: font.sm, fontWeight: '700', letterSpacing: '0.09em', textTransform: 'uppercase',

@@ -299,7 +299,7 @@ export const TWO_STEP_CAPTIONS = [
     + '100 to build that price.',
   'Undo the rise: the price after the rise is (100 + the rise)% of the price before both — the outline '
     + 'is its first 100%. Divide by (100 + the rise) to find 1%, then multiply by 100.',
-  'The price before both changes. Adding the two percentages, and undoing them as one change, misses it.',
+  'The price before both changes. Adding the two percentages together and undoing the total misses it.',
 ] as const
 
 export function twoStepBars(before: number, v: number | undefined, step?: number): RenderedGrid {
@@ -321,7 +321,7 @@ export function twoStepBars(before: number, v: number | undefined, step?: number
   const grow = working + 0.8
   const whole = grow + GROW * 1.5
   const net = r - f
-  const added = `as one change of ${net === 0 ? '0' : signed(net)}%: `
+  const added = `the % added, ${net === 0 ? '0' : signed(net)}%: `
     + `${about((pounds(top) * 100) / (100 + net))}, not ${money(before)}`
   /** A label of step `k` at `t` on that step's clock: still once its step is past. */
   const at = (k: number, t: number, l: GridLabel): GridLabel[] => (k > s ? [] : [k < s ? l : { ...l, appear: t }])
@@ -819,7 +819,8 @@ function stageUndoRise(p: Params): Stage {
         + 'and it is the same working: finding 1% is what it does.',
     },
     naming: {
-      label: 'Worth knowing',
+      // The reviewer's heading (2026-12-08): it is a check, so say so.
+      label: 'Check your answer',
       term: 'run it forwards',
       means: 'To check a reverse percentage, run your answer forwards: work out the rise on your answer, '
         + 'add it on, and see whether you land on the amount you were given. That is how Sam\'s mistake '
@@ -868,7 +869,7 @@ function stageTwoChanges(p: Params): Stage {
         correct: 0,
         wrong: [
           '',
-          `${money(added)} treats the two changes as one change of ${signed(a - b)}%. But the ${b}% came off `
+          `${money(added)} adds the two percentages into one change of ${signed(a - b)}%. But the ${b}% came off `
             + 'the price after the rise, not the price before it — the two percentages are of different '
             + 'amounts, so they cannot be added.',
           `${money(eachBack)} puts ${b}% of ${money(now)} back on, then takes ${a}% of that off. Each of those `
@@ -942,13 +943,15 @@ function stageTwoChanges(p: Params): Stage {
         {
           options: [
             'undo them one at a time, each through 1% of the price before it',
-            'add the percentages and undo that as one change',
+            'add the two percentages together and undo the total',
           ],
           correct: 0,
           diagnosis: [
             '',
             'That is the last column of your table, and it never lands back on the price you started '
-            + 'from — not even when the two percentages are the same.',
+            + 'from — not even when the two percentages are the same. Doing it in one go is not the '
+            + 'trouble (the shortcut below does that); adding the percentages is, because the second one '
+            + 'was a percentage of a different amount.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base'],
         },
@@ -983,8 +986,10 @@ function stageTwoChanges(p: Params): Stage {
       head: 'A shortcut: multipliers',
       body: `Each "÷, then × 100" is one division by a multiplier: ÷ ${100 - b} then × 100 is ÷ ${dec(down)}, `
         + `and ÷ ${100 + a} then × 100 is ÷ ${dec(up)}. The two can even be done as one: ${money(now)} ÷ `
-        + `(${dec(up)} × ${dec(down)}) = ${money(now)} ÷ ${dec(both)} = ${money(old)}. It is quicker on a `
-        + 'calculator. One at a time shows you the price in between.',
+        + `(${dec(up)} × ${dec(down)}) = ${money(now)} ÷ ${dec(both)} = ${money(old)}. That is one change `
+        + `done properly: the multipliers are multiplied, a change of ${signed(Math.round((both - 1) * 100))}%, not the ${signed(a - b)}% `
+        + 'that adding the percentages gives. It is quicker on a calculator; one at a time shows you the '
+        + 'price in between.',
     },
     check: [
       {

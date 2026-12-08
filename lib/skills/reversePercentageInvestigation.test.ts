@@ -580,6 +580,23 @@ describe('section 4: two changes, one at a time', () => {
       expect(xs[0], stage.ask).toBe(now)
       expect(xs.at(-1)!, stage.ask).toBeCloseTo(now / both, 6)
       expect(xs.at(-1)!, stage.ask).toBe(ra.at(-1))
+      // One change is fine when it is the multipliers multiplied: the aside says
+      // what that change is, against the percentages added (review, 2026-12-08).
+      const one = Math.round((both - 1) * 100)
+      const sign = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
+      expect(both, stage.ask).toBeCloseTo(1 + one / 100, 9)
+      expect(body, stage.ask).toContain(`a change of ${sign(one)}%, not the ${sign(a - b)}% that adding the percentages gives`)
+      // And the rule's wrong blank is the adding, not the doing it in one go.
+      const [how] = stage.conclude!.slots
+      expect(how.options[1 - how.correct], stage.ask).toMatch(/add the two percentages/)
+      expect(how.diagnosis[1 - how.correct], stage.ask).toMatch(/one go is not the trouble[\s\S]*shortcut/)
+    }
+  })
+
+  it('heads section 3’s run-it-forwards card as the check it is', () => {
+    for (const stage of stages(2)) {
+      expect(stage.naming?.label).toBe('Check your answer')
+      expect(stage.naming?.term).toBe('run it forwards')
     }
   })
 
@@ -683,7 +700,7 @@ describe('section 4: two changes, one at a time', () => {
           const wrong = (nowPounds * 100) / (100 + net)
           const [t0, t1] = amounts(trap.text)
           const exactWrong = same(wrong * 100, Math.round(wrong * 100))
-          if (!trap.text.startsWith(`as one change of ${net === 0 ? '0' : net > 0 ? `+${net}` : `−${-net}`}%: `)
+          if (!trap.text.startsWith(`the % added, ${net === 0 ? '0' : net > 0 ? `+${net}` : `−${-net}`}%: `)
             || Math.abs(t0 - wrong) > 0.005 + 1e-9 || trap.text.includes('≈') === exactWrong || t1 !== before) {
             problems.push(`${where}: "${trap.text}" for ${wrong}`)
           }
