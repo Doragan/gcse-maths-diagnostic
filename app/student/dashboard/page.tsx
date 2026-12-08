@@ -18,6 +18,7 @@ import { investigatePath } from '../../../lib/skills/slug'
 import FeedbackWidget from '../../../components/FeedbackWidget'
 import ProgressChart from '../../../components/ProgressChart'
 import CourseSetupCard from '../../../components/CourseSetupCard'
+import ResumeLesson from '../../../components/track/ResumeLesson'
 import { applyAccountCourse } from '../../../lib/skills/accountCourse'
 import { shouldAskForCourse } from '../../../lib/skills/courseSetup'
 import {
@@ -321,6 +322,9 @@ export default function StudentDashboardPage() {
           <CourseSetupCard studentId={profile.id} onDone={() => setAskCourse(false)} />
         )}
 
+        {/* Back to the lesson whose preview they signed up from, if they did. */}
+        <ResumeLesson />
+
         {/* Welcome + CTA card */}
         <div style={styles.welcomeCard}>
           <div style={styles.welcomeInner}>
@@ -448,6 +452,9 @@ export default function StudentDashboardPage() {
       {askCourse && (
         <CourseSetupCard studentId={profile.id} onDone={() => setAskCourse(false)} />
       )}
+
+      {/* Back to the lesson whose preview they logged in from, if they did. */}
+      <ResumeLesson />
 
       {/* Weak spots — paid: one-tap blitz of needs_practice skills.
           Free: same card, shown locked (blurred list) as an upgrade nudge. */}
