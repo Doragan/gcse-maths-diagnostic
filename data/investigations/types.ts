@@ -152,6 +152,13 @@ export type Control = {
    */
   scene?: (drawn: readonly number[], current: number, before?: number) => RenderedGrid
   /**
+   * Set when the value typed is not a coordinate on the stage's axes — a
+   * percentage lost a year, on a graph of years against pounds — so the suite
+   * does not hold its domain inside them. Leave it out for a value read off
+   * the figure: a time, a distance, a point's x.
+   */
+  offAxes?: true
+  /**
    * What the student is doing, for the page's wording.
    *
    * 'draw' — the default when there is a `render` — is plotting lines that

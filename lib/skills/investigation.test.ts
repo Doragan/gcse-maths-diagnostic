@@ -914,7 +914,7 @@ describe('figures are a shape that fits a screen', () => {
           // percentage running 5 to 50 is not a coordinate. Nor does one drawn
           // on plain paper — a bar model's value is a speed or a percentage,
           // not a position on the figure.
-          if (!c?.render || !stage.axes) return
+          if (!c?.render || !stage.axes || c.offAxes) return
           if (c.render([controlValues(c)[0]], 0).showAxes === false) return
           const { x, y } = stage.axes
           const lo = Math.min(y.min, x.min)

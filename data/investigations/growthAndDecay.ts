@@ -1,6 +1,8 @@
 import type { Investigation, Params, Stage, Block } from './types'
-import type { GridLabel, RenderedGrid } from '../../lib/questions/gridDraw'
-import { barModelGrid, fitLabel, labelHalfWidth, type BarModel } from '../../lib/skills/investigationFigures'
+import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
+import {
+  barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel, type BarPiece, type Trace,
+} from '../../lib/skills/investigationFigures'
 import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation'
 import { AX_WHOLE, dec, money } from './percentageChange'
 
@@ -30,9 +32,10 @@ import { AX_WHOLE, dec, money } from './percentageChange'
 // change on the amount just before it, and section 3 writes those same steps,
 // counted, as a power. Nothing here combines two different multipliers.
 //
-// Sections 1 and 2 draw a bar per year, one under another, so the piece each
-// year adds (or takes) is visibly bigger (or smaller) than the year before;
-// sections 3 and 4 are tables, because what they compare is many years at once.
+// Section 1 draws each year's interest on its own, a bar a year, so the growth
+// in the interest itself shows. Section 2 draws the value, a bar a year, with a
+// line graph of the same years under it. Sections 3 and 4 are tables, because
+// what they compare is many years at once.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** "⁴" for 4: a power in a table cell or an option, which cannot carry markup. */
@@ -89,72 +92,63 @@ const rightOf = (x: number, y: number, text: string, appear?: number): GridLabel
   x, y: y + H / 2, text, dx: labelHalfWidth(text) + 5, dy: 4, ...(appear !== undefined ? { appear } : {}),
 })
 
+/** The words over section 1's bars, before and after a try. */
+export const INTEREST_HEAD = 'each year’s interest, one bar a year'
+
 /**
- * Section 1: growth, year by year, over simple interest.
+ * Section 1: each year's INTEREST on its own, a bar a year, the first year at
+ * the top.
  *
- * Each row is the bar above it with this year's interest on the end, and that
- * piece is longer every year, because it is a percentage of a longer bar. The
- * bottom bar adds the first year's interest every year — simple interest, and
- * the percentage × the years — with a dashed line at its end, which the last
- * year's bar passes from the second year on.
+ * Review round 1 (user, 2026-12-08): the first version drew the whole amount
+ * each year, and the start dwarfed the interest, so the one thing the section
+ * is about — the interest growing — barely showed. Now every bar is just that
+ * year's interest. Its light piece, up to a dashed line, is r% of the money
+ * put in: what simple interest pays every year. The shaded piece past the line
+ * is interest on interest — nothing in year 1, longer every year after.
  */
-export function growthBars(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
+export function interestBars(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
+  // Centred over the bars: a label is centred on its x, and placing one by its
+  // estimated width ran it right of the bars it heads.
+  const head = (n: number): GridLabel => ({
+    x: fitLabel(WIDE / 2, INTEREST_HEAD, AX_WHOLE), y: rowY(0, n) + H, text: INTEREST_HEAD, dy: -5,
+  })
   if (rate === undefined || years === undefined) {
-    return barModelGrid({
-      x: AX_WHOLE,
-      y: yAxis(1),
-      bars: [{ y: rowY(0, 1), height: H, pieces: [{ from: 0, to: WIDE, fill: 'light' }] }],
-      labels: [rightOf(WIDE, rowY(0, 1), `start: ${money(start)}`)],
-    })
+    return barModelGrid({ x: AX_WHOLE, y: yAxis(0), bars: [], labels: [head(0)] })
   }
   const v = yearByYear(start, rate, years)
   const each = Math.round(start * rate) / 100
-  const simple = start + years * each
-  const w = (x: number) => (x * WIDE) / v[years]
+  const interest = (k: number) => Math.round((v[k] - v[k - 1]) * 100) / 100
+  const w = (x: number) => (x * WIDE) / interest(years)
+  const n = years - 1
   const bars: BarModel[] = []
-  const labels: GridLabel[] = []
-  for (let k = 0; k <= years; k++) {
-    const y = rowY(k, years)
-    const at = k * STEP
-    if (k === 0) {
-      bars.push({ y, height: H, pieces: [{ from: 0, to: w(start), fill: 'light' }] })
-      labels.push(rightOf(w(start), y, `start: ${money(start)}`))
-      continue
+  const labels: GridLabel[] = [head(n)]
+  for (let k = 1; k <= years; k++) {
+    const y = rowY(k - 1, n)
+    const at = (k - 1) * STEP
+    const pieces: BarPiece[] = [{ from: 0, to: w(each), fill: 'light' }]
+    if (interest(k) > each) {
+      pieces.push({
+        from: w(each), to: w(interest(k)), fill: 'shaded', grow: { from: w(each), start: at + 0.1, end: at + 0.45 },
+      })
     }
-    bars.push({
-      y,
-      height: H,
-      appear: at,
-      pieces: [
-        { from: 0, to: w(v[k - 1]), fill: 'light' },
-        { from: w(v[k - 1]), to: w(v[k]), fill: 'shaded', grow: { from: 0, start: at + 0.1, end: at + 0.45 } },
-      ],
-    })
-    labels.push(rightOf(w(v[k]), y, `${money(v[k])} (+${money(v[k] - v[k - 1])})`, at + 0.45))
+    bars.push({ y, height: H, appear: at, pieces })
+    labels.push(rightOf(w(interest(k)), y, `year ${k}: +${money(interest(k))}`, at + 0.45))
   }
-  const trapAt = (years + 1) * STEP
-  bars.push({
-    y: TRAP_Y,
-    height: H,
-    appear: trapAt,
-    pieces: [
-      { from: 0, to: w(start), fill: 'light' },
-      { from: w(start), to: w(simple), fill: 'shaded' },
-    ],
-    // One piece per year, all the same: the first year's interest, every year.
-    dividers: Array.from({ length: years }, (_, k) => w(start + k * each)),
-  })
-  const trapText = `simple interest: ${money(start)} + ${years} × ${money(each)} = ${money(simple)}`
-  labels.push({
-    x: fitLabel(w(simple) / 2, trapText, AX_WHOLE), y: TRAP_Y, text: trapText, dy: 15, appear: trapAt,
-  })
-  labels.push({ x: 0, y: rowY(0, years) + H, text: 'one bar a year', dx: labelHalfWidth('one bar a year'), dy: -5 })
+  const doneAt = years * STEP
+  const simpleText = `simple interest: ${money(each)} a year`
+  labels.push({ x: fitLabel(w(each), simpleText, AX_WHOLE), y: LAST_Y, text: simpleText, dy: 15, appear: doneAt })
+  const total = v[years] - start
+  const totalText = years === 1
+    ? `in all: ${money(total)}, the same as simple interest`
+    : `in all: ${money(total)}, not ${years} × ${money(each)} = ${money(years * each)}`
+  // The line under simple interest's, not a whole bar's height below it.
+  labels.push({ x: fitLabel(WIDE / 2, totalText, AX_WHOLE), y: LAST_Y, text: totalText, dy: 34, appear: doneAt })
   return barModelGrid({
     x: AX_WHOLE,
-    y: yAxis(years),
+    y: yAxis(n),
     bars,
-    // From the trap's bar up through the last year's, which passes it.
-    guides: [{ x: w(simple), from: TRAP_Y, to: LAST_Y + H }],
+    // Simple interest's every-year amount, from the bottom bar up through the top.
+    guides: [{ x: w(each), from: LAST_Y - 2, to: rowY(0, n) + H }],
     labels,
   })
 }
@@ -228,6 +222,60 @@ export function decayBars(start: number, rate: number | undefined, years: number
   labels.push({ x: fitLabel(WIDE / 2, trapText, AX_WHOLE), y: TRAP_Y, text: trapText, dy: 15, appear: trapAt })
   labels.push({ x: 0, y: rowY(0, years) + H, text: 'one bar a year', dx: labelHalfWidth('one bar a year'), dy: -5 })
   return barModelGrid({ x: AX_WHOLE, y: yAxis(years), bars, labels })
+}
+
+/** Section 2's graph: the years across, every one the boxes allow, so tries compare. */
+export const YEARS_AXIS: RenderedAxis = { min: 0, max: MAX_YEARS, step: 1, label: 'years' }
+/**
+ * The value up the side in thousands of pounds, from 0 to the price new, in at
+ * most six round steps: whole pounds (12500) are too wide for the axis margin
+ * and run into its label.
+ */
+export const THOUSAND = 1000
+export const valueAxis = (start: number): RenderedAxis => {
+  const max = start / THOUSAND
+  const step = [1, 2, 2.5, 5].find(s => max / s <= 6 && Number.isInteger(max / s)) ?? max / 4
+  return { min: 0, max, step, label: 'value (£1000s)' }
+}
+
+/**
+ * Section 2: the same years as a line graph, under the bars and on their clock
+ * (review round 1, user, 2026-12-08: "a traditional line graph"). Each year's
+ * point drops as its bar finishes shrinking, so the curve flattening IS the
+ * losses getting smaller. Then the same amount off every year, dashed, as the
+ * bars' bottom row does: a straight line, which hits £0.
+ */
+export function decayGraph(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
+  const x = YEARS_AXIS
+  const y = valueAxis(start)
+  if (rate === undefined || years === undefined) {
+    const text = `start: ${money(start)}`
+    return distanceTimeGrid({ x, y, traces: [], labels: [{ x: 0, y: start / THOUSAND, text, dx: labelHalfWidth(text) + 6, dy: 12 }] })
+  }
+  const v = yearByYear(start, -rate, years)
+  // Year 0 when the first bar starts to shrink; year k when the k-th has.
+  const times = v.map((_, k) => (k === 0 ? STEP + 0.1 : k * STEP + 0.45))
+  const each = Math.round(start * rate) / 100
+  const trapAt = (years + 1) * STEP
+  const endX = Math.min(years, 100 / rate)
+  const endY = Math.max(0, start - years * each)
+  const traces: Trace[] = [
+    { points: [[0, start / THOUSAND], [endX, endY / THOUSAND]], times: [trapAt, trapAt + 0.6], style: 'dashed' },
+    { points: v.map((val, k) => [k, val / THOUSAND] as const), times, style: 'live' },
+  ]
+  const valueText = money(v[years])
+  const trapText = endY === 0 ? 'same amount off: £0' : `same amount off: ${money(endY)}`
+  return distanceTimeGrid({
+    x,
+    y,
+    traces,
+    labels: [
+      // Above the end of the curve, which only falls from the left.
+      { x: fitLabel(years, valueText, x), y: v[years] / THOUSAND, text: valueText, dy: -12, appear: times[years] },
+      // Under the dashed line's end, which is below the curve's.
+      { x: fitLabel(endX, trapText, x), y: endY / THOUSAND, text: trapText, dy: endY === 0 ? -10 : 14, appear: trapAt + 0.6 },
+    ],
+  })
 }
 
 // ─── Section checks ──────────────────────────────────────────────────────────
@@ -340,7 +388,7 @@ function stageInterest(p: Params): Stage {
       inputs: ['rate', 'time'],
       inputUnit: ['% a year', 'years'],
       prompt: `The same ${money(start)}, in accounts of your own. Set the interest rate and how many years, and `
-        + 'compare the bar for each year with simple interest underneath.',
+        + 'compare each year’s interest with simple interest’s, the dashed line.',
       hint: `Any whole percentage from 1 to 25, for 1 to ${MAX_YEARS} years.`,
       domain: { min: 1, max: 25, step: 1 },
       valid: tooManyYears,
@@ -351,9 +399,9 @@ function stageInterest(p: Params): Stage {
       },
       render: (drawn, current) => {
         const x = drawn[current]
-        if (x === undefined) return growthBars(start, undefined, undefined)
+        if (x === undefined) return interestBars(start, undefined, undefined)
         const [rate, years] = rateTime(x)
-        return growthBars(start, rate, years)
+        return interestBars(start, rate, years)
       },
       coverage: drawn => {
         if (new Set(drawn).size < 2) return 'One account could be a fluke. Try another.'
@@ -376,8 +424,8 @@ function stageInterest(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is simple interest — the bottom bar, with every piece the same. In the bars above it, '
-            + 'each year’s piece is longer than the one before, because it is a percentage of a longer bar.',
+            'That is simple interest — the dashed line, the same amount every year. Each year’s bar reaches '
+            + 'past it, further every year, because its interest is a percentage of a bigger amount.',
           ],
           misconception: ['', 'simple_instead_of_compound'],
         },
@@ -386,8 +434,8 @@ function stageInterest(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'The rate × the years is the bottom bar, and the last year’s bar always reaches past its dashed '
-            + 'line once there is a second year: from then on, the interest earns interest too.',
+            'The rate × the years is simple interest: the dashed line’s amount, every year. From the second '
+            + 'year on, every bar reaches past the line — the interest earns interest too — so the total is more.',
           ],
           misconception: ['', 'simple_instead_of_compound'],
         },
@@ -402,8 +450,7 @@ function stageInterest(p: Params): Stage {
     naming: {
       term: 'compound interest',
       means: 'Interest worked out each year on everything in the account at the time — the money put in '
-        + 'and all the interest added so far. In your bars, each year’s piece is a percentage of the whole '
-        + 'bar before it.',
+        + 'and all the interest added so far. In your bars, that is why each year’s is longer than the last.',
       elsewhere: 'Savings accounts and loans both work this way — and so does a debt on a credit card, '
         + 'which is why one left unpaid grows faster every year. Interest only ever on the money first put '
         + 'in is called simple interest.',
@@ -412,8 +459,8 @@ function stageInterest(p: Params): Stage {
     },
     aside: {
       head: 'Could you do it through 1%?',
-      body: `Yes. 1% of ${money(start)} is ${money(start / 100)}, and after a year there is ${100 + r}% of it: `
-        + `${100 + r} × ${money(start / 100)} = ${money(v[1])}. The next year starts again from a new 1%, of `
+      body: `Yes. 1% of ${money(start)} is ${money(start / 100)}. After a year the account holds 100% + ${r}% = `
+        + `${100 + r}% of the money put in, so ${100 + r} × ${money(start / 100)} = ${money(v[1])}. The next year starts again from a new 1%, of `
         + `${money(v[1])}. It works, but it is two steps every year. Multiplying by ${dec(m)} is the same `
         + 'working in one step, which is why the rest of this page uses the multiplier.',
     },
@@ -510,14 +557,14 @@ function stageDecay(p: Params): Stage {
           + `${money(v[k] - x)} less.`),
       ],
     },
-    axes: { x: AX_WHOLE, y: AY_YEARS },
+    axes: { x: YEARS_AXIS, y: valueAxis(start) },
     control: {
       name: 'the loss and the time',
       verb: 'try',
       inputs: ['loss', 'time'],
       inputUnit: ['% a year', 'years'],
       prompt: `The same ${money(start)} car, losing value at a rate of your own. Set the loss and how many years, `
-        + 'and compare the bar for each year with the same amount taken off every year underneath.',
+        + 'and compare the car’s value with the same amount taken off every year — in the bars, and on the graph.',
       hint: `Any whole percentage from 1 to 50, for 1 to ${MAX_YEARS} years.`,
       domain: { min: 1, max: 50, step: 1 },
       valid: tooManyYears,
@@ -526,12 +573,22 @@ function stageDecay(p: Params): Stage {
         const [rate, years] = rateTime(x)
         return `−${rate}% a year for ${yearsWord(years)}`
       },
-      render: (drawn, current) => {
+      // The bars above, the graph under them, on one clock: each point drops
+      // as its bar finishes shrinking.
+      scene: (drawn, current) => {
         const x = drawn[current]
         if (x === undefined) return decayBars(start, undefined, undefined)
         const [rate, years] = rateTime(x)
         return decayBars(start, rate, years)
       },
+      render: (drawn, current) => {
+        const x = drawn[current]
+        if (x === undefined) return decayGraph(start, undefined, undefined)
+        const [rate, years] = rateTime(x)
+        return decayGraph(start, rate, years)
+      },
+      // A percentage and a number of years, not a point on years × £1000s.
+      offAxes: true,
       coverage: drawn => {
         if (new Set(drawn).size < 2) return 'One car could be a fluke. Try another.'
         if (!drawn.some(x => goneBy(...rateTime(x)) !== null)) {
@@ -564,8 +621,9 @@ function stageDecay(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is the same amount taken off every year — the bottom bar. In the bars above it, each '
-            + 'year’s loss is a percentage of a shorter bar, so the losses shrink and something is always left.',
+            'That is the same amount taken off every year — the bottom bar, and the dashed straight line on '
+            + 'the graph. The car’s own line flattens out instead: each year’s loss is a percentage of a smaller '
+            + 'value, so the losses shrink and something is always left.',
           ],
           misconception: ['', 'simple_instead_of_compound'],
         },
@@ -860,7 +918,7 @@ export const growthAndDecayInvestigation: Investigation = {
       + 'every paper, and the obvious way of working it out gives an answer that is close and wrong.',
     // explain, explain (understand), use, find (apply).
     points: [
-      'explain why compound interest grows by more than the rate × the number of years',
+      'explain why compound interest grows quicker than simple interest',
       'explain why a value that loses a percentage every year never reaches zero',
       'use a multiplier and a power to find a value after any number of years',
       'find how many whole years it takes a value to get past a target',
