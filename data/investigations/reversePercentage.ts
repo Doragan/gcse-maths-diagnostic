@@ -1,5 +1,5 @@
 import type { Investigation, Params, Stage, Block } from './types'
-import type { GridLabel, RenderedGrid } from '../../lib/questions/gridDraw'
+import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
 import { barModelGrid, fitLabel, labelHalfWidth } from '../../lib/skills/investigationFigures'
 import type { BarModel } from '../../lib/skills/investigationFigures'
@@ -200,70 +200,132 @@ export function saleBar(original: number, v: number | undefined): RenderedGrid {
   })
 }
 
-/** Section 3's axes: room for a rise of up to 100%, so the new price can reach 200%. */
-const AX_RISE = { min: 0, max: 200, step: 20, label: '' }
-/** Two bars, a line of working between them and two under the lower one. */
-const AY_RISE = { min: 0, max: 100, step: 20, label: '' }
+/** A word in the middle of a bar 20 high: its centre, nudged down by half a line. */
+const inside = (x: number, y: number, text: string): GridLabel => ({ x, y: y + 10, text, dy: 4 })
+/** A word just past the right-hand end of a bar 20 high. */
+const after = (end: number, y: number, text: string, axis: RenderedAxis): GridLabel => {
+  const half = (labelHalfWidth(text) * axis.step) / CELL
+  return { x: fitLabel(end + 3 + half, text, axis), y: y + 10, text, dy: 4 }
+}
+/** Line `line` (1 to 3) of working under a bar whose bottom is at `y`. */
+const under = (x: number, y: number, text: string, line: 1 | 2 | 3, axis: RenderedAxis): GridLabel =>
+  ({ x: fitLabel(x, text, axis), y, text, dy: 15 + 14 * (line - 1) })
+
+/** Section 3's axes: a rise of up to 100%, so the new price reaches 200%, with "+100% rise" past its end. */
+const AX_RISE = { min: 0, max: 260, step: 20, label: '' }
+/** Two bars, each named over it, the price before with three lines of working under it. */
+const AY_RISE = { min: 0, max: 120, step: 20, label: '' }
 /** Where section 3's bars sit: the new price on top, the price before under it. */
-const RISE_TOP = 60
-const RISE_LOW = 20
+const RISE_TOP = 80
+const RISE_LOW = 40
 
 /** Every 10% strictly inside a bar `length` long, whether or not it ends on one. */
 const tensUpTo = (length: number) => Array.from({ length: Math.ceil(length / 10) - 1 }, (_, k) => (k + 1) * 10)
 
 /**
- * Section 3: section 2's working, for a rise, as two bars (review, 2026-12-07).
+ * Section 3: section 2's working, for a rise, as two bars (review,
+ * 2026-12-07), redrawn the way section 4's became (review, 2026-12-08: "revisit
+ * stage 3's animation" with section 4 "in mind").
  *
- * On top, the new price: all of it, (100 + v)%, marked in tens right to its
- * end, with a firm edge where 100% stops and the rise begins. Under it, the
- * price before, built from 1% as section 2 built the original: the line
- * between the bars finds 1%, and the lower bar grows to 100% under the part of
- * the top bar it matches. Last, the section's trap on the same numbers: v% of
- * the NEW price taken off, which takes off too much.
+ * Each bar is NAMED over it: the new price, the price before. The new price is
+ * marked in tens of the price before right to its end, with a firm edge where
+ * that 100% stops, and "+25% rise" beside the part past it. The price before
+ * starts as an outline with a "?" in it. Undoing the rise, the rise turns red,
+ * as section 4's does, and the working goes under the price it finds, every
+ * line "… of it", so it says whose 100% it is.
+ *
+ * Stepped, as section 4 is: the new price, then undoing the rise. The trap
+ * line under the bars — the percentage of the new price taken off — went the
+ * way of section 4's last step: the table's last column already shows it.
  *
  * The first try (2026-12-06) was one bar cut into 1% parts, with the rise
  * dropping away: 1% at this scale is a hairline, and the label under the whole
  * bar read as the 100%.
  */
-export function riseBar(before: number, v: number | undefined): RenderedGrid {
-  if (v === undefined) {
-    return barModelGrid({
-      x: AX_RISE,
-      y: AY_RISE,
-      bars: [{ y: RISE_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'removed' }], dividers: tenths(100) }],
-      labels: [above(50, RISE_LOW + 20, '100% = the price before — not known yet', AX_RISE)],
-    })
-  }
+export const RISE_STEP_CAPTIONS = [
+  'The new price. The rise was a percentage of the price before — the part past the firm edge — so the '
+    + 'new price is (100 + the rise)% of it. The outline is the price to find.',
+  'Undo the rise. Here 100% means the price before, because the rise was a percentage of it. Divide by '
+    + '(100 + the rise) to find 1% of it, then multiply by 100. The red part is the rise.',
+] as const
+
+/** `RISE_STEP_CAPTIONS` in one rise's own numbers. */
+export function riseCaptions(before: number, v: number): string[] {
+  const now = (before * (100 + v)) / 100
+  return [
+    `The new price is ${money(now)}, after a ${v}% rise. The rise was ${v}% of the price before — the part `
+      + `past the firm edge — so ${money(now)} is 100% + ${v}% = ${100 + v}% of it. The outline is the price `
+      + 'to find.',
+    'Undo the rise. Here 100% means the price before, because the rise was a percentage of it. '
+      + `${money(now)} is ${100 + v}% of it, so 1% of it is ${money(now)} ÷ ${100 + v} = ${money(before / 100)}, `
+      + `and 100% of it is 100 × ${money(before / 100)} = ${money(before)}. The red part is the rise — ${v}% `
+      + `of the price before, not of ${money(now)}.`,
+  ]
+}
+
+/** What the figure is showing, over it, as section 4's says. */
+export function riseHeading(own: number, drawn: readonly number[], current: number): string {
+  const v = drawn[current]
+  return `${v === undefined ? 'The question’s rise' : 'Your rise'}: ${v ?? own}%`
+}
+
+export function riseBar(before: number, v: number, step?: number): RenderedGrid {
+  const s = step ?? RISE_STEP_CAPTIONS.length - 1
   const all = 100 + v
   const now = (before * all) / 100
-  const known = PAUSE
-  const onePct = known + 0.8
-  const build = onePct + 0.8
-  const whole = build + GROW * 1.5
-  const takenOff = `taking ${v}% of ${money(now)} off: ${about((now * (100 - v)) / 100)}, not ${money(before)}`
-  return barModelGrid({
-    x: AX_RISE,
-    y: AY_RISE,
-    bars: [{
+  // Each step's own clock, as section 4's.
+  const working = PAUSE
+  const onePct = working + 0.6
+  const grow = onePct + 0.8
+  const whole = grow + GROW * 1.5
+  const riseIn = working + 0.6
+  const toFind = riseIn + 0.6
+  /** A label of step `k` at `t` on that step's clock: still once its step is past. */
+  const at = (k: number, t: number, l: GridLabel): GridLabel[] => (k > s ? [] : [k < s ? l : { ...l, appear: t }])
+  /** Something of step 1 turning up at `t`: still on every later step. */
+  const firstAt = (t: number) => (s === 0 ? { appear: t } : {})
+  const bars: BarModel[] = [
+    {
       // The new price. Two pieces, so the edge between them — where 100%
       // stops — is drawn in full ink, not as one more faint tenth.
       y: RISE_TOP,
       height: 20,
-      pieces: [{ from: 0, to: 100, fill: 'light' }, { from: 100, to: all, fill: 'light' }],
+      pieces: [{ from: 0, to: 100, fill: 'light' }, { from: 100, to: all, fill: 'light', ...firstAt(riseIn) }],
       dividers: tensUpTo(all),
+    },
+    // The price to find, as an outline from the start.
+    { y: RISE_LOW, height: 20, pieces: [{ from: 0, to: 100, fill: 'empty' }], ...firstAt(toFind) },
+  ]
+  if (s >= 1) {
+    bars.push({
+      // The rise, red as it is undone.
+      y: RISE_TOP,
+      height: 20,
+      pieces: [{ from: 100, to: all, fill: 'shaded', tone: colors.danger }],
+      dividers: tensUpTo(all),
+      ...(s === 1 ? { appear: working } : {}),
     }, {
-      // The price before, grown from nothing once 1% is known.
+      // The price before, grown into its outline once 1% of it is known.
       y: RISE_LOW,
       height: 20,
-      pieces: [{ from: 0, to: 100, fill: 'shaded', grow: { from: 0, start: build, end: whole } }],
+      pieces: [{ from: 0, to: 100, fill: 'shaded', ...(s === 1 ? { grow: { from: 0, start: grow, end: whole } } : {}) }],
       dividers: tenths(100),
-    }],
+    })
+  }
+  return barModelGrid({
+    x: AX_RISE,
+    y: AY_RISE,
+    bars,
     labels: [
-      // Over the whole top bar, and saying it is the whole of it.
-      { ...above(all / 2, RISE_TOP + 20, `new price: ${all}% = ${money(now)}`, AX_RISE), appear: known },
-      { ...below(all / 2, RISE_TOP, `1% = ${money(now)} ÷ ${all} = ${money(before / 100)}`, AX_RISE), appear: onePct },
-      { ...below(50, RISE_LOW, `100% = 100 × ${money(before / 100)} = ${money(before)}`, AX_RISE), appear: whole },
-      { ...below(100, RISE_LOW, takenOff, AX_RISE, 2), appear: whole + 0.6 },
+      // Step 1: the new price, the rise on its end, and the price to find.
+      ...at(0, working, above(all / 2, RISE_TOP + 20, `new price: ${money(now)}`, AX_RISE)),
+      ...at(0, riseIn, after(all, RISE_TOP, `+${v}% rise`, AX_RISE)),
+      ...at(0, toFind, above(50, RISE_LOW + 20, 'price before', AX_RISE)),
+      ...(s >= 1 ? [] : at(0, toFind, inside(50, RISE_LOW, '?'))),
+      // Step 2: undo the rise, under the price it finds.
+      ...at(1, working, under(50, RISE_LOW, `${money(now)} is ${all}% of it`, 1, AX_RISE)),
+      ...at(1, onePct, under(50, RISE_LOW, `1% of it = ${money(now)} ÷ ${all} = ${money(before / 100)}`, 2, AX_RISE)),
+      ...at(1, whole, under(50, RISE_LOW, `100% of it = 100 × ${money(before / 100)} = ${money(before)}`, 3, AX_RISE)),
     ],
   })
 }
@@ -279,17 +341,6 @@ const AY_STEPS = { min: 0, max: 180, step: 20, label: '' }
 const STEP_TOP = 150
 const STEP_MID = 110
 const STEP_LOW = 40
-/** A word in the middle of a bar 20 high: its centre, nudged down by half a line. */
-const inside = (x: number, y: number, text: string): GridLabel => ({ x, y: y + 10, text, dy: 4 })
-/** A word just past the right-hand end of a bar 20 high. */
-const after = (end: number, y: number, text: string): GridLabel => {
-  const half = (labelHalfWidth(text) * AX_STEPS.step) / CELL
-  return { x: fitLabel(end + 3 + half, text, AX_STEPS), y: y + 10, text, dy: 4 }
-}
-/** Line `line` (1 to 3) of working under a bar whose bottom is at `y`. */
-const under = (x: number, y: number, text: string, line: 1 | 2 | 3): GridLabel =>
-  ({ x: fitLabel(x, text, AX_STEPS), y, text, dy: 15 + 14 * (line - 1) })
-
 /**
  * Section 4: section 3's two bars, twice over (review, 2026-12-07), made
  * concrete (review, 2026-12-08: "still quite abstract").
@@ -437,7 +488,7 @@ export function twoStepBars(before: number, v: number | undefined, step?: number
     labels: [
       // Step 1: the price now, the fall on its end, and the two prices to find.
       ...at(0, working, above(top / 2, STEP_TOP + 20, `price now: ${exact(pounds(top))}`, AX_STEPS)),
-      ...at(0, fallIn, after(mid, STEP_TOP, `−${f}% fall`)),
+      ...at(0, fallIn, after(mid, STEP_TOP, `−${f}% fall`, AX_STEPS)),
       ...at(0, toFind, above(mid / 2, STEP_MID + 20, 'price after the rise', AX_STEPS)),
       ...unknown(1, mid / 2, STEP_MID),
       ...at(0, toFind, above(50, STEP_LOW + 20, 'price before both', AX_STEPS)),
@@ -445,17 +496,17 @@ export function twoStepBars(before: number, v: number | undefined, step?: number
       // Step 2: undo the fall, under the price it finds. After a 99% fall the
       // price now IS the 1%.
       ...(f === 99
-        ? at(1, working, under(mid / 2, STEP_MID, `${exact(pounds(top))} is the 1% of it that was left`, 1))
+        ? at(1, working, under(mid / 2, STEP_MID, `${exact(pounds(top))} is the 1% of it that was left`, 1, AX_STEPS))
         : [
-          ...at(1, working, under(mid / 2, STEP_MID, `${exact(pounds(top))} is ${100 - f}% of it`, 1)),
-          ...at(1, onePct, under(mid / 2, STEP_MID, `1% of it = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, 2)),
+          ...at(1, working, under(mid / 2, STEP_MID, `${exact(pounds(top))} is ${100 - f}% of it`, 1, AX_STEPS)),
+          ...at(1, onePct, under(mid / 2, STEP_MID, `1% of it = ${exact(pounds(top))} ÷ ${100 - f} = ${exact(pounds(mid) / 100)}`, 2, AX_STEPS)),
         ]),
-      ...at(1, whole, under(mid / 2, STEP_MID, `100% of it = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, 3)),
+      ...at(1, whole, under(mid / 2, STEP_MID, `100% of it = 100 × ${exact(pounds(mid) / 100)} = ${exact(pounds(mid))}`, 3, AX_STEPS)),
       // Step 3: undo the rise, under the price it finds.
-      ...at(2, working, after(mid, STEP_MID, `+${r}% rise`)),
-      ...at(2, working, under(50, STEP_LOW, `${exact(pounds(mid))} is ${mid}% of it`, 1)),
-      ...at(2, onePct, under(50, STEP_LOW, `1% of it = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, 2)),
-      ...at(2, whole, under(50, STEP_LOW, `100% of it = 100 × ${money(before / 100)} = ${money(before)}`, 3)),
+      ...at(2, working, after(mid, STEP_MID, `+${r}% rise`, AX_STEPS)),
+      ...at(2, working, under(50, STEP_LOW, `${exact(pounds(mid))} is ${mid}% of it`, 1, AX_STEPS)),
+      ...at(2, onePct, under(50, STEP_LOW, `1% of it = ${exact(pounds(mid))} ÷ ${mid} = ${money(before / 100)}`, 2, AX_STEPS)),
+      ...at(2, whole, under(50, STEP_LOW, `100% of it = 100 × ${money(before / 100)} = ${money(before)}`, 3, AX_STEPS)),
     ],
   })
 }
@@ -823,10 +874,17 @@ function stageUndoRise(p: Params): Stage {
     control: {
       name: 'rise',
       verb: 'try',
-      render: (drawn, current) => riseBar(old, drawn[current]),
-      prompt: `Try other rises on the same membership, starting from ${money(old)} each time. The diagram `
-        + 'works back from the new price, the same way as section 2. The table compares two ways back: '
-        + 'through 1%, and taking the percentage off.',
+      // Stepped, as section 4 is (review, 2026-12-08), on the question's own
+      // rise until one is tried.
+      steps: RISE_STEP_CAPTIONS,
+      restartSteps: true,
+      stepCaptions: (drawn, current) => riseCaptions(old, drawn[current] ?? q),
+      figureHeading: (drawn, current) => riseHeading(q, drawn, current),
+      render: (drawn, current, _before, step) => riseBar(old, drawn[current] ?? q, step),
+      prompt: 'The diagram works back from the new price, the same way as section 2 — step through it with '
+        + `Next. It starts on the question's own rise. Then try other rises on the same membership, starting `
+        + `from ${money(old)} each time: the table compares two ways back, through 1% and taking the `
+        + 'percentage off.',
       hint: 'Any whole percentage from 1 to 100.',
       domain: { min: 1, max: 100, step: 1 },
       suggest: [10, 60],
