@@ -22,7 +22,9 @@ import type { Stage, ResolvedInvestigation } from '../../../../data/investigatio
 import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
 import { trackEvent } from '../../../../lib/analytics'
 import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
-import { getCachedStudentId } from '../../../../lib/auth'
+import { getCachedStudentId, getSession } from '../../../../lib/auth'
+import { previewShut } from '../../../../lib/skills/lessonPreview'
+import LessonGate from './LessonGate'
 import { recordInvestigationCompletion } from '../../../../lib/investigationCompletions'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import NextStop from '../../../../components/track/NextStop'
@@ -346,6 +348,15 @@ export default function InvestigatePage() {
   const [studentId, setStudentId] = useState<string | null>(null)
   useEffect(() => { getCachedStudentId().then(setStudentId) }, [])
   /**
+   * Whether nobody at all is signed in, for the preview (lib/skills/
+   * lessonPreview.ts). Any session counts, teacher or student, so it is read
+   * from the session and not from `studentId`. Null until known.
+   */
+  const [signedOut, setSignedOut] = useState<boolean | null>(null)
+  useEffect(() => {
+    getSession().then(s => setSignedOut(!s)).catch(() => setSignedOut(false))
+  }, [])
+  /**
    * Whether the student has opened the top section again after it folded.
    * It folds once section 1 is complete (docs/audit/32, D2): the lead and the
    * outcomes do their work while a student decides whether to start, and
@@ -628,7 +639,9 @@ export default function InvestigatePage() {
             // is for: a student on section 3 who wants to re-read what c did
             // had only a Back button at the foot of a long section.
             // Every section, on the board: the teacher chooses what the class sees.
-            const reachable = board || sectionOpen(i, i > 0 && complete[i - 1], entry)
+            // Shut by the signed-out preview: not reachable, and said why on hover.
+            const shut = previewShut(i, { signedOut, board, entry })
+            const reachable = !shut && (board || sectionOpen(i, i > 0 && complete[i - 1], entry))
             return (
               <button
                 key={i}
@@ -638,7 +651,7 @@ export default function InvestigatePage() {
                 aria-label={`Section ${i + 1}: ${resolved.stages[i].title}${states[i]?.done ? ', done' : ''}`}
                 // The number alone says nothing about where it goes; the title
                 // does, on hover.
-                title={`${i + 1}. ${resolved.stages[i].title}`}
+                title={`${i + 1}. ${resolved.stages[i].title}${shut ? ' (free account needed)' : ''}`}
                 style={{
                   ...styles.pip,
                   ...(!finished && i === onScreen ? styles.pipNow : {}),
@@ -660,6 +673,7 @@ export default function InvestigatePage() {
           const st = states[i]
           const step = stepNumbers(stage)
           const locked = !board && !sectionOpen(i, i > 0 && states[i - 1].done, entry)
+          const shutHere = previewShut(i, { signedOut, board, entry })
           if (finished || i !== onScreen) return null
           // The section this visit came straight to, before the one ahead of
           // it is done: its opening may not lean on a section not yet seen.
@@ -686,7 +700,12 @@ export default function InvestigatePage() {
               )}
               <p style={styles.ask}>{prose(ask)}</p>
 
-              {locked ? (
+              {/* The preview's own shut state first. A signed-out visitor cannot
+                  normally reach a shut section (the pips and Next refuse it), so
+                  this is the backstop, and it says what would open it. */}
+              {shutHere ? (
+                <LessonGate skillId={resolved.skillId} section={i} sectionTitle={stage.title} />
+              ) : locked ? (
                 <p style={styles.hint}>
                   Opens once you have stated the rule in stage {i}.
                 </p>
@@ -1344,8 +1363,8 @@ export default function InvestigatePage() {
                   })()}
                 </>
               )}
-              {!locked && (
-                <div style={{ ...styles.row, justifyContent: 'space-between' }}>
+              {!locked && !shutHere && (
+                <div style={{ ...styles.row, justifyContent: 'space-between', flexWrap: 'wrap' }}>
                   <button
                     style={{ ...secondaryButton, width: 'auto', visibility: onScreen === 0 ? 'hidden' : 'visible' }}
                     onClick={() => setCurrent(onScreen - 1)}
@@ -1364,11 +1383,18 @@ export default function InvestigatePage() {
                     // question, on fresh numbers, is the point of the visit
                     // (docs/audit/33, D3), so it leads and the rest follows.
                     const retry = entry?.from && entry.section === i ? entry.from : null
+                    // The end of the signed-out preview: once this section is
+                    // done and the next is shut, the prompt to register takes
+                    // the place of "Next section". Before it is done, the usual
+                    // greyed button stays, so there is no prompt at the door.
+                    const gateAt = ready && target !== 'finish'
+                      && previewShut(target, { signedOut, board, entry }) ? target : null
                     const onward = last ? 'Finish →'
                       : retry ? 'Carry on with the investigation →'
                       : target === onScreen + 1 ? 'Next section →'
                       : `Back to section ${target + 1} →`
                     return (
+                    <>
                     <span style={styles.row}>
                     {retry && ready && (
                       <a
@@ -1381,7 +1407,7 @@ export default function InvestigatePage() {
                         Try that question again →
                       </a>
                     )}
-                    <button
+                    {gateAt === null && <button
                       // A disabled control that looks enabled reads as a
                       // broken button, not as a step still to finish.
                       style={{
@@ -1411,8 +1437,16 @@ export default function InvestigatePage() {
                       }}
                     >
                       {onward}
-                    </button>
+                    </button>}
                     </span>
+                    {gateAt !== null && (
+                      <LessonGate
+                        skillId={resolved.skillId}
+                        section={gateAt}
+                        sectionTitle={resolved.stages[gateAt].title}
+                      />
+                    )}
+                    </>
                     )
                   })()}
                 </div>
