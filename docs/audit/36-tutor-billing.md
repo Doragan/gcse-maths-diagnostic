@@ -190,8 +190,8 @@ student plans.
 ### B7 — Retire the founder price on the exam pass
 
 Decided by the reviewer, 2026-12-08. **The exam pass stays at £9.99**, to 31
-July 2027 as now. Only the founder price goes. (If the intent was to drop the
-exam pass altogether, that's a different change. Confirm before building.)
+July 2027 as now. Only the founder price goes (confirmed by the reviewer,
+2026-12-08).
 
 **Remove:**
 - the `founder` and `regularPrice` fields on the exam plan, and
@@ -205,13 +205,13 @@ exam pass altogether, that's a different change. Confirm before building.)
 - the seat and strike-through display on `/student/upgrade` and
   `/pay/[token]`.
 
-**`components/FounderUpgradeModal.tsx` needs a decision.**
+**Delete `components/FounderUpgradeModal.tsx`** (decided by the reviewer,
+2026-12-08).
 - It is the only upgrade prompt on the student dashboard, and it advertises
   the £4.99 price.
-- Recommendation: **delete it.** The pace limit ("Today's stops are done")
-  and the locked-feature links already send free students to the upgrade
-  page at the moment they want something, which is the better time to ask.
-- The other way is to keep it, reworded for the standard plans.
+- The pace limit ("Today's stops are done") and the locked-feature links
+  already send free students to the upgrade page at the moment they want
+  something, which is the better time to ask.
 
 **Holders and copy:**
 - The 3 founder holders keep their passes to 31 July 2027. Nothing revokes
@@ -270,6 +270,6 @@ avoids.
 
 1. **B1:** is "the £4.99 covers your students" the offer?
 2. ~~**B2:** cap at 10, a different number, or uncapped?~~ Decided: 12.
-3. **B7:** founder price only (the exam pass stays at £9.99), or the exam
-   pass entirely?
-4. **B7:** delete `FounderUpgradeModal`, or reword it?
+3. ~~**B7:** founder price only, or the exam pass entirely?~~ Decided:
+   founder price only; the exam pass stays at £9.99.
+4. ~~**B7:** delete `FounderUpgradeModal`, or reword it?~~ Decided: delete.
