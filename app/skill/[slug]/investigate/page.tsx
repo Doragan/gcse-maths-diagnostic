@@ -467,7 +467,11 @@ export default function InvestigatePage() {
       // drawn: with the box below the steps, trying 7 pens while the picture
       // sat on step 1 — the whole price as one bar — changed nothing on
       // screen (seen in review, 2026-11-29). Back still steps over the rest.
-      ...(stage.control?.steps ? { step: stage.control.steps.length - 1 } : {}),
+      // Unless every step is worked from the value: then the new value is
+      // stepped through from the start, like the first (reverse percentage).
+      ...(stage.control?.steps
+        ? { step: stage.control.restartSteps ? 0 : stage.control.steps.length - 1 }
+        : {}),
     })
     if (isNew) {
       track('investigation_draw', {

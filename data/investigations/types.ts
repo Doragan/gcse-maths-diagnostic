@@ -116,6 +116,14 @@ export type Control = {
    */
   steps?: readonly string[]
   /**
+   * With `steps`: a value tried starts the steps again from the first, rather
+   * than jumping to the last. For a figure whose EVERY step is worked from the
+   * value — reverse percentage's two changes undone one at a time — so a new
+   * value is stepped through like the first. Without it, a try shows the last
+   * step, where proportion's pens are the only step the value changes.
+   */
+  restartSteps?: boolean
+  /**
    * A second figure drawn ABOVE `render`, of the same value: the real thing
    * the graph is a record of — a car on a road above its distance–time graph.
    *

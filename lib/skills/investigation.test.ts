@@ -490,7 +490,11 @@ describe('a figure the student steps through', () => {
           stepped++
           const where = `${inv.skillId} stage ${i + 1}`
           if (c.steps.length < 2) problems.push(`${where}: steps with only ${c.steps.length}`)
-          for (const v of controlValues(c)) {
+          // Reverse percentage's two changes are 99 × 99, and its own test
+          // walks every pair through every step: sampled here, as a long domain is.
+          const all = controlValues(c)
+          const values = all.length <= 400 ? all : all.filter((_, k) => k <= 1 || k >= all.length - 2 || k % 40 === 0)
+          for (const v of values) {
             c.steps.forEach((_, s) => {
               if (!c.render!([v], 0, undefined, s).background) problems.push(`${where} step ${s + 1}, ${v}: nothing drawn`)
             })
@@ -505,7 +509,7 @@ describe('a figure the student steps through', () => {
     }
     expect(problems.slice(0, 5)).toEqual([])
     expect(stepped, 'no investigation has a stepped figure any more').toBeGreaterThan(0)
-  })
+  }, 30_000)
 })
 
 describe('arriving at one section (docs/audit/33)', () => {
