@@ -1,6 +1,18 @@
 # 36 — Tutor billing, and retiring the founder price
 
-**Status:** design for review, 2026-12-08. Nothing here is built.
+**Status:** BUILT and live, 2026-12-08.
+
+- **B7, founder price retired:** PR #372.
+- **B2 to B6, the tutor plan:** PR #374.
+  - Migration `20261208_tutor_plan.sql` is applied.
+  - The Stripe price and `STRIPE_TUTOR_MONTHLY_PRICE_ID` are set.
+- **Not yet done:** the end-to-end purchase test on production, deferred by the reviewer.
+
+What was built differs from the design below in three ways:
+
+- **No remove button for teachers.** Teachers cannot remove a student from a class; only the student can leave. So the dashboard card says "get in touch" rather than "remove a student".
+- **No admin usage count.** The weekly count of paying tutors and covered students (§5) is not built.
+- **A date on the first payment.** The webhook's tutor branch also sets `paid_until` from the subscription, because Stripe may deliver the first invoice before the checkout event.
 **Asked for by the reviewer** during the site presentation review. Step 2 of
 that review, the `/for-teachers` rewrite, cannot make tutors an offer until
 this exists. The reviewer's decisions so far:
@@ -268,7 +280,7 @@ avoids.
 
 ## Open questions for the reviewer
 
-1. **B1:** is "the £4.99 covers your students" the offer?
+1. ~~**B1:** is "the £4.99 covers your students" the offer?~~ Confirmed by building it (2026-12-08).
 2. ~~**B2:** cap at 10, a different number, or uncapped?~~ Decided: 12.
 3. ~~**B7:** founder price only, or the exam pass entirely?~~ Decided:
    founder price only; the exam pass stays at £9.99.
