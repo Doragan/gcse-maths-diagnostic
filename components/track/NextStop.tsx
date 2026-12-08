@@ -20,7 +20,7 @@ import { masteredSet, useTrack } from './useTrack'
 //   next_stop_click  — the student followed it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type NextStopFrom = 'investigation' | 'briefing' | 'practice'
+export type NextStopFrom = 'investigation' | 'briefing' | 'practice' | 'home'
 
 export default function NextStop({
   from,

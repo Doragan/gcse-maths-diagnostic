@@ -10,3 +10,10 @@
  * Nov Reddit share), so it is the one we can read results for.
  */
 export const HOME_INVESTIGATION_SKILL = 'understanding_straight_line_graphs'
+
+/**
+ * The section of that lesson the homepage's Learn it panel shows (0-based):
+ * "Measuring the gradient", which has a graph and a choice question.
+ * lib/homeContent.test.ts fails if it stops having both.
+ */
+export const HOME_LEARN_SECTION = 2
