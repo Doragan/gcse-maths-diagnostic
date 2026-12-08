@@ -8,7 +8,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { FOUNDER_SEAT_CAP, founderSeatsLeft } from '../founderSeats'
+import { examPassesHeld } from '../examPass'
 import { DEMO_SEED_PATTERN, demoSeedStudentIds } from '../demoSeed'
 import {
   summariseStudents,
@@ -158,7 +158,6 @@ export async function loadDailyDigestInput(
     totalStudents: totalStudents ?? 0,
     paidCount: (paidRows ?? []).length,
     paid,
-    founderSeatsLeft: await founderSeatsLeft(supabase),
-    founderSeatCap: FOUNDER_SEAT_CAP,
+    examPasses: await examPassesHeld(supabase),
   }
 }

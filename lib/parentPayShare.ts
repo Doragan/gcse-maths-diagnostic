@@ -1,10 +1,10 @@
 /**
  * Sending a parent-pay link (docs/audit/24, Part 2 / B3).
  *
- * Two surfaces generate the same link and shared it in the same three ways —
- * /student/upgrade and FounderUpgradeModal — with the wording and the copy
- * fallback written out twice. This holds both, so the tracking exists once and
- * the two copies cannot drift.
+ * Surfaces that generate the same link share it in the same three ways, with
+ * the same wording and copy fallback. This holds them, so the tracking exists
+ * once and the copies cannot drift. (FounderUpgradeModal was one; it was
+ * deleted with the founder price, 2026-12-08.)
  *
  * Why the tracking matters: `parent_pay_link_created` already fires when the
  * link is GENERATED. Nothing fired when it was actually sent, so "the student
@@ -15,7 +15,7 @@
 export type ShareMethod = 'copy' | 'email' | 'share'
 
 /** Where the share happened, so the two surfaces stay separable in analytics. */
-export type ShareSource = 'upgrade_page' | 'founder_popup' | 'exam_quota'
+export type ShareSource = 'upgrade_page' | 'exam_quota'
 
 /** What the parent is being asked to pay for, in the student's own words. */
 export type ShareSubject = 'subscription' | 'pass'
