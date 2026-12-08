@@ -131,6 +131,13 @@ export type Control = {
    */
   stepCaptions?: (drawn: readonly number[], current: number) => readonly string[]
   /**
+   * A line over `render`'s figure saying which value it is showing — "Your
+   * changes: up 25%, then down 20%". For a figure whose value is not in it
+   * anywhere a glance would find (review, 2026-12-08: "it's not clear what
+   * changes you're doing currently").
+   */
+  figureHeading?: (drawn: readonly number[], current: number) => string
+  /**
    * A second figure drawn ABOVE `render`, of the same value: the real thing
    * the graph is a record of — a car on a road above its distance–time graph.
    *

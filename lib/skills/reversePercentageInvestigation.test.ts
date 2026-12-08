@@ -628,20 +628,25 @@ describe('section 4: two changes, one at a time', () => {
       const c = stage.control!
       const [a, b] = askPercents(stage)
       const now = stage.ask.match(/costs (£[\d,]+(?:\.\d\d)?)/)![1]
-      expect(c.steps!.length, stage.ask).toBe(4)
+      // Three steps: the price now, undo the fall, undo the rise — the
+      // percentages added, a fourth, was cut (review, 2026-12-08).
+      expect(c.steps!.length, stage.ask).toBe(3)
       expect(c.restartSteps, stage.ask).toBe(true)
       // Nothing tried yet: the question's own rise and fall, worked.
       const own = joinInputs([a, b], inputBase(c))
-      expect(c.render!([], 0, undefined, 3), stage.ask).toEqual(c.render!([own], 0, undefined, 3))
-      expect(words(c.render!([], 0, undefined, 3))[0], stage.ask).toBe(`price now: ${now}`)
+      expect(c.render!([], 0, undefined, 2), stage.ask).toEqual(c.render!([own], 0, undefined, 2))
+      expect(words(c.render!([], 0, undefined, 2))[0], stage.ask).toBe(`price now: ${now}`)
       // Its captions too, in those numbers (review, 2026-12-08).
       expect(c.stepCaptions!([], 0), stage.ask).toEqual(c.stepCaptions!([own], 0))
       expect(c.stepCaptions!([], 0)[0], stage.ask).toContain(`The price now is ${now}, after a ${a}% rise and then a ${b}% fall.`)
+      // And over the figure, which changes it is showing (review, 2026-12-08).
+      expect(c.figureHeading!([], 0), stage.ask).toBe(`The question’s changes: up ${a}%, then down ${b}%`)
+      expect(c.figureHeading!([joinInputs([25, 20], inputBase(c)), own], 0), stage.ask).toBe('Your changes: up 25%, then down 20%')
     }
   })
 
   /** Every pair of changes, every scenario: the captions say the figure's numbers, worked true. */
-  it('captions every step in the pair’s own numbers, worked true', () => {
+  it('captions every step in the pair’s own numbers, worked true, and says whose 100% each is', () => {
     const exactly = (s: string) => [...s.matchAll(/£([\d,]+(?:\.\d+)?)/g)].map(m => Number(m[1].replace(/,/g, '')))
     const same = (a: number, b: number) => Math.abs(a - b) < 1e-6
     const problems: string[] = []
@@ -653,43 +658,48 @@ describe('section 4: two changes, one at a time', () => {
         const where = `£${before}, +${r}% −${f}%`
         const now = (before * (100 + r) * (100 - f)) / 10000
         const mid = (before * (100 + r)) / 100
-        const [c0, c1, c2, c3] = c.stepCaptions!([v], 0)
-        if (!c0.includes(`after a ${r}% rise and then a ${f}% fall`) || !c0.includes(`is the ${100 - f}% that was left`)
+        const said = c.stepCaptions!([v], 0)
+        if (said.length !== 3) problems.push(`${where}: ${said.length} captions`)
+        const [c0, c1, c2] = said
+        if (!c0.includes(`after a ${r}% rise and then a ${f}% fall`) || !c0.includes(`is the ${100 - f}% of it that was left`)
           || !same(exactly(c0)[0], now)) problems.push(`${where}: "${c0}"`)
-        // "£780 is 80% of the price after the rise, so 1% of it is £780 ÷ 80 = £9.75, and 100% is 100 × £9.75 = £975."
+        // Whose 100%: the price after the rise, then a different one.
+        if (!c1.startsWith('Undo the fall. Here 100% means the price after the rise, because the fall was a percentage of it.')) {
+          problems.push(`${where}: "${c1}"`)
+        }
+        if (!c2.startsWith('Undo the rise. Now 100% means a different price: the price before both, because the rise was a percentage of that.')) {
+          problems.push(`${where}: "${c2}"`)
+        }
+        // "£594 is 90% of it, so 1% of it is £594 ÷ 90 = £6.60, and 100% of it is 100 × £6.60 = £660."
         const x1 = exactly(c1)
         if (f === 99
-          ? !(c1.includes('is the 1% that was left') && same(x1[0], now) && same(x1.at(-1)!, mid))
-          : !(c1.includes(` is ${100 - f}% of the price after the rise, so 1% of it is £`) && c1.includes(` ÷ ${100 - f} = £`)
-            && c1.includes(', and 100% is 100 × £') && same(x1[0], now)
+          ? !(c1.includes('is the 1% of it that was left') && same(x1[0], now) && same(x1.at(-1)!, mid))
+          : !(c1.includes(` is ${100 - f}% of it, so 1% of it is £`) && c1.includes(` ÷ ${100 - f} = £`)
+            && c1.includes(', and 100% of it is 100 × £') && same(x1[0], now)
             && same(x1[2], now / (100 - f)) && same(x1[2], mid / 100) && same(x1.at(-1)!, mid))) {
           problems.push(`${where}: "${c1}"`)
         }
-        // "£975 is 100% + 50% = 150% of the price before both … 1% is £975 ÷ 150 = £6.50, and 100% is £650."
+        // "£660 is 100% + 20% = 120% of it. The red part is the rise — 20% of the price before both, not of £660. …"
         const x2 = exactly(c2)
-        if (!c2.includes(`is 100% + ${r}% = ${100 + r}% of the price before both`) || !same(x2[0], mid)
-          || !same(x2[2], before / 100) || !same(x2.at(-1)!, before)) problems.push(`${where}: "${c2}"`)
-        // The percentages added, and why they miss: the fall was of the price after the rise.
-        const net = r - f
-        if (!c3.includes(`The price before both changes is £`) || !c3.includes(`fall was ${f}% of `)
-          || !c3.includes(net === 0 ? 'says nothing changed' : `one change of ${net > 0 ? `+${net}` : `−${-net}`}%`)) {
-          problems.push(`${where}: "${c3}"`)
+        if (!c2.includes(`is 100% + ${r}% = ${100 + r}% of it. The red part is the rise — ${r}% of the price before both, not of £`)
+          || !same(x2[0], mid) || !same(x2[1], mid) || !same(x2[3], before / 100) || !same(x2.at(-1)!, before)) {
+          problems.push(`${where}: "${c2}"`)
         }
       }
     }
     expect(problems.slice(0, 10)).toEqual([])
   }, 60_000)
 
-  /** Every pair of changes, every scenario: four bars, each built from the 1% above it. */
-  it('draws the bars named, the changes on their ends, worked back through 1% twice, for every pair of changes', () => {
+  /** Every pair of changes, every scenario: three bars, each built from the 1% of it the bar above gives. */
+  it('draws the bars named, the changes on their ends, each worked out under itself through 1%, for every pair of changes', () => {
     /** Amounts past the penny too: "£7.315", "£1,083.555". */
     const exactly = (s: string) => [...s.matchAll(/£([\d,]+(?:\.\d+)?)/g)].map(m => Number(m[1].replace(/,/g, '')))
     const same = (a: number, b: number) => Math.abs(a - b) < 1e-6
-    // Where the bars sit: the price now, after the rise, before both, and the percentages added.
-    const TOP = 190
-    const MID = 140
-    const LOW = 80
-    const TRAP = 20
+    // Where the bars sit: the price now, after the rise, before both.
+    const TOP = 150
+    const MID = 110
+    const LOW = 40
+    const RED = /fill="#f44336"/
     const problems: string[] = []
     let checked = 0
     for (const stage of stages(3)) {
@@ -704,8 +714,6 @@ describe('section 4: two changes, one at a time', () => {
         const top = (mid * (100 - f)) / 100
         const midPounds = (before * mid) / 100
         const nowPounds = (before * top) / 100
-        const net = r - f
-        const wrong = (top * 100) / (100 + net)
         const labels = g.labels ?? []
         const said = (text: string, ls: GridLabel[] = labels) => ls.find(l => l.text === text)
         // Each bar named over it.
@@ -713,6 +721,7 @@ describe('section 4: two changes, one at a time', () => {
         if (!now || !same(exactly(now.text)[0], nowPounds) || now.y !== TOP + 20 || !((now.dy ?? 0) < 0)) {
           problems.push(`${where}: "${now?.text}"`)
         }
+        const nowSaid = now?.text.slice('price now: '.length)
         const midName = said('price after the rise')
         const lowName = said('price before both')
         if (midName?.y !== MID + 20 || lowName?.y !== LOW + 20 || !((midName.dy ?? 0) < 0) || !((lowName.dy ?? 0) < 0)) {
@@ -725,51 +734,41 @@ describe('section 4: two changes, one at a time', () => {
         if (!rise || rise.y !== MID + 10 || extent(rise, g.x.step)[0] < mid) problems.push(`${where}: the rise "${rise?.text}"`)
         // Pounds and pence, or exact past them: never "£76.8".
         for (const l of labels) if (/£[\d,]+\.\d(?!\d)/.test(l.text)) problems.push(`${where}: "${l.text}"`)
-        // Nothing left to find on the last step.
+        // Nothing left to find on the last step, and no percentages added.
         if (said('?')) problems.push(`${where}: a "?" on the finished figure`)
-        // 1% of the price after the rise, under the price now — after a 99%
-        // fall, the price now IS that 1%.
-        const one1 = labels.find(l => l.y === TOP && (l.dy ?? 0) > 0)
+        if (labels.some(l => /added/.test(l.text))) problems.push(`${where}: the percentages added are still drawn`)
+        // Under each bar found, its own working, every line "of it": what the
+        // bar above is of it, 1% of it, 100% of it.
+        const lines = (y: number) => labels.filter(l => l.y === y && (l.dy ?? 0) > 0).sort((p, q) => (p.dy ?? 0) - (q.dy ?? 0))
+        const midLines = lines(MID)
         if (f === 99) {
-          if (!one1 || one1.text !== `${now?.text.slice('price now: '.length)} is the 1% that was left`) problems.push(`${where}: "${one1?.text}"`)
-        } else if (!one1 || !one1.text.includes(` is ${100 - f}%, so 1% = `) || !one1.text.includes(` ÷ ${100 - f} = `)) {
-          problems.push(`${where}: first 1% "${one1?.text}"`)
+          const [l1, l3] = midLines
+          if (midLines.length !== 2 || l1.text !== `${nowSaid} is the 1% of it that was left`
+            || !l3.text.startsWith(`100% of it = 100 × ${nowSaid} = £`)
+            || !same(exactly(l3.text)[1], midPounds)) {
+            problems.push(`${where}: under the middle bar ${JSON.stringify(midLines.map(l => l.text))}`)
+          }
         } else {
-          const [a0, a1, a2] = exactly(one1.text)
-          if (!same(a0, nowPounds) || !same(a1, nowPounds) || !same(a2, midPounds / 100)) problems.push(`${where}: "${one1.text}"`)
+          const [l1, l2, l3] = midLines
+          if (midLines.length !== 3 || l1.text !== `${nowSaid} is ${100 - f}% of it`
+            || !l2.text.startsWith(`1% of it = ${nowSaid} ÷ ${100 - f} = £`) || !same(exactly(l2.text)[1], midPounds / 100)
+            || !l3.text.startsWith('100% of it = 100 × £') || !same(exactly(l3.text)[0], midPounds / 100)
+            || !same(exactly(l3.text)[1], midPounds)) {
+            problems.push(`${where}: under the middle bar ${JSON.stringify(midLines.map(l => l.text))}`)
+          }
         }
-        // Under the middle bar: its 100%, then what it is of the price before both.
-        const midLines = labels.filter(l => l.y === MID && (l.dy ?? 0) > 0).sort((p, q) => (p.dy ?? 0) - (q.dy ?? 0))
-        const [m100, one2] = midLines
-        if (midLines.length !== 2 || !m100.text.startsWith('100% = 100 × ')) {
-          problems.push(`${where}: under the middle bar ${JSON.stringify(midLines.map(l => l.text))}`)
-        } else {
-          const [b0, b1] = exactly(m100.text)
-          if (!same(b0, midPounds / 100) || !same(b1, midPounds)) problems.push(`${where}: "${m100.text}"`)
-          const [c0, c1, c2] = exactly(one2.text)
-          if (!one2.text.includes(` is ${mid}%, so 1% = `) || !one2.text.includes(` ÷ ${mid} = `)
-            || !same(c0, midPounds) || !same(c1, midPounds) || !same(c2, before / 100)) problems.push(`${where}: "${one2.text}"`)
-        }
-        // Under the bottom bar: the price before both.
-        const lowLines = labels.filter(l => l.y === LOW && (l.dy ?? 0) > 0)
-        const [low100] = lowLines
-        if (lowLines.length !== 1 || !low100.text.startsWith('100% = 100 × ')
-          || !same(exactly(low100.text)[0], before / 100) || !same(exactly(low100.text)[1], before)) {
+        const lowLines = lines(LOW)
+        const [k1, k2, k3] = lowLines
+        if (lowLines.length !== 3 || !k1.text.endsWith(` is ${mid}% of it`) || !same(exactly(k1.text)[0], midPounds)
+          || !k2.text.startsWith('1% of it = £') || !k2.text.includes(` ÷ ${mid} = £`)
+          || !same(exactly(k2.text)[0], midPounds) || !same(exactly(k2.text)[1], before / 100)
+          || !k3.text.startsWith('100% of it = 100 × £') || !same(exactly(k3.text)[0], before / 100) || !same(exactly(k3.text)[1], before)) {
           problems.push(`${where}: under the bottom bar ${JSON.stringify(lowLines.map(l => l.text))}`)
         }
-        // The trap, over a bar of its own.
-        const trap = labels.find(l => l.y === TRAP + 20)
-        const wrongPounds = (nowPounds * 100) / (100 + net)
-        const exactWrong = same(wrongPounds * 100, Math.round(wrongPounds * 100))
-        if (!trap || !trap.text.startsWith(`the % added, ${net === 0 ? '0' : net > 0 ? `+${net}` : `−${-net}`}%: `)
-          || Math.abs(amounts(trap.text)[0] - wrongPounds) > 0.005 + 1e-9 || trap.text.includes('≈') === exactWrong
-          || amounts(trap.text)[1] !== before || !((trap.dy ?? 0) < 0)) {
-          problems.push(`${where}: "${trap?.text}" for ${wrongPounds}`)
-        }
-        // Adding the percentages always comes out short, and the figure shows it.
-        if (!(wrong < 100 - 1e-9)) problems.push(`${where}: the percentages added are not short`)
-        // The finished figure is the last step: every bar there and still, and
-        // only the trap coming in.
+        // Nothing under the price now: its working is under the price it finds.
+        if (lines(TOP).length) problems.push(`${where}: working under the price now`)
+        // The finished figure is the last step: the bars before it still, and
+        // the rise turning red, the firm edge and the price before both coming in.
         const rects = rectsOf(g)
         const has = (x: number, y: number, w: number, attrs: RegExp, moving = false) =>
           // Widths are written to 4 places.
@@ -777,13 +776,10 @@ describe('section 4: two changes, one at a time', () => {
         const DASHED = /stroke-dasharray/
         const EMPTY = /fill="none"/
         if (!has(0, TOP, top, /fill-opacity="0.14"/) || !has(top, TOP, mid - top, DASHED)
-          || !has(0, MID, mid, EMPTY) || !has(0, MID, mid, /fill-opacity="0.14"/) || !has(0, MID, 100, EMPTY)
-          || !has(0, LOW, 100, EMPTY) || !has(0, LOW, 100, /fill-opacity="0.5"/)
-          || !has(0, TRAP, wrong, /stroke="#f44336"[^]*stroke-dasharray/, true) || rects.length !== 8) {
+          || !has(0, MID, mid, EMPTY) || !has(0, MID, mid, /fill-opacity="0.14"/) || !has(0, MID, 100, EMPTY, true)
+          || !has(100, MID, r, RED, true) || !has(0, LOW, 100, EMPTY) || !has(0, LOW, 100, /fill-opacity="0.5"/, true)
+          || rects.length !== 8) {
           problems.push(`${where}: the finished figure is ${JSON.stringify(rects.map(q => [q.x, q.y, q.w, !!q.anim]))}`)
-        }
-        if (labels.some(l => l !== trap && l.appear !== undefined) || trap?.appear === undefined) {
-          problems.push(`${where}: on the last step only the trap should come in`)
         }
         // Stepped through (review, 2026-12-08): each step adds its own move,
         // on its own clock, over what the steps before it left, still.
@@ -798,35 +794,37 @@ describe('section 4: two changes, one at a time', () => {
         const order = [t(now?.text), t(fall?.text), t('price after the rise')]
         if (s0.r.length !== 4 || s0.l.length !== 6 || qs.length !== 2 || order.some(x => x === undefined)
           || !(order[0]! < order[1]! && order[1]! < order[2]!) || qs.some(q => q.appear !== order[2])
-          || t('price before both') !== order[2] || s0.r.filter(q => q.anim).length !== 3) {
+          || t('price before both') !== order[2] || s0.r.filter(q => q.anim).length !== 3 || s0.r.some(q => RED.test(q.attrs))) {
           problems.push(`${where}: step 1 draws ${JSON.stringify(s0.l.map(l => [l.text, l.appear]))}`)
         }
-        // 2: 1% of the price after the rise, then that price grown into its outline.
+        // 2: what the price now is of the price after the rise, 1% of it, then
+        // it grown into its outline, then 100% of it.
         const s1 = step(1)
-        const e1 = growsIn(s1.r, MID, mid, said(one1?.text ?? '', s1.l)?.appear, said(m100?.text ?? '', s1.l)?.appear)
-        const moving1 = s1.l.filter(l => l.appear !== undefined).map(l => l.text)
-        if (e1 || s1.r.length !== 5 || s1.r.filter(q => q.anim).length !== 1
-          || moving1.length !== 2 || s1.l.filter(l => l.text === '?').length !== 1 || said('?', s1.l)?.y !== LOW + 10) {
-          problems.push(`${where}: step 2 ${e1 ?? JSON.stringify(moving1)}`)
+        const appearOf = (ls: GridLabel[], l?: GridLabel) => (l ? ls.find(x => x.text === l.text)?.appear : undefined)
+        const [m1, m2, m3] = f === 99 ? [midLines[0], midLines[0], midLines[1]] : midLines
+        const e1 = growsIn(s1.r, MID, mid, appearOf(s1.l, m2), appearOf(s1.l, m3))
+        const moving1 = s1.l.filter(l => l.appear !== undefined)
+        if (e1 || s1.r.length !== 5 || s1.r.filter(q => q.anim).length !== 1 || s1.r.some(q => RED.test(q.attrs))
+          || moving1.length !== (f === 99 ? 2 : 3) || !(appearOf(s1.l, m1)! <= appearOf(s1.l, m2)!)
+          || s1.l.filter(l => l.text === '?').length !== 1 || said('?', s1.l)?.y !== LOW + 10) {
+          problems.push(`${where}: step 2 ${e1 ?? JSON.stringify(moving1.map(l => l.text))}`)
         }
-        // 3: the firm edge, the rise and 1% of the price before both, then that price grown.
-        const s2 = step(2)
-        const e2 = growsIn(s2.r, LOW, 100, said(one2?.text ?? '', s2.l)?.appear, said(low100?.text ?? '', s2.l)?.appear)
-        const ring = s2.r.find(q => q.y === MID && q.w === 100 && EMPTY.test(q.attrs))
-        if (e2 || !ring || !/attributeName="opacity"/.test(ring.anim) || s2.r.some(q => q.y === MID && /attributeName="width"/.test(q.anim))
-          || said(rise?.text ?? '', s2.l)?.appear === undefined || said('?', s2.l) || s2.r.length !== 7
-          || said(m100?.text ?? '', s2.l)?.appear !== undefined || said(trap?.text ?? '', s2.l)) {
-          problems.push(`${where}: step 3 ${e2 ?? JSON.stringify(s2.l.map(l => [l.text, l.appear]))}`)
+        // 3 (the last): the firm edge, the rise red and named, then the price before both.
+        const e2 = growsIn(rects, LOW, 100, appearOf(labels, k2), appearOf(labels, k3))
+        const redAt = rects.find(q => RED.test(q.attrs))
+        if (e2 || !redAt || !/attributeName="opacity"/.test(redAt.anim) || rise?.appear === undefined
+          || !(appearOf(labels, k1)! < appearOf(labels, k2)!) || rects.some(q => q.y === MID && /attributeName="width"/.test(q.anim))
+          || [now, fall, midName, lowName, ...midLines].some(l => l?.appear !== undefined)) {
+          problems.push(`${where}: step 3 ${e2 ?? JSON.stringify(labels.map(l => [l.text, l.appear]))}`)
         }
         // Each bar marked in tenths of the price before it — the price now
         // across the fall on its end too, so the part left is counted in tenths.
-        const lines = (y: number) => [...g.background.matchAll(new RegExp(`<line x1="([\\d.]+)" y1="${y}"`, 'g'))].map(m => Number(m[1]))
+        const marks = (y: number) => [...new Set([...g.background.matchAll(new RegExp(`<line x1="([\\d.]+)" y1="${y}"`, 'g'))].map(m => Number(m[1])))]
         const want = (step: number, end: number) => Array.from({ length: 20 }, (_, k) => (k + 1) * step).filter(x => x < end - 1e-6)
         const match = (got: number[], exp: number[]) => got.length === exp.length && got.every((x, k) => Math.abs(x - exp[k]) < 1e-3)
-        if (!match(lines(TOP), want(mid / 10, mid))) problems.push(`${where}: price now marked ${lines(TOP)}`)
-        if (!match(lines(MID), want(10, mid))) problems.push(`${where}: price after the rise marked ${lines(MID)}`)
-        if (!match(lines(LOW), want(10, 100))) problems.push(`${where}: price before marked ${lines(LOW)}`)
-        problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
+        if (!match(marks(TOP), want(mid / 10, mid))) problems.push(`${where}: price now marked ${marks(TOP)}`)
+        if (!match(marks(MID), want(10, mid))) problems.push(`${where}: price after the rise marked ${marks(MID)}`)
+        if (!match(marks(LOW), want(10, 100))) problems.push(`${where}: price before marked ${marks(LOW)}`)
         for (const s of [0, 1, 2]) {
           const gs = c.render!([v], 0, undefined, s)
           problems.push(...overlaps(gs).map(o => `${where} step ${s + 1}: ${o}`), ...offFigure(gs).map(o => `${where} step ${s + 1}: ${o}`))
