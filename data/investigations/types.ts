@@ -199,8 +199,12 @@ export type Control = {
    * With `inputs`: the boxes are separate AMOUNTS in this unit, not a ratio —
    * each is named and followed by the unit ("flour = [ ] g"), with no colons
    * between. Proportion's two stocks are not a ratio, and colons said they were.
+   *
+   * One unit per box, in order, when the boxes are different KINDS of amount:
+   * a rate and a time, "rate = [ ] % a year  time = [ ] years" (growth and
+   * decay, 2026-12-07).
    */
-  inputUnit?: string
+  inputUnit?: string | readonly string[]
   /**
    * A rule the boxes must keep TOGETHER, which no one box's domain can say —
    * Cara needing more parts than Amy. null when the value is fine, else what
