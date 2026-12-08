@@ -306,8 +306,7 @@ describe('buildDailyDigestEmail', () => {
       { id: '6aa3a9e1-4aa7-4b86-94ea-1e49904ce58a', daysSincePractised: 2 },
       { id: 'bf08febf-b457-4087-a517-7a6695b37ca7', daysSincePractised: null },
     ],
-    founderSeatsLeft: 98,
-    founderSeatCap: 100,
+    examPasses: 3,
   }
 
   it('leads the subject with the date and the three numbers that matter', () => {
@@ -339,7 +338,7 @@ describe('buildDailyDigestEmail', () => {
 
   it('lists paid access by id prefix only, with how long since each last practised', () => {
     const { text, html } = buildDailyDigestEmail(input)
-    expect(text).toContain('2 active · founder seats left: 98 of 100')
+    expect(text).toContain('2 active · exam passes held: 3')
     expect(text).toContain('6aa3a9e1 — last practised 2 days ago')
     expect(text).toContain('bf08febf — no practice recorded')
     expect(text).not.toContain('6aa3a9e1-4aa7')
@@ -349,7 +348,7 @@ describe('buildDailyDigestEmail', () => {
   it('says so when more payers exist than are listed, and when nobody is paying', () => {
     expect(buildDailyDigestEmail({ ...input, paidCount: 14 }).text).toContain('…and 12 more')
     const none = buildDailyDigestEmail({ ...input, paidCount: 0, paid: [] }).text
-    expect(none).toContain('0 active · founder seats left: 98 of 100')
+    expect(none).toContain('0 active · exam passes held: 3')
     expect(none).not.toContain('…and')
   })
 

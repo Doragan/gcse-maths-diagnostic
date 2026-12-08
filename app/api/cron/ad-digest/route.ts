@@ -77,6 +77,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true, sent: true, day: input.dateLabel,
     traffic, students, totalStudents: input.totalStudents,
-    paidCount: input.paidCount, founderSeatsLeft: input.founderSeatsLeft,
+    paidCount: input.paidCount, examPasses: input.examPasses,
   })
 }
