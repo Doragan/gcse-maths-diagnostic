@@ -20,6 +20,7 @@ import { skillsById } from '../skills/skillGraph'
 import { investigatePath, skillPath, slugToSkillId } from '../skills/slug'
 import { briefedSkillIds, getBriefing } from '../../data/skillBriefings'
 import { getInvestigation } from '../../data/investigations'
+import { TUTOR_PLAN } from '../tutorPlan'
 
 export const SITE_NAME = 'Mathsense'
 
@@ -177,9 +178,9 @@ export function aboutMetadata(): Metadata {
 
 export function forTeachersMetadata(): Metadata {
   return buildPageMetadata({
-    title: 'For teachers and tutors: where each student needs help',
+    title: 'For teachers and tutors: free GCSE maths tools',
     description:
-      'A diagnostic and personalised practice for students, and clear insight into their progress '
-      + 'for you, so you can focus your teaching where it counts.',
+      'Free for teachers and tutors: live class sessions with no pupil logins, self-marking homework '
+      + `and feedback sheets. ${TUTOR_PLAN.price} a ${TUTOR_PLAN.period} covers ${TUTOR_PLAN.coveredSeats} students.`,
   })
 }
