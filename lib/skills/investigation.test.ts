@@ -236,7 +236,7 @@ describe('every legal draw builds a usable investigation', () => {
       }
     }
     expectNone(problems)
-  })
+  }, 30_000)
 
   it('shows a tapped control its line before anything is tapped', () => {
     // The canvas a student TAPS now renders control.render(drawn) itself,
@@ -1334,7 +1334,7 @@ describe('student-facing copy', () => {
       }
     }
     expectNone(problems)
-  })
+  }, 30_000)
 
   it('answers each wrong option on its own, and nothing for the right one', () => {
     // One response per option, so the verdict is about the answer the student

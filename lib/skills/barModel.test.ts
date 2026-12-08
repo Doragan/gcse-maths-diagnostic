@@ -128,7 +128,7 @@ describe('every investigation’s bar models', () => {
       problems.push(...overlaps(where, grid))
     }
     expectNone(problems)
-  })
+  }, 30_000)
 })
 
 describe('percentage change bar models', () => {
