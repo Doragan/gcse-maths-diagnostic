@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import SiteNav from '../../components/SiteNav'
+import SiteFooter from '../../components/SiteFooter'
 import { dashboardPath, useAccountNav } from '../../lib/useAccountNav'
 import { trackEvent } from '../../lib/analytics'
 import { colors, font, radius } from '../../lib/styles'
@@ -68,6 +69,18 @@ export default function ForTeachersPage() {
               Get in touch
             </Link>
           </div>
+          {/* /guide is written for exactly this reader and was linked from no
+              public page; /demo was only reachable from further down. */}
+          <p style={{ fontSize: font.base, color: colors.textSecondary, margin: '22px 0 0', lineHeight: 1.6 }}>
+            <Link href="/demo" onClick={() => trackEvent('teacher_hero_tour_clicked')} style={{ color: colors.primary, fontWeight: '600' }}>
+              Take the 10-minute tour
+            </Link>
+            {' '}or read the{' '}
+            <Link href="/guide" onClick={() => trackEvent('teacher_hero_guide_clicked')} style={{ color: colors.primary, fontWeight: '600' }}>
+              15-minute quick start
+            </Link>
+            {' '}— written for tutors as well as teachers.
+          </p>
         </div>
       </section>
 
@@ -455,21 +468,7 @@ export default function ForTeachersPage() {
         </div>
       </section>
 
-      {/* ── Footer ───────────────────────────────────────────────────────────── */}
-      <footer style={{ background: '#0f172a', padding: '32px 24px', textAlign: 'center' as const }}>
-        <div style={{ display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: '16px' }}>
-          <Link href="/" style={{ fontSize: font.xl, fontWeight: '800', color: '#ffffff', textDecoration: 'none', letterSpacing: '-0.02em' }}>Mathsense</Link>
-          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' as const, justifyContent: 'center' }}>
-            <Link href="/" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Home</Link>
-            <Link href="/mark" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Mark a paper</Link>
-            <Link href="/diagnostic" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Student diagnostic</Link>
-            <Link href="/student" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Student login</Link>
-            <Link href="/privacy" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Privacy</Link>
-            <Link href="/terms" style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm }}>Terms</Link>
-          </div>
-          <p style={{ fontSize: font.sm, color: 'rgba(255,255,255,0.3)', margin: 0 }}>© 2026 Mathsense</p>
-        </div>
-      </footer>
+      <SiteFooter />
 
     </div>
   )

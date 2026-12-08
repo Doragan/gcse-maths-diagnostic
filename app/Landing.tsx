@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import SiteNav from '../components/SiteNav'
+import SiteFooter from '../components/SiteFooter'
 import { dashboardPath, useAccountNav } from '../lib/useAccountNav'
 import { trackEvent } from '../lib/analytics'
 import { investigatePath } from '../lib/skills/slug'
@@ -729,7 +730,7 @@ export default function Landing({ demoPool, demoQuestion }: {
               </p>
               <p style={{ fontSize: font.sm, color: colors.textHint, margin: '0 0 16px' }}>🔥 3 weeks</p>
               <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: 0, lineHeight: 1.6 }}>
-                Ten questions a week — about one sitting. Miss a week and you pick up where you left off,
+                Ten questions a week, spread over two days. Miss a week and you pick up where you left off,
                 not back at zero.
               </p>
             </div>
@@ -863,36 +864,7 @@ export default function Landing({ demoPool, demoQuestion }: {
         </div>
       </section>
 
-      {/* ── Footer ─────────────────────────────────────────────────────────────── */}
-      <footer style={{ background: '#0f172a', padding: '40px 24px' }}>
-        <div style={{
-          maxWidth: '720px',
-          margin: '0 auto',
-          display: 'flex',
-          flexDirection: 'column' as const,
-          alignItems: 'center',
-          gap: '20px',
-        }}>
-          <span style={{ fontSize: font.xl, fontWeight: '800', color: '#ffffff', letterSpacing: '-0.02em' }}>Mathsense</span>
-          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' as const, justifyContent: 'center' }}>
-            {[
-              { label: 'Free diagnostic', href: '/student/diagnostic' },
-              { label: 'Skills & exam briefings', href: '/skills' },
-              { label: 'Student login', href: '/student' },
-              { label: 'For teachers', href: '/for-teachers' },
-              { label: 'Privacy', href: '/privacy' },
-              { label: 'Terms', href: '/terms' },
-            ].map(({ label, href }) => (
-              <Link key={href} href={href} style={{ color: 'rgba(255,255,255,0.55)', textDecoration: 'none', fontSize: font.sm, fontWeight: '500' }}>
-                {label}
-              </Link>
-            ))}
-          </div>
-          <p style={{ fontSize: font.sm, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
-            © 2026 Mathsense. Built to help students succeed.
-          </p>
-        </div>
-      </footer>
+      <SiteFooter />
 
     </div>
   )

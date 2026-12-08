@@ -53,6 +53,23 @@ button {
   }
 }
 
+/* ── Public site nav (components/SiteNav.tsx) ─────────────────────────────── */
+/* Inline styles cannot hold a media query, so the phone layout lives here.     */
+/* At 375px the signed-out bar wrapped "For teachers" and "Log in" onto two     */
+/* lines and the button onto three. On a phone the secondary links go (they are */
+/* all in the footer), the button gets its short label, and nothing wraps.      */
+.site-nav a, .site-nav span { white-space: nowrap; }
+.site-nav-short { display: none; }
+
+@media (max-width: 600px) {
+  .site-nav { padding: 0 14px !important; }
+  .site-nav-links { gap: 2px !important; }
+  .site-nav-links a { padding-left: 8px !important; padding-right: 8px !important; }
+  .site-nav-wide-only { display: none !important; }
+  .site-nav-long { display: none; }
+  .site-nav-short { display: inline; }
+}
+
 /* ── Fraction notation in question text ───────────────────────────────────── */
 /* Question prompts are authored HTML (MultiPartQuestion.tsx renders them with  */
 /* dangerouslySetInnerHTML), and until now that vocabulary had no fractions —   */

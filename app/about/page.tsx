@@ -1,166 +1,106 @@
-"use client";
+'use client'
 
-import Link from "next/link";
-import SiteNav from "@/components/SiteNav";
+import Link from 'next/link'
+import SiteNav from '../../components/SiteNav'
+import SiteFooter from '../../components/SiteFooter'
+import { investigatedSkillIds } from '../../data/investigations'
+import { briefedSkillIds } from '../../data/skillBriefings'
+import { skillsById } from '../../lib/skills/skillGraph'
+import { colors, font, radius } from '../../lib/styles'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// About — what Mathsense is now.
+//
+// The old page said "We're starting with a diagnostic tool", and its list of
+// where we were going (unlimited practice with feedback, regular skill checks,
+// targeted tasks, feedback sheets) described things that had since shipped. It
+// also offered a Ko-fi donation beside a paid subscription, which reads as a
+// mixed message to a parent deciding whether to pay.
+//
+// Every count is read from the data, as the landing page does, so the page
+// cannot drift out of date again as content is added.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SKILL_COUNT = Object.keys(skillsById).length
+const LESSON_COUNT = investigatedSkillIds().length
+const BRIEFING_COUNT = briefedSkillIds().length
+
+const p: React.CSSProperties = { fontSize: font.md, lineHeight: 1.7, color: colors.textPrimary, margin: '0 0 14px' }
+const h2: React.CSSProperties = { fontSize: font['2xl'], fontWeight: '700', letterSpacing: '-0.01em', margin: '40px 0 12px' }
+const box: React.CSSProperties = {
+  background: colors.card, border: `1px solid ${colors.border}`, borderRadius: radius.lg, padding: '18px 20px',
+}
+const link: React.CSSProperties = { color: colors.primary, fontWeight: '600' }
 
 export default function AboutPage() {
   return (
-  <>
+    <div style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', background: '#f8fafc', minHeight: '100dvh', color: colors.textPrimary }}>
       <SiteNav />
-	
-    <main
-      style={{
-        padding: "40px 24px",
-        maxWidth: "720px",
-        margin: "0 auto",
-        lineHeight: "1.6",
-		background: "#ffffff",
-		borderRadius: "12px",
-		boxShadow: "0 4px 20px rgba(0,0,0,0.05)"
-      }}
-    >
-      <h1 style={{ marginBottom: "20px" }}>About Mathsense</h1>
 
-      <p style={{ marginBottom: "16px" }}>
-        Mathsense is built to help students and teachers understand maths more
-        clearly — by identifying gaps and showing what to do next.
-      </p>
-
-      <p style={{ marginBottom: "32px" }}>
-        We’re starting with a diagnostic tool that quickly highlights strengths
-        and weaknesses across GCSE Maths. Even at this early stage, we believe
-        it can make a real difference.
-      </p>
-
-      <hr
-        style={{
-          border: "none",
-          borderTop: "1px solid #e5e7eb",
-          margin: "32px 0",
-        }}
-      />
-
-      {/* Section: Where we're going */}
-      <section style={{ marginBottom: "40px" }}>
-        <h2
-          style={{
-            marginBottom: "20px",
-            color: "#1f3a8a",
-          }}
-        >
-          Where we’re going
-        </h2>
-
-        <div
-          style={{
-            padding: "18px",
-            background: "#f9fafb",
-            borderRadius: "10px",
-            marginBottom: "20px",
-          }}
-        >
-          <h3 style={{ marginBottom: "10px" }}>For Students</h3>
-          <ul style={{ paddingLeft: "20px", margin: 0 }}>
-            <li style={{ marginBottom: "6px" }}>Personalised learning paths</li>
-            <li style={{ marginBottom: "6px" }}>
-              Unlimited practice questions with instant, intelligent feedback
-            </li>
-            <li style={{ marginBottom: "6px" }}>
-              Regular skill checks to keep knowledge fresh
-            </li>
-            <li>Support for courses beyond GCSE Maths</li>
-          </ul>
-        </div>
-
-        <div
-          style={{
-            padding: "18px",
-            background: "#f9fafb",
-            borderRadius: "10px",
-          }}
-        >
-          <h3 style={{ marginBottom: "10px" }}>For Teachers and Tutors</h3>
-          <ul style={{ paddingLeft: "20px", margin: 0 }}>
-            <li style={{ marginBottom: "6px" }}>
-              Clear insight into individual students and whole classes
-            </li>
-            <li style={{ marginBottom: "6px" }}>
-              The ability to set targeted tasks
-            </li>
-            <li>
-              Tools to give feedback in your school’s preferred format
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <hr
-        style={{
-          border: "none",
-          borderTop: "1px solid #e5e7eb",
-          margin: "32px 0",
-        }}
-      />
-
-      {/* Section: Help shape */}
-      <section>
-        <h2
-          style={{
-            marginBottom: "20px",
-            color: "#1f3a8a",
-          }}
-        >
-          Help shape Mathsense
-        </h2>
-
-        <p style={{ marginBottom: "20px" }}>
-          We’re actively building and improving Mathsense, and feedback makes a
-          huge difference.
+      <main style={{ maxWidth: '720px', margin: '0 auto', padding: '48px 24px 72px' }}>
+        <h1 style={{ fontSize: font['3xl'], fontWeight: '800', letterSpacing: '-0.02em', margin: '0 0 14px' }}>
+          About Mathsense
+        </h1>
+        <p style={{ ...p, fontSize: font.lg, color: colors.textSecondary }}>
+          Mathsense is GCSE and International GCSE maths practice that knows the mistakes students
+          actually make. Get a question wrong and it tells you which mistake it was, not just that
+          the answer was wrong.
         </p>
 
-        <div
+        <h2 style={h2}>What&rsquo;s here</h2>
+        <div style={{ display: 'grid', gap: '12px' }}>
+          <div style={box}>
+            <p style={{ ...p, fontWeight: '700', margin: '0 0 6px' }}>Practice that names the mistake</p>
+            <p style={{ ...p, margin: 0, color: colors.textSecondary }}>
+              Questions for Foundation and Higher, with a worked explanation after every answer.
+              All {SKILL_COUNT} skills are tracked from &lsquo;not started&rsquo; to &lsquo;mastered&rsquo;.{' '}
+              <Link href="/practice" style={link}>Start practising</Link>
+            </p>
+          </div>
+          <div style={box}>
+            <p style={{ ...p, fontWeight: '700', margin: '0 0 6px' }}>Lessons and exam briefings</p>
+            <p style={{ ...p, margin: 0, color: colors.textSecondary }}>
+              {LESSON_COUNT} interactive lessons where you predict, try values and find the rule yourself,
+              and {BRIEFING_COUNT} exam briefings on how to spot a question and what it gets confused with.
+              More are being written.{' '}
+              <Link href="/skills" style={link}>See them all</Link>
+            </p>
+          </div>
+          <div style={box}>
+            <p style={{ ...p, fontWeight: '700', margin: '0 0 6px' }}>A track through the course</p>
+            <p style={{ ...p, margin: 0, color: colors.textSecondary }}>
+              Every skill in an order where each one comes after what it builds on, with the next one
+              to do picked out for you.{' '}
+              <Link href="/track" style={link}>See your track</Link>
+            </p>
+          </div>
+          <div style={box}>
+            <p style={{ ...p, fontWeight: '700', margin: '0 0 6px' }}>For teachers and tutors</p>
+            <p style={{ ...p, margin: 0, color: colors.textSecondary }}>
+              Run a lesson on the board with no pupil logins, turn a marked paper into feedback
+              sheets, and see which skills each student has secured.{' '}
+              <Link href="/for-teachers" style={link}>Find out more</Link>
+            </p>
+          </div>
+        </div>
+
+        <h2 style={h2}>Help shape it</h2>
+        <p style={p}>
+          Mathsense is being built with the teachers, tutors and students who use it. If something is
+          wrong, confusing or missing, that is the most useful thing you can tell us.
+        </p>
+        <Link
+          href="/contact?from=about"
           style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
+            display: 'inline-block', background: colors.primary, color: '#fff', padding: '12px 24px',
+            borderRadius: radius.md, fontSize: font.base, fontWeight: '700', textDecoration: 'none',
           }}
         >
-          <button
-            style={{
-              padding: "12px",
-              borderRadius: "8px",
-              background: "#f3f4f6",
-              color: "#111827",
-              border: "1px solid #d1d5db",
-              fontWeight: "600",
-              cursor: "pointer",
-            }}
-            onClick={() =>
-              window.open("https://ko-fi.com/mathsense", "_blank")
-            }
-          >
-            Donate to Mathsense
-          </button>
+          Get in touch →
+        </Link>
+      </main>
 
-          <Link
-            href="/contact?from=about"
-            style={{
-              padding: "12px",
-              borderRadius: "8px",
-              background: "#f3f4f6",
-              color: "#111827",
-              border: "1px solid #d1d5db",
-              fontWeight: "600",
-              cursor: "pointer",
-              textDecoration: "none",
-              textAlign: "center",
-            }}
-          >
-            Give Feedback / Get in Touch
-          </Link>
-        </div>
-      </section>
-    </main>
-	</>
-  );
+      <SiteFooter />
+    </div>
+  )
 }
