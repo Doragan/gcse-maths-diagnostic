@@ -162,8 +162,25 @@ export function decayBars(start: number, rate: number | undefined, years: number
   return barModelGrid({ x: AX_WHOLE, y: yAxis(years), bars, labels })
 }
 
-/** Section 2's graph: the years across, every one the boxes allow, so tries compare. */
+/** Section 2's stage axis: the years across, every one the boxes allow. Its graph fits each try (fitYears). */
 export const YEARS_AXIS: RenderedAxis = { min: 0, max: MAX_YEARS, step: 1, label: 'years' }
+
+/**
+ * The years across, fitted to one try: the shortest of 2, 5, 10 or 20 years
+ * that holds it, so the try is always at least half the width.
+ *
+ * Review round 3 (user, 2026-12-09): on an axis to the most the boxes allow,
+ * two years was a stub in the corner of the graph. Always 10 columns, so the
+ * picture keeps its size and shape — a grid draws at its container's width, so
+ * fewer columns would blow the words up, and the end label for 8 years at 25%
+ * (or 16 at 18%) is wider than 8 columns — and a short try gets finer ticks
+ * instead: tenths or halves of a year. The points stay on whole years.
+ */
+export function fitYears(years: number): RenderedAxis {
+  const [max, step] = ([[2, 0.2], [5, 0.5], [10, 1]] as const).find(([m]) => years <= m) ?? [GROWTH_YEARS, 2]
+  return { min: 0, max, step, label: 'years' }
+}
+
 export const THOUSAND = 1000
 
 /**
@@ -248,8 +265,9 @@ export const growthAxis = (start: number) => fitAxis((start * 1.25 ** GROWTH_YEA
  * a label for the dashed line's end ran across the curve.
  */
 export function growthGraph(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
-  const x = GROWTH_YEARS_AXIS
-  if (rate === undefined || years === undefined) return startOnly(start, x, fitAxis(2 * start))
+  if (rate === undefined || years === undefined) return startOnly(start, GROWTH_YEARS_AXIS, fitAxis(2 * start))
+  // Across to the try's own years (review round 3).
+  const x = fitYears(years)
   const v = yearByYear(start, rate, years)
   const each = Math.round(start * rate) / 100
   const simple = v.map((_, k) => start + k * each)
@@ -286,9 +304,10 @@ export const decayAxis = (start: number) => moneyAxis(start)
  * bars' bottom row does: a straight line, which hits £0.
  */
 export function decayGraph(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
-  const x = YEARS_AXIS
   const y = decayAxis(start)
-  if (rate === undefined || years === undefined) return startOnly(start, x, y)
+  if (rate === undefined || years === undefined) return startOnly(start, YEARS_AXIS, y)
+  // Across to the try's own years (review round 3).
+  const x = fitYears(years)
   const at = (val: number) => val / y.per
   const v = yearByYear(start, -rate, years)
   // Year 0 when the first bar starts to shrink; year k when the k-th has.
@@ -910,37 +929,22 @@ function stageHowLong(p: Params): Stage {
         if (drawn.some(passed)) return `That is ${passWord} ${money(target)} — but is it the first year that is? Try fewer years.`
         return `Not ${passWord} ${money(target)} yet. Try more years.`
       },
+      // The two rows either side, said as the answer (user, 2026-12-09).
+      found: () => `You now know that ${yearsWord(first - 1)} is not enough — ${money(value(first - 1))} is not `
+        + `${passWord} ${money(target)} — but ${yearsWord(first)} gives ${money(value(first))}, which is. So the `
+        + `answer is ${yearsWord(first)}.`,
     },
     observe: { headers: ['years', 'value', `${passWord} ${money(target)}?`] },
     conclude: {
-      // It opens on the answer the table has just found, so the try-it ends
-      // somewhere (review round 2, user, 2026-12-08: finding the two years
-      // either side "doesn't conclude the investigation"), then says how.
+      // The answer itself is said by `found`, under the table, so the rule is
+      // the method (review round 3, 2026-12-09: an answer slot here only
+      // copied the line above it).
       sentence: [
-        `So it is first worth ${passWord} ${money(target)} after `,
-        '. To find how many whole years it takes, work out the value for one number of years after another '
-          + 'until it ',
+        'To find how many whole years it takes, work out the value for one number of years after another until it ',
         ', and check that the year before ',
         '.',
       ],
       slots: [
-        {
-          options: [yearsWord(first), yearsWord(first - 1), yearsWord(simple)],
-          correct: 0,
-          diagnosis: [
-            '',
-            `After ${yearsWord(first - 1)} it is ${money(value(first - 1))} — your table's "not yet". It is the `
-              + `year after, ${first}, that it is first ${passWord} ${money(target)}.`,
-            falls
-              ? `After ${yearsWord(simple)} it is still ${money(value(simple))}, not yet ${passWord} `
-                + `${money(target)}. The same amount off every year would get there in ${yearsWord(simple)}, but `
-                + `each year's ${-rate}% is of a smaller value, so it takes longer: ${yearsWord(first)}.`
-              : `After ${yearsWord(simple)} it is ${money(value(simple))} — past ${money(target)}, but it already `
-                + `was after ${yearsWord(first)}. Adding the same amount every year would get there in `
-                + `${yearsWord(simple)}; each year's ${rate}% is of a bigger amount, so it gets there sooner.`,
-          ],
-          misconception: ['', 'stopped_one_step_early', 'simple_instead_of_compound'],
-        },
         {
           options: ['first gets past the target', 'is as close to the target as it gets'],
           correct: 0,

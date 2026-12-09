@@ -26,6 +26,20 @@ function stages(section: number): Stage[] {
 
 const pounds = (s: string) => Number(s.replace(/[^\d.]/g, ''))
 /** Every £ amount in a string, in order. */
+/**
+ * Review round 3 (user, 2026-12-09): two years was a stub in the corner of an
+ * axis to the most years allowed. The years across fit the try — the try over
+ * half the width — in 10 columns, so the picture keeps its size.
+ */
+function fitted(g: RenderedGrid, years: number, where: string): string[] {
+  const cols = Math.round((g.x.max - g.x.min) / g.x.step * 1e9) / 1e9
+  const out: string[] = []
+  if (g.x.max < years) out.push(`${where}: ${years} years off an axis to ${g.x.max}`)
+  if (years < g.x.max / 2) out.push(`${where}: ${years} years a stub of ${g.x.max}`)
+  if (!Number.isInteger(cols) || cols !== 10) out.push(`${where}: ${cols} columns`)
+  return out
+}
+
 const amounts = (s: string) => [...s.matchAll(/£([\d,]+(?:\.\d\d)?)/g)].map(m => pounds(m[1]))
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005 + 1e-9
 const askAmounts = (s: Stage) => amounts(s.ask)
@@ -99,6 +113,18 @@ describe('the arithmetic underneath', () => {
  * allow. `which` picks the figure — section 2 has its bars as the scene and a
  * line graph as the render.
  */
+/**
+ * Every animation's key times run from 0 to 1, never back. Anything else is
+ * invalid and a browser drops the whole animation: section 2's dots, whose
+ * lines start later, sat at the end before the line was drawn.
+ */
+function badKeyTimes(g: RenderedGrid): string[] {
+  return [...g.background.matchAll(/keyTimes="([^"]+)"/g)]
+    .map(m => m[1].split(';').map(Number))
+    .filter(k => k[0] !== 0 || k[k.length - 1] !== 1 || k.some((t, i) => i > 0 && t < k[i - 1]))
+    .map(k => `keyTimes ${k.join(';')}`)
+}
+
 function walkBars(
   section: number,
   check: (g: RenderedGrid, start: number, rate: number, years: number, where: string) => string[],
@@ -115,6 +141,7 @@ function walkBars(
       const where = `£${start}, ${rate}% for ${years}`
       problems.push(...check(g, start, rate, years, where))
       problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
+      problems.push(...badKeyTimes(g).map(o => `${where}: ${o}`))
       checked++
     }
   }
@@ -132,7 +159,8 @@ describe('section 1: interest on interest', () => {
       // Years across; the value up the side from £0, fitted to the try: the
       // end on the picture, filling most of it, in at most eight round steps.
       const top = g.y.max * per
-      if (g.x.min !== 0 || g.x.max !== GROWTH_YEARS || g.y.min !== 0) out.push(`${where}: axes`)
+      if (g.x.min !== 0 || g.y.min !== 0) out.push(`${where}: axes`)
+      out.push(...fitted(g, years, where))
       if (v[years] > top + 1e-9) out.push(`${where}: £${v[years]} is off the top, £${top}`)
       if (!(v[years] >= 0.6 * top)) out.push(`${where}: £${v[years]} fills too little of £${top}`)
       if (g.y.max / g.y.step > 8 || !Number.isInteger(Math.round(g.y.max / g.y.step * 1e9) / 1e9)) out.push(`${where}: ${g.y.max} in steps of ${g.y.step}`)
@@ -272,7 +300,8 @@ describe('section 2: losing value every year', () => {
       /** The drawing keeps 4 decimal places of the axis's unit: to 5p either way in £1000s. */
       const drawn = (a: number, b: number) => Math.abs(a - b) <= 0.00005 * per + 1e-9
       // Every year a whole number of years across, and the value up the side from 0 to the price new.
-      if (g.x.min !== 0 || g.x.max !== MAX_YEARS || g.y.min !== 0 || g.y.max * per !== start) out.push(`${where}: axes`)
+      if (g.x.min !== 0 || g.y.min !== 0 || g.y.max * per !== start) out.push(`${where}: axes`)
+      out.push(...fitted(g, years, where))
       // Five-figure ticks run into the axis label, so those are in £1000s.
       if ((start >= 10000) !== (per === THOUSAND)) out.push(`${where}: ${g.y.label} for £${start}`)
       // The car's line: one segment a year, through every year's value.
@@ -453,30 +482,41 @@ describe('section 4: how many years', () => {
     }
   })
 
-  it('concludes on the answer the table found, with each wrong year answered in its own numbers', () => {
+  it('says the answer under the table once both years either side are tried, in the student\'s own numbers', () => {
     for (const stage of stages(3)) {
       const [start, target] = askAmounts(stage)
       const [r] = askPercents(stage)
       const falls = /falls/.test(stage.ask)
       const rate = falls ? -r : r
       const m = 1 + rate / 100
-      const { first, simple } = crossing(start, rate, target)
+      const { first } = crossing(start, rate, target)
       const value = (n: number) => Math.round(start * m ** n * 100) / 100
       const word = (n: number) => `${n} year${n === 1 ? '' : 's'}`
+      const c = stage.control!
+      // The page shows it only where the rule opens: both years tried.
+      expect(c.found, stage.ask).toBeDefined()
+      expect(c.coverage([first - 1, first]), stage.ask).toBeNull()
+      const line = c.found!([first - 1, first])
+      // The year before, its value, and not there; the year, its value; the answer.
+      expect(line, stage.ask).toMatch(new RegExp(`^You now know that ${word(first - 1)} is not enough`))
+      expect(amounts(line), stage.ask).toEqual([value(first - 1), target, value(first)])
+      expect(line, stage.ask).toContain(`is not ${falls ? 'less' : 'more'} than`)
+      expect(line, stage.ask).toContain(`but ${word(first)} gives`)
+      expect(line, stage.ask).toMatch(new RegExp(`So the answer is ${word(first)}\.$`))
+    }
+  })
+
+  it('concludes on the method, not the answer the line above already said', () => {
+    for (const stage of stages(3)) {
       const { sentence, slots } = stage.conclude!
-      expect(sentence[0], stage.ask).toBe(`So it is first worth ${falls ? 'less' : 'more'} than ${stage.ask.match(/£[\d,]+(?=\?)/)![0]} after `)
-      const [answer] = slots
-      expect(answer.options, stage.ask).toEqual([word(first), word(first - 1), word(simple)])
-      expect(answer.correct).toBe(0)
-      // The year before: its own value, and still not there.
-      expect(amounts(answer.diagnosis[1])[0], stage.ask).toBe(value(first - 1))
-      expect(answer.diagnosis[1], stage.ask).toMatch(/^After \d+ years? it is £/)
-      // Simple interest's year: its own value, which side of the target it is, and the right answer.
-      expect(amounts(answer.diagnosis[2])[0], stage.ask).toBe(value(simple))
-      expect(answer.diagnosis[2], stage.ask).toContain(falls ? 'not yet' : `already was after ${word(first)}`)
-      expect(answer.diagnosis[2], stage.ask).toContain(falls ? 'so it takes longer' : 'so it gets there sooner')
-      // The sentence has one gap per slot.
+      expect(sentence.join(' '), stage.ask).not.toMatch(/£/)
       expect(sentence.length, stage.ask).toBe(slots.length + 1)
+      for (const slot of slots) {
+        expect(slot.correct).toBe(0)
+        expect(slot.diagnosis.slice(1).every(d => d.length > 0), stage.ask).toBe(true)
+      }
+      expect(slots[0].options[0]).toBe('first gets past the target')
+      expect(slots[1].options[0]).toBe('has not got past it yet')
     }
   })
 })

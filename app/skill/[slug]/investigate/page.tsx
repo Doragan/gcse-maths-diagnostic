@@ -1183,6 +1183,11 @@ export default function InvestigatePage() {
                           </table>
                         </div>
                       )}
+                      {/* Under the table it summed up: what the tries settled,
+                          once they have settled it. */}
+                      {stage.control?.found && st.drawn.length > 0 && !concludeGate(stage, st.drawn) && (
+                        <p style={styles.found} aria-live="polite">{prose(stage.control.found(st.drawn))}</p>
+                      )}
                     </>
                   )}
 
@@ -1666,6 +1671,16 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '5px 11px', fontSize: font.sm, fontFamily: 'inherit', fontStyle: 'italic',
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, background: colors.card,
     color: colors.textSecondary, cursor: 'pointer',
+  },
+  found: {
+    margin: 0,
+    padding: '12px 14px',
+    fontSize: font.base,
+    color: colors.successText,
+    background: colors.successLight,
+    border: `1px solid ${colors.successBorder}`,
+    borderLeft: `4px solid ${colors.successBorder}`,
+    borderRadius: radius.sm,
   },
   tableWrap: { overflowX: 'auto' },
   table: { borderCollapse: 'collapse', fontSize: font.base, minWidth: '100%' },
