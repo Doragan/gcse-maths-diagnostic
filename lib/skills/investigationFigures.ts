@@ -847,7 +847,13 @@ export function distanceTimeGrid(opts: {
       const rx = n(R * x.step / CELL)
       const ry = n(R * y.step / CELL)
       const [ex, ey] = pts[pts.length - 1]
-      const keys = (i: 0 | 1): [number, number][] => pts.map((p, k) => [times[k], p[i]])
+      // From 0, waiting at the start if the trace starts later: key times
+      // that do not begin at 0 are invalid, and a browser drops the whole
+      // animation — the dot sat at the end of a line not drawn yet.
+      const keys = (i: 0 | 1): [number, number][] => [
+        ...(times[0] > 0 ? [[0, pts[0][i]] as [number, number]] : []),
+        ...pts.map((p, k): [number, number] => [times[k], p[i]]),
+      ]
       const fill = tr.style === 'live'
         ? `fill="${colors.primary}"`
         : 'fill="currentColor" fill-opacity="0.45"'

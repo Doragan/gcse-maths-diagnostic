@@ -205,6 +205,16 @@ export type Control = {
    */
   coverage: (drawn: readonly number[]) => string | null
   /**
+   * What the tries have settled, said under the table once `coverage` is
+   * satisfied — the answer the trying was for, in the student's own numbers.
+   *
+   * For a control whose trying FINDS something: growth and decay's "how many
+   * years" closes in on a year from both sides, and the table alone left the
+   * student to say what it meant (review, 2026-12-09: "doesn't really sum it
+   * up"). Absent where the trying shows a pattern for the rule to name.
+   */
+  found?: (drawn: readonly number[]) => string
+  /**
    * Several numbers instead of one — a ratio, typed `a : b` or `a : b : c`
    * in a box each, named here in order. `domain` then applies to each.
    *
