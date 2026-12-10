@@ -10,6 +10,7 @@ import { solvingLinearEquationsInvestigation } from './solvingLinearEquations'
 import { fractionalAndNegativeIndicesInvestigation } from './fractionalAndNegativeIndices'
 import { reversePercentageInvestigation } from './reversePercentage'
 import { growthAndDecayInvestigation } from './growthAndDecay'
+import { inverseProportionInvestigation } from './inverseProportion'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Registry of authored investigations.
@@ -40,6 +41,7 @@ export const investigations: Record<string, Investigation> = {
   [fractionalAndNegativeIndicesInvestigation.skillId]: fractionalAndNegativeIndicesInvestigation,
   [reversePercentageInvestigation.skillId]: reversePercentageInvestigation,
   [growthAndDecayInvestigation.skillId]: growthAndDecayInvestigation,
+  [inverseProportionInvestigation.skillId]: inverseProportionInvestigation,
 }
 
 export const getInvestigation = (skillId: string): Investigation | null =>

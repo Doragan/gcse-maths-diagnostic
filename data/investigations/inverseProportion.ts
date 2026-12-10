@@ -1,0 +1,924 @@
+import type { Block, Investigation, Params, Stage } from './types'
+import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
+import { CELL } from '../../lib/questions/gridSvg'
+import { barModelGrid, distanceTimeGrid, fitLabel, type BarModel, type Trace } from '../../lib/skills/investigationFigures'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Inverse proportion — the tenth investigation (doc 35 §6: "more workers, less
+// time: the product stays fixed").
+//
+// One mistake accounts for nearly every coded trap on this skill: treating it
+// as ordinary proportion, so that more workers take MORE days. The briefing
+// (data/skillBriefings/inverseProportion.ts) says so, and the papers agree. So
+// the four sections are the four ways the papers set it:
+//
+//   1. More workers, less time — the job is a fixed number of worker-days, so
+//      workers × days never changes. Find the job, then share it out.
+//   2. How many workers? — the same job read backwards, from a deadline. The
+//      workers needed come out as a decimal, and they round UP, however small
+//      the decimal: a whole worker fewer finishes late.
+//   3. Direct or inverse? — the same numbers in two questions, a tank filled
+//      and a flow of water, give two answers. Double one amount: if the other
+//      halves, it is inverse (the product is fixed); if it doubles, direct.
+//      The Foundation tick-boxes ask exactly this.
+//   4. The graph (Higher) — y = k ÷ x, a curve that never meets the axes.
+//
+// The picture for sections 1 and 2 is the job as squares, one for each worker
+// for each day: a row of squares per worker. Shared among more workers, the
+// same squares make more, shorter rows — the area is the job, and it does not
+// change. The powers (y = k ÷ x²) are proportion_with_powers, its own skill,
+// so they are not a section here.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Section checks ──────────────────────────────────────────────────────────
+
+/**
+ * "It takes a workers d days to build a wall. Working at the same rate, how
+ * many days would it take b workers?" (d3, published). Section 1 exactly; its
+ * traps are direct proportion and the worker-days left undivided.
+ */
+const Q_WALL = '7fcbc0e9-4cc0-4eda-9a30-4ce4d2c00632'
+/**
+ * "It takes a workers d days to build a wall. It must be built in T days. How
+ * many workers are needed?" (d3, DRAFT — scripts/draft-inverse-proportion.ts).
+ * Its traps are rounding down, the unrounded number, the division the wrong
+ * way round, the job left undivided and direct proportion.
+ */
+const Q_HOW_MANY = '10d8d4b8-00f8-4297-97d0-ba710fa6c6ac'
+/** "Which of these is an example of inverse proportion?" (d2, multiple choice, DRAFT). */
+const Q_WHICH_INVERSE = '90641907-9071-42b3-83b2-0e481c49bf01'
+/**
+ * "Sam works out that b workers take t days, assuming they work at the same
+ * rate. Some of them work more slowly. Will the job take…" (d2, multiple
+ * choice, DRAFT) — the same-rate assumption the Foundation tick-boxes ask about.
+ */
+const Q_SLOWER = 'b44795f3-39c5-49fd-9f48-cb61c64b5173'
+/** "y is inversely proportional to x. When x = a, y = b. Find y when x = c." (d3, published) */
+const Q_FIND_Y = 'd4fac2d4-b873-4233-a6c5-05dd2955997a'
+/** "y is inversely proportional to x. x is multiplied by n. What happens to y?" (d3, multiple choice, DRAFT) */
+const Q_X_DOUBLED = '5ce5574c-85d8-46c7-a2a7-635a41084d4f'
+/**
+ * The handover (d4, DRAFT): workers who leave part-way through a job — the job
+ * as worker-days, what is done, and the rest shared among fewer workers.
+ */
+const Q_LEAVE = '2c9cceb0-6698-4a58-82dc-d4d963cf8897'
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const exact = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
+/** A number to two places, with "…" when it does not stop there: 3.43…, 4.8, 12. */
+export function num(x: number): string {
+  return exact(x) ? String(+x.toFixed(2)) : `${x.toFixed(2)}…`
+}
+const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
+const workers = (n: number) => `${n} ${plural(n, 'worker')}`
+const daysWord = (x: number) => `${num(x)} ${x === 1 ? 'day' : 'days'}`
+
+// ─── The job as squares ──────────────────────────────────────────────────────
+//
+// One square for each worker for each day: a row of squares per worker, the
+// rows stacked from the top. The squares are the same size on every try in a
+// section, so the job — the area — visibly stays the same while its shape
+// changes. The longest row a section can draw is WIDE units long.
+
+/** 12 squares across, 336 viewBox units: the widest the page shows at full size. */
+const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
+const WIDE = 66
+/** Room above the rows for one line of words, and below them for two. */
+const ABOVE = 7
+const BELOW = 14
+
+/** A y axis tall enough for `rows` rows of squares `s` high. Steps match x's, as a bar model needs. */
+function rowsAxis(rows: number, s: number): RenderedAxis {
+  return { min: 0, max: Math.ceil((rows * s + ABOVE + BELOW) / AX.step) * AX.step, step: AX.step, label: '' }
+}
+
+/** When the rows start to move, and how long each move takes, in seconds. */
+const MOVE_AT = 0.3
+const MOVE = 0.8
+
+/** One row: a worker's days. */
+type Row = {
+  /** Its length in days, as drawn at the end. */
+  days: number
+  fill: 'light' | 'shaded'
+  /** From this many days, over [start, end] seconds. */
+  grow?: { from: number; start: number; end: number }
+  appear?: number
+}
+
+/**
+ * Rows of squares hanging from the same top edge, with the words above and
+ * below. `outline` draws a dashed rectangle — the job as it was first done —
+ * and `guide` a dashed deadline.
+ */
+function rowsFigure(opts: {
+  s: number
+  rows: readonly Row[]
+  /** Extra rows drawn over the first ones, in the same places: a second try at the same job. */
+  over?: readonly Row[]
+  outline?: { rows: number; days: number }
+  guide?: { days: number; text: string }
+  head?: { text: string; appear?: number }
+  foot?: readonly { text: string; appear?: number }[]
+}): RenderedGrid {
+  const { s } = opts
+  const count = Math.max(opts.rows.length, opts.over?.length ?? 0, opts.outline?.rows ?? 0)
+  const y = rowsAxis(count, s)
+  const top = y.max - ABOVE
+  const bottom = top - count * s
+  const bars: BarModel[] = []
+  const draw = (rows: readonly Row[]) => rows.forEach((r, j) => {
+    const w = r.days * s
+    bars.push({
+      y: top - (j + 1) * s,
+      height: s,
+      pieces: [{
+        from: 0,
+        to: w,
+        fill: r.fill,
+        ...(r.grow ? { grow: { from: r.grow.from * s, start: r.grow.start, end: r.grow.end } } : {}),
+      }],
+      // A divider at the end of every whole day: the squares to count.
+      dividers: Array.from({ length: Math.ceil(Math.max(r.days, r.grow?.from ?? 0)) }, (_, k) => (k + 1) * s),
+      // On the bar, not the piece, so its dividers wait for it too.
+      ...(r.appear !== undefined ? { appear: r.appear } : {}),
+    })
+  })
+  draw(opts.rows)
+  if (opts.over) draw(opts.over)
+  if (opts.outline) {
+    const h = opts.outline.rows * s
+    bars.push({ y: top - h, height: h, pieces: [{ from: 0, to: opts.outline.days * s, fill: 'removed' }] })
+  }
+  const labels: GridLabel[] = []
+  // The words centre on the widest thing drawn: the rows, as they start or end, or the outline.
+  const widest = Math.max(
+    ...opts.rows.map(r => Math.max(r.days, r.grow?.from ?? 0)),
+    ...(opts.over ?? []).map(r => r.days),
+    opts.outline?.days ?? 0,
+  ) * s
+  const guides = opts.guide ? [{ x: opts.guide.days * s, from: bottom - 1, to: top }] : []
+  if (opts.head) {
+    const x = opts.guide ? opts.guide.days * s : widest / 2
+    labels.push({
+      x: fitLabel(x, opts.head.text, AX), y: top, text: opts.head.text, dy: -6,
+      ...(opts.head.appear !== undefined ? { appear: opts.head.appear } : {}),
+    })
+  }
+  ;(opts.foot ?? []).forEach((f, k) => labels.push({
+    x: fitLabel(widest / 2, f.text, AX), y: bottom, text: f.text, dy: k === 0 ? 15 : 29,
+    ...(f.appear !== undefined ? { appear: f.appear } : {}),
+  }))
+  return barModelGrid({ x: AX, y, bars, guides, labels })
+}
+
+/**
+ * Section 1: the job of `n` workers × `d` days, shared among `v` workers.
+ *
+ * The rows that stay move first and the rest follow, so the work is seen to
+ * MOVE: shared among more workers, the old rows shrink and then the new ones
+ * grow to the same length; among fewer, the rows that go shrink away and then
+ * the rest grow to take their share.
+ */
+export function shareFigure(n: number, d: number, v: number, s: number): RenderedGrid {
+  const k = n * d
+  const L = k / v
+  const first = { start: MOVE_AT, end: MOVE_AT + MOVE }
+  const then = { start: MOVE_AT + MOVE + 0.2, end: MOVE_AT + 2 * MOVE + 0.2 }
+  const done = v === n ? MOVE_AT : then.end
+  const rows: Row[] = []
+  if (v >= n) {
+    for (let j = 0; j < n; j++) rows.push({ days: L, fill: 'shaded', ...(v > n ? { grow: { from: d, ...first } } : {}) })
+    for (let j = n; j < v; j++) rows.push({ days: L, fill: 'shaded', grow: { from: 0, ...then }, appear: then.start })
+  } else {
+    for (let j = 0; j < v; j++) rows.push({ days: L, fill: 'shaded', grow: { from: d, ...then } })
+    // The rows that go: shrinking to nothing before the rest take on their work.
+    for (let j = v; j < n; j++) rows.push({ days: 0, fill: 'shaded', grow: { from: d, ...first } })
+  }
+  return rowsFigure({
+    s,
+    rows,
+    outline: { rows: n, days: d },
+    head: { text: `${workers(v)}: ${daysWord(L)} each`, appear: done },
+    foot: [
+      { text: `${v} × ${num(L)} = ${k} worker-days`, appear: done },
+      { text: `dashed: the ${k} worker-days as ${workers(n)} did them` },
+    ],
+  })
+}
+
+/** Section 1 before the job is shared: the rows as given, then counted. */
+export function givenFigure(n: number, d: number, s: number, counted: boolean): RenderedGrid {
+  const k = n * d
+  return rowsFigure({
+    s,
+    rows: Array.from({ length: n }, () => ({ days: d, fill: 'light' as const })),
+    // Counted: the rows fill in one at a time, a worker's days each.
+    over: counted
+      ? Array.from({ length: n }, (_, j) => ({ days: d, fill: 'shaded' as const, appear: MOVE_AT + 0.35 * j }))
+      : undefined,
+    head: { text: `${workers(n)}, ${daysWord(d)} each` },
+    foot: counted
+      ? [
+        { text: 'one square for each worker for each day', appear: MOVE_AT },
+        { text: `${n} × ${d} = ${k} worker-days`, appear: MOVE_AT + 0.35 * n },
+      ]
+      : [{ text: 'one row of squares for each worker' }],
+  })
+}
+
+/**
+ * Section 2: a job of `k` worker-days against a deadline of `T` days.
+ *
+ * The whole number of workers below k ÷ T is drawn first, its rows running
+ * past the deadline; then one more worker joins and every row is redrawn
+ * shorter, inside it. Where k ÷ T is whole, the rows end on the deadline.
+ */
+export function deadlineFigure(k: number, T: number, s: number): RenderedGrid {
+  const exactly = k / T
+  const down = Math.floor(exactly + 1e-9)
+  const up = Math.ceil(exactly - 1e-9)
+  const head = { text: `deadline: ${daysWord(T)}` }
+  if (down === up) {
+    return rowsFigure({
+      s,
+      rows: Array.from({ length: up }, () => ({ days: T, fill: 'shaded' as const, grow: { from: 0, start: MOVE_AT, end: MOVE_AT + MOVE } })),
+      guide: { days: T, text: head.text },
+      head,
+      foot: [{ text: `${workers(up)}: exactly ${daysWord(T)}, in time`, appear: MOVE_AT + MOVE }],
+    })
+  }
+  const late = MOVE_AT + MOVE
+  const joins = late + 0.6
+  return rowsFigure({
+    s,
+    // The workers rounded down, every row past the deadline.
+    rows: Array.from({ length: down }, () => ({ days: k / down, fill: 'light' as const, grow: { from: 0, start: MOVE_AT, end: late } })),
+    // One more, and every row inside it.
+    over: Array.from({ length: up }, () => ({ days: k / up, fill: 'shaded' as const, appear: joins })),
+    guide: { days: T, text: head.text },
+    head,
+    foot: [
+      { text: `${workers(down)}: ${daysWord(k / down)} each, too late`, appear: late },
+      { text: `${workers(up)}: ${daysWord(k / up)} each, in time`, appear: joins + 0.3 },
+    ],
+  })
+}
+
+// ─── The numbers, per section ────────────────────────────────────────────────
+//
+// Scenarios rather than free numbers, so every draw can be walked. A test holds
+// each one to having no answer that equals a number in its own question.
+
+/**
+ * Section 1: [workers, days, workers wanted]. Two with fewer workers wanted and
+ * two with more. Every answer, and the ordinary-proportion answer the trap
+ * gives, stops by two places. None is a wall section 1's check can draw (its
+ * workers are 2, 3, 4 or 6, its jobs 24, 36, 48 or 60 worker-days), so the
+ * check is never the question the section has just answered.
+ */
+export const S1 = [[5, 8, 4], [4, 10, 5], [5, 9, 3], [3, 10, 6]] as const
+/**
+ * Section 2: [workers, days, deadline]. The workers needed never come out
+ * whole, and always end in less than .5 — so rounding as usual rounds down,
+ * and is wrong.
+ */
+export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
+/** Section 3: [taps, minutes to fill (and litres a minute), taps wanted]. */
+export const S3 = [[4, 30, 6], [5, 12, 3], [2, 18, 3], [4, 15, 6]] as const
+/** Section 3's mistake: [pumps, hours, pumps wanted]. */
+export const JO = [[4, 9, 3], [5, 4, 2], [2, 9, 3], [5, 6, 4]] as const
+/** Section 4: the number every pair multiplies to. */
+export const S4 = [24, 36, 48, 60] as const
+
+/** The most workers a section 1 or 2 figure draws a row for. */
+export const MOST_WORKERS = 12
+/**
+ * The fewest. One worker would take the whole job as one row, so long that
+ * every other picture would shrink to fit it: two keeps the squares big enough
+ * to count. So every wall in section 1 starts with more than two workers.
+ */
+export const FEWEST_WORKERS = 2
+
+// ─── Stage 1: more workers, less time ────────────────────────────────────────
+
+function stageShare(p: Params): Stage {
+  const [n, d, m] = S1[p.s1]
+  const k = n * d
+  const ans = k / m
+  const fewer = m < n
+  const direct = (d * m) / n
+  const added = fewer ? d + (n - m) : d - (m - n)
+  // Squares sized so two workers' rows, the longest the box allows, fit.
+  const s = WIDE / (k / FEWEST_WORKERS)
+  return {
+    title: 'More workers, less time',
+    ask: `It takes ${workers(n)} ${d} days to build a wall. Working at the same rate, how long would it take `
+      + `${workers(m)}?`,
+    predict: {
+      prompt: `${workers(m)} would take…`,
+      on: {
+        kind: 'choice',
+        options: [daysWord(ans), daysWord(direct), daysWord(added)],
+        correct: 0,
+        wrong: [
+          '',
+          fewer
+            ? `${daysWord(direct)} is FEWER days for fewer workers, as if the time went down with the workers. But the `
+              + 'same wall shared among fewer people leaves each of them more of it to build.'
+            : `${daysWord(direct)} is MORE days for more workers, as if the time went up with the workers. But the `
+              + 'same wall shared among more people leaves each of them less of it to build.',
+          fewer
+            ? `${daysWord(added)} adds a day for each worker fewer, as if every worker were worth one day. A worker `
+              + `who is not there leaves all ${d} days of their share for the others.`
+            : `${daysWord(added)} takes a day off for each extra worker, as if every worker were worth one day. What `
+              + 'a worker saves depends on how much work there is to share.',
+        ],
+      },
+      right: `${daysWord(ans)}: ${fewer ? 'fewer workers, so longer' : 'more workers, so quicker'}.`,
+      explain: [
+        `The wall is ${n} × ${d} = ${k} worker-days of work: ${workers(n)} for ${d} days each.`,
+        `${workers(m)} share those ${k} worker-days: ${k} ÷ ${m} = ${daysWord(ans)} each.`,
+      ],
+    },
+    axes: { x: AX, y: rowsAxis(MOST_WORKERS, s) },
+    control: {
+      name: 'workers',
+      verb: 'try',
+      steps: [
+        'The wall as it was built',
+        'Count the squares: the size of the job',
+        'Then share the same job among your workers',
+      ],
+      stepCaptions: (drawn, current) => {
+        const v = drawn[current] ?? m
+        return [
+          `${workers(n)}, ${d} days each: a row of squares for each worker`,
+          `${n} rows of ${d}: ${k} squares, one for each worker for each day`,
+          `The same ${k} squares shared among ${workers(v)}`,
+        ]
+      },
+      render: (drawn, current, _before, step = 2) => {
+        if (step === 0) return givenFigure(n, d, s, false)
+        if (step === 1) return givenFigure(n, d, s, true)
+        return shareFigure(n, d, drawn[current] ?? m, s)
+      },
+      prompt: `The same wall, built by as many workers as you like. Step through the picture to see the job as `
+        + 'squares, then change the number of workers and watch the same squares shared out.',
+      hint: `Any whole number of workers from ${FEWEST_WORKERS} to ${MOST_WORKERS}.`,
+      domain: { min: FEWEST_WORKERS, max: MOST_WORKERS, step: 1 },
+      suggest: [FEWEST_WORKERS, 2 * n <= MOST_WORKERS ? 2 * n : MOST_WORKERS],
+      label: v => workers(v),
+      row: v => [String(v), num(k / v), `${v} × ${num(k / v)} = ${k}`],
+      coverage: drawn => {
+        const more = drawn.some(v => v > n)
+        const less = drawn.some(v => v < n)
+        if (more && less) return null
+        return more
+          ? `Now try fewer workers than ${n}.`
+          : less ? `Now try more workers than ${n}.` : `Try more workers than ${n}, and fewer.`
+      },
+    },
+    observe: { headers: ['workers', 'days', 'workers × days'] },
+    conclude: {
+      sentence: [
+        'Sharing the same job among more workers makes the time go ',
+        '. To find the time, first work out the job: ',
+        '. Then ',
+        '.',
+      ],
+      slots: [
+        {
+          options: ['down', 'up'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'More workers share out the same squares, so every row is shorter: in your table, the days fell '
+            + 'as the workers rose.',
+          ],
+          misconception: ['', 'direct_instead_of_inverse'],
+        },
+        {
+          options: ['the number of workers × the number of days', 'the number of days ÷ the number of workers'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `${d} ÷ ${n} is part of one worker's days, not the job. The job is every worker's days put together: `
+            + `${n} rows of ${d} squares.`,
+          ],
+          misconception: ['', ''],
+        },
+        {
+          options: ['divide it by the new number of workers', 'multiply it by the new number of workers'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `${k} × ${m} would take longer than one worker alone, who takes ${k} days. The workers share the job, `
+            + 'so each takes an equal part of it.',
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: 'Every worker does the same amount each day, so the wall is a fixed number of worker-days — the '
+        + 'squares in the picture. More workers share the squares out, so each has fewer days of them: twice '
+        + 'the workers, half the time. That is why workers × days came out the same on every row of your table.',
+    },
+    naming: {
+      term: 'inverse proportion',
+      means: 'Two amounts are in inverse proportion when one goes up as the other goes down, and multiplying '
+        + `them always gives the same number: the "workers × days" column in your table, ${k} on every row.`,
+      elsewhere: '*Inverse* means turned the other way, from the Latin *inversus*, turned over. Builders price '
+        + 'jobs in the unit you have been counting: a job of 50 person-days takes 5 people 10 days, or 10 people 5.',
+      onThePaper: 'The question rarely says "inverse proportion". It says "working at the same rate": "It takes '
+        + '5 painters 12 days to paint a school. How long would it take 6 painters?" The method mark is for the '
+        + 'size of the job, 60 worker-days.',
+    },
+    check: [
+      {
+        questionId: Q_WALL,
+        because: 'The section exactly: workers, days and the time for another number of workers. Its traps are '
+          + 'ordinary proportion and the worker-days left undivided.',
+      },
+    ],
+  }
+}
+
+// ─── Stage 2: how many workers? ──────────────────────────────────────────────
+
+/** The longest row a section 2 figure draws: the workers rounded down, at any deadline the control allows. */
+function longestRow(k: number, lo: number, hi: number): number {
+  let most = 0
+  for (let T = lo; T <= hi; T++) most = Math.max(most, k / Math.floor(k / T + 1e-9))
+  return most
+}
+
+/**
+ * The deadlines section 2 allows: no more than MOST_WORKERS workers needed, and
+ * at least 3 — longer deadlines draw rows so long that the squares shrink.
+ */
+export const deadlineDomain = (k: number) => ({ min: Math.ceil(k / MOST_WORKERS), max: Math.floor(k / 3), step: 1 })
+
+function stageDeadline(p: Params): Stage {
+  const [n, d, T] = S2[p.s2]
+  const k = n * d
+  const exactly = k / T
+  const up = Math.ceil(exactly)
+  const down = Math.floor(exactly)
+  const domain = deadlineDomain(k)
+  const s = WIDE / longestRow(k, domain.min, domain.max)
+  const needed = (t: number) => Math.ceil(k / t - 1e-9)
+  // Two to suggest: a deadline the job divides into exactly, and one it does not.
+  const divides = Array.from({ length: domain.max - domain.min + 1 }, (_, j) => domain.min + j)
+  const whole = divides.find(t => t !== T && Number.isInteger(k / t))!
+  const notWhole = divides.find(t => t !== T && t !== whole && !Number.isInteger(k / t))!
+  return {
+    title: 'Workers for a deadline',
+    ask: `It takes ${workers(n)} ${d} days to build a wall. It has to be built in ${T} days. Working at the same `
+      + 'rate, how many workers are needed?',
+    predict: {
+      prompt: `To finish in ${T} days, they need…`,
+      on: {
+        kind: 'choice',
+        options: [workers(up), workers(down), `${num(exactly)} workers`],
+        correct: 0,
+        wrong: [
+          '',
+          `${workers(down)} rounds ${num(exactly)} to the nearest whole number. But with fewer workers than `
+            + `${num(exactly)}, each of them has more than ${T} days of work: the wall would be late.`,
+          `${num(exactly)} workers is the number that would finish exactly on time. But nobody can send part of a `
+            + 'worker: the answer has to be a whole number of people.',
+        ],
+      },
+      right: `${workers(up)}: ${down} would not finish in time.`,
+      explain: [
+        `The wall is ${n} × ${d} = ${k} worker-days of work.`,
+        `Done in ${T} days, that takes ${k} ÷ ${T} = ${num(exactly)} workers.`,
+        `${workers(down)} would each take ${k} ÷ ${down} = ${daysWord(k / down)}, past the ${T} days; `
+          + `${workers(up)} take ${k} ÷ ${up} = ${daysWord(k / up)}.`,
+      ],
+    },
+    // As many rows as the shortest deadline needs: the most this figure ever draws.
+    axes: { x: AX, y: rowsAxis(needed(domain.min), s) },
+    control: {
+      name: 'deadline',
+      verb: 'try',
+      render: (drawn, current) => deadlineFigure(k, drawn[current] ?? T, s),
+      prompt: 'The same wall, with a deadline of your own. Change how many days it has to be built in, and watch '
+        + 'how many workers it takes to finish in time.',
+      hint: `Any whole number of days from ${domain.min} to ${domain.max}.`,
+      domain,
+      suggest: [whole, notWhole],
+      label: t => `${daysWord(t)}`,
+      row: t => [String(t), num(k / t), String(needed(t)), daysWord(k / needed(t))],
+      coverage: drawn => {
+        if (!drawn.some(t => !Number.isInteger(k / t))) return 'Try a deadline the job does not divide into exactly.'
+        if (!drawn.some(t => k / t - Math.floor(k / t) < 0.5 && !Number.isInteger(k / t))) {
+          return 'Now find a deadline where the exact number of workers ends in less than .5. Which way does it '
+            + 'round?'
+        }
+        if (!drawn.some(t => Number.isInteger(k / t))) return 'Now try a deadline the job divides into exactly.'
+        return null
+      },
+    },
+    observe: { headers: ['days allowed', 'workers exactly', 'workers needed', 'done in'] },
+    conclude: {
+      sentence: [
+        'To find how many workers are needed, work out ',
+        ', then round ',
+        '.',
+      ],
+      slots: [
+        {
+          options: ['the job ÷ the days allowed', 'the days allowed ÷ the job'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `${T} ÷ ${k} is less than 1, and the wall needs more than one worker. The job is shared out over the days: `
+            + `${k} worker-days ÷ ${T} days.`,
+          ],
+          misconception: ['', 'divided_the_wrong_way_round'],
+        },
+        {
+          options: ['up, even when the decimal is small', 'to the nearest whole number'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `To the nearest, ${num(exactly)} is ${down}, and ${workers(down)} take ${daysWord(k / down)}: past the `
+            + `${T}-day deadline. Needing any part of a worker more means one more whole worker.`,
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: 'The job ÷ the days allowed is how many workers would finish exactly on time. When it is not a whole '
+        + 'number, the whole number below it is too few: each of those workers has more than the days allowed to '
+        + 'do. One more worker means finishing a little early, never late.',
+    },
+    naming: {
+      label: 'Worth knowing',
+      term: 'round up for people',
+      means: 'When the answer is a number of people, machines or coaches, the question decides which way to round, '
+        + 'not the decimal. In your table, "workers needed" is always the whole number at or above "workers exactly".',
+      elsewhere: 'A school trip does the same sum for coaches: 4.1 coaches of pupils means booking 5.',
+      onThePaper: '"How many machines are needed to finish the order in 5 days?" The final mark is for the whole '
+        + 'number; a decimal, or a number rounded down, does not get it.',
+    },
+    check: [
+      {
+        questionId: Q_HOW_MANY,
+        because: 'The section exactly: a job, a deadline, and the workers needed. Its traps are rounding down, the '
+          + 'unrounded number and the division the wrong way round.',
+      },
+    ],
+  }
+}
+
+// ─── Stage 3: direct or inverse? ─────────────────────────────────────────────
+
+function stageTell(p: Params): Stage {
+  const [a, t, b] = S3[p.s3]
+  // The same numbers in both questions: a tank filled, and a flow.
+  const fill = (v: number) => (a * t) / v
+  const flow = (v: number) => (t * v) / a
+  const F = fill(b)
+  const W = flow(b)
+  const fewer = b < a
+  const minutes = (x: number) => `${num(x)} ${x === 1 ? 'minute' : 'minutes'}`
+  const [jp, jh, jq] = JO[p.s3]
+  const jOne = jh / jp
+  const jAns = (jp * jh) / jq
+  const pumps = (x: number) => `${x} ${plural(x, 'pump')}`
+  const jo: Block = {
+    kind: 'mistake',
+    label: 'Spot the mistake',
+    intro: 'Jo worked this one out like this. Which is the first line that is wrong?',
+    start: `${pumps(jp)} empty a pond in ${jh} hours. Working at the same rate, how long would ${pumps(jq)} take?`,
+    lines: [
+      { move: 'The pond', line: `${pumps(jp)} take ${jh} hours to empty it` },
+      { move: 'One pump', line: `one pump takes ${jh} ÷ ${jp} = ${num(jOne)} hours` },
+      { move: `${pumps(jq)}`, line: `${pumps(jq)} take ${jq} × ${num(jOne)} = ${num(jq * jOne)} hours` },
+    ],
+    wrongAt: 1,
+    notHere: [
+      'That one is right: it is what the question says. The slip comes later.',
+      '',
+      `${jq} × ${num(jOne)} is ${num(jq * jOne)}, so that follows from the line before. The slip is earlier.`,
+    ],
+    reason: {
+      prompt: 'What went wrong in that line?',
+      options: [
+        `One pump on its own takes LONGER than ${pumps(jp)}, not less: it has the whole pond to empty`,
+        `It should be ${jh} ÷ ${jq}, for the ${pumps(jq)} in the question`,
+        `${jh} ÷ ${jp} is not ${num(jOne)}`,
+      ],
+      correct: 0,
+      wrong: [
+        '',
+        `${jh} ÷ ${jq} still divides the time by the pumps. The pumps share the pond, so the time and the pumps `
+          + 'go opposite ways.',
+        `${jh} ÷ ${jp} is ${num(jOne)}: the sum is right. It was the wrong sum to do.`,
+      ],
+      misconception: ['', 'direct_instead_of_inverse', ''],
+    },
+    fix: [
+      `One pump does the work of ${jp === 2 ? 'both' : `all ${jp}`}, so it takes ${jp} × ${jh} = ${jp * jh} hours.`,
+      `${pumps(jq)} share that: ${jp * jh} ÷ ${jq} = ${num(jAns)} hours, ${jq < jp ? 'longer' : 'quicker'} than `
+        + `${pumps(jp)}, as ${jq < jp ? 'fewer' : 'more'} pumps should be.`,
+    ],
+  }
+  return {
+    title: 'Direct or inverse',
+    ask: `${a} taps fill a tank in ${t} minutes. ${a} taps let out ${t} litres of water a minute. Working at the same `
+      + `rate, what happens with ${b} taps?`,
+    predict: {
+      prompt: `With ${b} taps, it takes…`,
+      on: {
+        kind: 'choice',
+        options: [
+          `${minutes(F)} to fill the tank, and ${num(W)} litres a minute`,
+          `${minutes(W)} to fill the tank, and ${num(W)} litres a minute`,
+          `${minutes(F)} to fill the tank, and ${num(F)} litres a minute`,
+        ],
+        correct: 0,
+        wrong: [
+          '',
+          `${minutes(W)} treats the tank like the flow: ${fewer ? 'fewer taps, less' : 'more taps, more'} of it. But `
+            + `the tank is a fixed amount for the taps to share, so ${fewer ? 'fewer taps take longer' : 'more taps fill it sooner'}.`,
+          `${num(F)} litres a minute treats the flow like the tank. But every tap lets out its own water each minute, `
+            + `so ${fewer ? 'fewer taps let out less' : 'more taps let out more'}.`,
+        ],
+      },
+      right: `${minutes(F)} and ${num(W)} litres a minute: the same numbers, two different answers.`,
+      explain: [
+        `The tank: ${a} taps × ${t} minutes = ${a * t} tap-minutes to fill it, so ${b} taps take ${a * t} ÷ ${b} `
+          + `= ${minutes(F)}.`,
+        `The flow: one tap lets out ${t} ÷ ${a} = ${num(t / a)} litres a minute, so ${b} taps let out ${b} × `
+          + `${num(t / a)} = ${num(W)} litres a minute.`,
+      ],
+    },
+    control: {
+      name: 'taps',
+      prompt: `The same tank and the same taps, ${a} of them filling it in ${t} minutes and letting out ${t} litres a `
+        + 'minute. Change the number of taps, and compare what happens to each.',
+      hint: `Any whole number of taps from 1 to ${MOST_WORKERS}.`,
+      domain: { min: 1, max: MOST_WORKERS, step: 1 },
+      suggest: [2 * a <= MOST_WORKERS ? 2 * a : 1, a % 2 === 0 ? a / 2 : 1],
+      label: v => `${v} ${plural(v, 'tap')}`,
+      row: v => [String(v), num(fill(v)), String(a * t), num(flow(v)), num(t / a)],
+      coverage: drawn => {
+        if (new Set(drawn).size < 2) return 'Try a second number of taps, and compare the two rows.'
+        const tried = new Set(drawn)
+        if (!drawn.some(v => tried.has(2 * v))) {
+          return 'Now try double one of your numbers of taps, and see what each column does.'
+        }
+        return null
+      },
+    },
+    observe: { headers: ['taps', 'minutes to fill', 'taps × minutes', 'litres a minute', 'litres ÷ taps'] },
+    blocks: [jo],
+    conclude: {
+      sentence: [
+        'Double one amount and see what the other does. If it ',
+        ', the two are in inverse proportion: ',
+        ' stays the same.',
+      ],
+      slots: [
+        {
+          options: ['halves', 'doubles too'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'That is the flow: twice the taps, twice the litres a minute. Amounts that grow together are in direct '
+            + 'proportion.',
+          ],
+          misconception: ['', 'direct_instead_of_inverse'],
+        },
+        {
+          options: ['one × the other', 'one ÷ the other'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'One ÷ the other stays the same for the flow, litres ÷ taps: that is direct proportion. For the tank it '
+            + 'was taps × minutes, the size of the job.',
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: 'In inverse proportion the two amounts share out something fixed — a tank to fill, a wall to build — '
+        + 'so their product is that fixed amount, and twice one leaves half as much for the other. It holds only '
+        + 'while every tap or worker goes at the same rate. In direct proportion each one adds the same amount, so '
+        + 'the two grow together and one ÷ the other is fixed.',
+    },
+    naming: {
+      term: 'direct proportion',
+      means: 'The other kind: two amounts that grow together, so one ÷ the other is always the same, like the '
+        + '"litres ÷ taps" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
+      elsewhere: 'Prices, recipes and maps are direct proportion. Inverse proportion turns up wherever something '
+        + 'fixed is shared out: workers and days, taps and a tank, speed and the time for one journey.',
+      onThePaper: 'A tick-box often asks which statement is true, or whether a new answer is more or less than an '
+        + 'old one. Double one amount in your head, and see which way the other goes.',
+    },
+    check: [
+      {
+        questionId: Q_WHICH_INVERSE,
+        because: 'The section as the tick-box asks it: four situations, and which one is inverse proportion. The '
+          + 'others grow together, or are not proportion at all.',
+      },
+      {
+        questionId: Q_SLOWER,
+        note: 'This one asks what happens when the workers do not all work at the same rate.',
+        because: 'The other Foundation tick-box: the same-rate assumption, and which way the answer moves when '
+          + 'it fails.',
+      },
+    ],
+  }
+}
+
+// ─── Stage 4: the graph (Higher) ─────────────────────────────────────────────
+
+const GRAPH_X: RenderedAxis = { min: 0, max: 12, step: 1, label: 'x' }
+const graphY = (k: number): RenderedAxis => ({ min: 0, max: k, step: k / 12, label: 'y' })
+
+/** The points of y = k ÷ x from `from` to `to`, close enough together to read as a curve. */
+function curve(k: number, from: number, to: number, n = 40): [number, number][] {
+  return Array.from({ length: n + 1 }, (_, j) => {
+    const x = from + ((to - from) * j) / n
+    return [x, k / x]
+  })
+}
+
+/** Whether the tries so far show the whole shape: a small x, a large one, and three in all. */
+export const shapeShown = (drawn: readonly number[]) =>
+  new Set(drawn).size >= 3 && drawn.some(x => x <= 2) && drawn.some(x => x >= 8)
+
+/**
+ * Section 4: every point tried, the live one sliding along the curve from the
+ * one shown before it, with dashed legs down to each axis. Once the tries show
+ * the whole shape, the curve itself is drawn through them, dashed.
+ */
+export function graphFigure(k: number, drawn: readonly number[], current: number, before?: number): RenderedGrid {
+  const x = GRAPH_X
+  const y = graphY(k)
+  const v = drawn[current]
+  const traces: Trace[] = []
+  const labels: GridLabel[] = []
+  const legs: { from: readonly [number, number]; to: readonly [number, number]; appear?: number }[] = []
+  if (shapeShown(drawn)) traces.push({ points: curve(k, 1, x.max), style: 'dashed' })
+  let at = 0
+  if (v !== undefined) {
+    const from = before !== undefined && drawn[before] !== undefined ? drawn[before] : v
+    const path = from === v ? [[v, k / v], [v, k / v]] as [number, number][] : curve(k, from, v, 24)
+    at = from === v ? 0.01 : 1.2
+    traces.push({ points: path, times: path.map((_, j) => (at * j) / (path.length - 1)), style: 'live' })
+    legs.push({ from: [v, 0], to: [v, k / v], appear: at }, { from: [0, k / v], to: [v, k / v], appear: at })
+    const text = `x = ${num(v)}, y = ${num(k / v)}: ${num(v)} × ${num(k / v)} = ${k}`
+    labels.push({ x: fitLabel(x.max / 2, text, x), y: y.max, text, dy: 12, appear: at })
+  }
+  const grid = distanceTimeGrid({ x, y, traces, legs, labels })
+  // The other tries, as faint dots that stay.
+  const R = 4
+  const rx = +(R * x.step / CELL).toFixed(4)
+  const ry = +(R * y.step / CELL).toFixed(4)
+  const dots = drawn
+    .filter((_, j) => j !== current)
+    .map(t => `<ellipse data-dot="ghost" cx="${+t.toFixed(4)}" cy="${+(k / t).toFixed(4)}" rx="${rx}" ry="${ry}" `
+      + 'fill="currentColor" fill-opacity="0.45"/>')
+    .join('')
+  return { ...grid, background: dots + grid.background }
+}
+
+function stageGraph(p: Params): Stage {
+  const k = S4[p.s4]
+  const ys = [1, 2, 3, 4].map(x => k / x)
+  return {
+    title: 'The graph (Higher)',
+    ask: `Higher only. y is inversely proportional to x, and every pair multiplies to ${k}: x × y = ${k}. If you plot `
+      + 'the points (x, y), what shape do they make?',
+    predict: {
+      prompt: 'Plotted, the points make…',
+      on: {
+        kind: 'choice',
+        options: [
+          'a curve: steep at first, then flatter and flatter',
+          'a straight line sloping down',
+          'a straight line through (0, 0), sloping up',
+        ],
+        correct: 0,
+        wrong: [
+          '',
+          'A straight line would drop by the same amount for every 1 across. These points drop by less and less, '
+            + 'so they bend.',
+          'A line through (0, 0) sloping up is direct proportion: y growing with x. Here y gets smaller as x grows.',
+        ],
+      },
+      right: 'A curve, steep at first and then flatter and flatter.',
+      explain: [
+        `When x = 1, y = ${ys[0]}; when x = 2, y = ${ys[1]}; when x = 3, y = ${ys[2]}; when x = 4, y = ${ys[3]}.`,
+        `Each 1 across, y drops by less: ${ys[0] - ys[1]}, then ${ys[1] - ys[2]}, then ${ys[2] - ys[3]}.`,
+      ],
+    },
+    axes: { x: GRAPH_X, y: graphY(k) },
+    control: {
+      name: 'x',
+      prompt: `Plot points of your own: choose x, and the page works out y = ${k} ÷ x and plots it. Every point you `
+        + 'try stays on the graph.',
+      hint: `Any number from 1 to ${GRAPH_X.max}, to one decimal place.`,
+      domain: { min: 1, max: GRAPH_X.max, step: 0.1 },
+      suggest: [2, 8],
+      render: (drawn, current, before) => graphFigure(k, drawn, current, before),
+      label: v => `x = ${num(v)}`,
+      row: v => [num(v), num(k / v), String(k)],
+      coverage: drawn => {
+        if (new Set(drawn).size < 3) return 'Plot at least three points, so the shape can show.'
+        if (!drawn.some(x => x <= 2)) return 'Now try a small x, 2 or less, and watch y.'
+        if (!drawn.some(x => x >= 8)) return 'Now try a big x, 8 or more, and watch y.'
+        return null
+      },
+    },
+    observe: { headers: ['x', 'y', 'x × y'] },
+    conclude: {
+      sentence: ['If y is inversely proportional to x, then y = ', ', and its graph is a curve that ', '.'],
+      slots: [
+        {
+          options: ['k ÷ x', 'k × x', 'k − x'],
+          correct: 0,
+          diagnosis: [
+            '',
+            'y = k × x is direct proportion: a straight line through (0, 0), with y growing as x grows. Your y got '
+            + 'smaller as x grew.',
+            'y = k − x is a straight line, falling by the same amount for every 1 across. Your points fell by less '
+            + 'and less: it was x × y that stayed the same, not x + y.',
+          ],
+          misconception: ['', 'direct_instead_of_inverse', 'added_instead_of_operating'],
+        },
+        {
+          options: ['gets nearer and nearer both axes but never touches them', `crosses the x axis at x = ${k}`],
+          correct: 0,
+          diagnosis: [
+            '',
+            `At x = ${k}, y = ${k} ÷ ${k} = 1, not 0. However big x gets, y is never 0, because x × y still has to `
+            + `make ${k}.`,
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: `Every point has x × y = ${k}, so y = ${k} ÷ x. As x grows, y shrinks, but never to 0: 0 times anything `
+        + `is 0, not ${k}. As x shrinks towards 0, y grows without end. So the curve gets nearer and nearer both axes `
+        + 'without ever reaching them.',
+      algebraLead: 'In symbols, with k for the number every pair multiplies to:',
+      algebra: 'xy = k, so y = {k/x}',
+    },
+    naming: {
+      label: 'Worth knowing',
+      term: 'the constant of proportionality',
+      means: `k, the number every pair multiplies to: ${k} on your graph. Find it from one pair, and y = k ÷ x gives `
+        + 'every other.',
+      elsewhere: 'Speed and time for one journey make the same curve: twice as fast, half as long. So do the '
+        + 'pressure and the volume of a gas.',
+      onThePaper: '"y is inversely proportional to x. When x = 4, y = 9. Find y when x = 6." Higher papers also ask '
+        + 'you to sketch the graph: a curve that never touches the axes.',
+    },
+    check: [
+      {
+        questionId: Q_FIND_Y,
+        because: 'y = k ÷ x straight: a pair, k from it, then y for another x. Its traps are k given as the answer '
+          + 'and an additive slip.',
+      },
+      {
+        questionId: Q_X_DOUBLED,
+        because: 'The graph\'s rule asked as the paper does in one mark: x multiplied, and what happens to y.',
+      },
+    ],
+  }
+}
+
+export const inverseProportionInvestigation: Investigation = {
+  skillId: 'inverse_proportion',
+  title: 'Inverse Proportion',
+  invite: 'you share the same job among more workers and fewer, and find out what stays the same.',
+  underConstruction: 'New, and still being checked.',
+  outcomes: {
+    lead: 'Two amounts are in inverse proportion when one goes up as the other goes down, and multiplying them '
+      + 'always gives the same number: twice the workers, half the time. It is on Foundation and Higher papers as '
+      + 'workers and days or taps and tanks, and the usual mistake is to treat it like ordinary proportion, where '
+      + 'both go up together.',
+    // calculate, find (apply); distinguish (analyse); explain (understand); describe (understand).
+    points: [
+      'calculate how long a job takes for any number of workers',
+      'find how many workers are needed to finish by a deadline',
+      'distinguish inverse proportion from direct proportion',
+      'explain why twice the workers take half the time',
+      'describe the graph of y = k ÷ x, on Higher',
+    ],
+  },
+  parameters: {
+    values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
+    // A different job in sections 1 and 2, so one section's wall is not the other's.
+    valid: p => S1[p.s1][0] * S1[p.s1][1] !== S2[p.s2][0] * S2[p.s2][1],
+  },
+  build: p => [stageShare(p), stageDeadline(p), stageTell(p), stageGraph(p)],
+  /** The handover: workers leaving part-way through, sections 1 and 2 in one question (d4, draft). */
+  transferQuestionIds: [Q_LEAVE],
+  // Every published question on the skill is a section's check.
+  questionSections: {},
+}
