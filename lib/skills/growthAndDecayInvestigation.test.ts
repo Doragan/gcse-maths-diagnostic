@@ -9,8 +9,8 @@ import type { GridLabel, RenderedGrid } from '../questions/gridDraw'
 import type { Block, Stage } from '../../data/investigations/types'
 
 /**
- * Growth and decay. Section 1 is a line graph; section 2 draws a bar a year
- * with a line graph under it; sections 3 and 4 are tables. Every amount is checked against
+ * Growth and decay. Sections 1 and 2 are line graphs; sections 3 and 4 are
+ * tables. Every amount is checked against
  * the arithmetic it claims for every value a section allows, and every rule
  * the page states about them — "passes simple interest", "never reaches zero",
  * "the first year past the target" — is checked on all of them.
@@ -86,8 +86,6 @@ const segments = (g: RenderedGrid, style: string) =>
   [...g.background.matchAll(new RegExp(`<line data-trace="${style}" x1="([\\d.]+)" y1="([\\d.]+)" x2="([\\d.]+)" y2="([\\d.]+)"`, 'g'))]
     .map(m => m.slice(1).map(Number)).map(([a, b, c, d]) => [a, b * perUnit(g), c, d * perUnit(g)])
 
-/** The amount labels down the right, year 0 first: "start: £2,000", then "£2,100 (+£100)". */
-const yearLabels = (g: RenderedGrid) => (g.labels ?? []).filter(l => /^start: |^£[\d,.]+ \(/.test(l.text))
 
 describe('the arithmetic underneath', () => {
   it('rounds to the penny every year, so each year is last year plus its change', () => {
@@ -110,8 +108,7 @@ describe('the arithmetic underneath', () => {
 
 /**
  * Sections 1 and 2's figures: every rate and every number of years the boxes
- * allow. `which` picks the figure — section 2 has its bars as the scene and a
- * line graph as the render.
+ * allow.
  */
 /**
  * Every animation's key times run from 0 to 1, never back. Anything else is
@@ -125,10 +122,9 @@ function badKeyTimes(g: RenderedGrid): string[] {
     .map(k => `keyTimes ${k.join(';')}`)
 }
 
-function walkBars(
+function walkGraphs(
   section: number,
   check: (g: RenderedGrid, start: number, rate: number, years: number, where: string) => string[],
-  which: 'render' | 'scene' = 'render',
 ) {
   const problems: string[] = []
   let checked = 0
@@ -137,7 +133,7 @@ function walkBars(
     const [start] = askAmounts(stage)
     for (const v of controlValues(c)) {
       const [rate, years] = splitInputs(v, 2, inputBase(c))
-      const g = c[which]!([v], 0)
+      const g = c.render!([v], 0)
       const where = `£${start}, ${rate}% for ${years}`
       problems.push(...check(g, start, rate, years, where))
       problems.push(...overlaps(g).map(o => `${where}: ${o}`), ...offFigure(g).map(o => `${where}: ${o}`))
@@ -150,7 +146,7 @@ function walkBars(
 
 describe('section 1: interest on interest', () => {
   it('graphs the account curving up away from simple interest\'s straight line, the gap growing every year', () => {
-    const { problems, checked } = walkBars(0, (g, start, rate, years, where) => {
+    const { problems, checked } = walkGraphs(0, (g, start, rate, years, where) => {
       const out: string[] = []
       const v = yearByYear(start, rate, years)
       const each = (start * rate) / 100
@@ -250,7 +246,7 @@ describe('section 1: interest on interest', () => {
   })
 
   it('refuses more years than the picture holds, saying why', () => {
-    // Section 1's graph runs to 20 years; section 2's bars, a row a year, to 8.
+    // Section 1's graph runs to 20 years; section 2's to 8.
     for (const [stage, most] of [[stages(0)[0], GROWTH_YEARS], [stages(1)[0], MAX_YEARS]] as const) {
       expect(rejectValue(stage, `5:${most + 1}`)).toMatch(/years/)
       expect(rejectValue(stage, `5:${most}`)).toBeNull()
@@ -260,40 +256,8 @@ describe('section 1: interest on interest', () => {
 })
 
 describe('section 2: losing value every year', () => {
-  it('labels every year with its value and its loss, and never reaches zero', () => {
-    const { problems, checked } = walkBars(1, (g, start, rate, years, where) => {
-      const out: string[] = []
-      const v = yearByYear(start, -rate, years)
-      const ls = yearLabels(g)
-      if (ls.length !== years + 1) return [`${where}: ${ls.length} year labels`]
-      for (let k = 1; k <= years; k++) {
-        const [value, loss] = amounts(ls[k].text)
-        if (!ls[k].text.includes('(−£')) out.push(`${where}, year ${k}: "${ls[k].text}" is not a loss`)
-        if (!near(value, v[k]) || !near(loss, v[k - 1] - v[k])) out.push(`${where}, year ${k}: "${ls[k].text}"`)
-        if (Math.abs(loss - (v[k - 1] * rate) / 100) > 0.005 + 1e-9) out.push(`${where}, year ${k}: not ${rate}% of ${v[k - 1]}`)
-        // The rule: never zero, and each loss smaller than the last.
-        if (!(value > 0)) out.push(`${where}, year ${k}: reaches £${value}`)
-        if (k >= 2 && loss > v[k - 2] - v[k - 1]) out.push(`${where}, year ${k}: the loss grew`)
-      }
-      // The same amount every year, underneath: runs out exactly when it says.
-      const trap = (g.labels ?? []).find(l => /^£[\d,.]+ off every year: /.test(l.text))!
-      const each = (start * rate) / 100
-      const gone = goneBy(rate, years)
-      if (!near(amounts(trap.text)[0], each)) out.push(`${where}: "${trap.text}"`)
-      if (gone === null) {
-        if (!near(amounts(trap.text)[1], start - years * each)) out.push(`${where}: "${trap.text}"`)
-      } else {
-        if (!trap.text.endsWith(`gone by year ${gone}`)) out.push(`${where}: "${trap.text}"`)
-        if (!(start - gone * each <= 1e-9 && start - (gone - 1) * each > 0)) out.push(`${where}: gone by year ${gone} is wrong`)
-      }
-      return out
-    }, 'scene')
-    expect(problems.slice(0, 10)).toEqual([])
-    expect(checked).toBe(3 * 50 * MAX_YEARS)
-  })
-
-  it('graphs the same years under the bars: a curve that never reaches £0, a dashed line that can', () => {
-    const { problems, checked } = walkBars(1, (g, start, rate, years, where) => {
+  it('graphs the years: a curve that never reaches £0, a dashed line that can', () => {
+    const { problems, checked } = walkGraphs(1, (g, start, rate, years, where) => {
       const out: string[] = []
       const v = yearByYear(start, -rate, years)
       const per = perUnit(g)
