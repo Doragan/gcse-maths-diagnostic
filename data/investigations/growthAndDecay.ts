@@ -2,10 +2,10 @@ import type { Investigation, Params, Stage, Block } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
 import {
-  barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel, type Trace,
+  distanceTimeGrid, fitLabel, labelHalfWidth, type Trace,
 } from '../../lib/skills/investigationFigures'
 import { baseFor, joinInputs, splitInputs } from '../../lib/skills/investigation'
-import { AX_WHOLE, dec, money } from './percentageChange'
+import { dec, money } from './percentageChange'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Growth and decay — the ninth investigation (doc 35 §6: "repeated multiplying,
@@ -34,8 +34,8 @@ import { AX_WHOLE, dec, money } from './percentageChange'
 // counted, as a power. Nothing here combines two different multipliers.
 //
 // Section 1 is a line graph: the account's value curving up away from simple
-// interest's straight line. Section 2 draws the value, a bar a year, with the
-// same kind of line graph under it. Sections 3 and 4 are tables, because
+// interest's straight line. Section 2 is the same kind of line graph, the
+// value falling. Sections 3 and 4 are tables, because
 // what they compare is many years at once.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -64,102 +64,20 @@ const powerText = (m: number, n: number) => {
   return Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6 ? dec(v) : `≈ ${dec(v)}`
 }
 
-// ─── Figures: a bar per year ─────────────────────────────────────────────────
+// ─── Figures ─────────────────────────────────────────────────────────────────
 //
-// Rows, one per year, the start at the top: each year's bar is the one above
-// it with this year's change on the end. Under them, the section's trap as a
-// bar of its own — the same amount every year. The widest bar is WIDE units
-// long, and the rest of the width holds each row's amount.
+// Section 2 once drew a bar a year above its graph; the user found the graph
+// says it alone (2026-12-10), so the bars went.
 
-/** At most this many years on the picture, so every row fits on a phone. */
+/** At most this many years in section 2. */
 export const MAX_YEARS = 8
-const WIDE = 50
-const H = 5
-const PITCH = 9
-/** The bottom edge of the trap's bar, and of the last year's. */
-const TRAP_Y = 8
-const LAST_Y = 22
-/** Seconds between one year's bar and the next. */
+/** Seconds between one year's point and the next. */
 const STEP = 0.5
-
-const rowY = (k: number, n: number) => LAST_Y + (n - k) * PITCH
-/** Tall enough for n years' rows; steps match x's, as a bar model needs. */
-const yAxis = (n: number) => ({ min: 0, max: Math.ceil((rowY(0, n) + H + 4) / 10) * 10, step: 10, label: '' })
-
-/** A label just right of x, on the middle of the row whose bottom is y. */
-const rightOf = (x: number, y: number, text: string, appear?: number): GridLabel => ({
-  x, y: y + H / 2, text, dx: labelHalfWidth(text) + 5, dy: 4, ...(appear !== undefined ? { appear } : {}),
-})
 
 /** The first year that taking the same amount off every year leaves nothing, or null if it never does in `years`. */
 export function goneBy(rate: number, years: number): number | null {
   const k = Math.ceil(100 / rate)
   return k <= years ? k : null
-}
-
-/**
- * Section 2: decay, year by year, over the same amount taken off every year.
- *
- * Each row shrinks from the bar above it, and the part that goes is smaller
- * every year, because it is a percentage of a shorter bar — so no row ever
- * reaches nothing. The bottom bar takes the first year's loss off every year,
- * and runs out.
- */
-export function decayBars(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
-  if (rate === undefined || years === undefined) {
-    return barModelGrid({
-      x: AX_WHOLE,
-      y: yAxis(1),
-      bars: [{ y: rowY(0, 1), height: H, pieces: [{ from: 0, to: WIDE, fill: 'shaded' }] }],
-      labels: [rightOf(WIDE, rowY(0, 1), `start: ${money(start)}`)],
-    })
-  }
-  const v = yearByYear(start, -rate, years)
-  const each = Math.round(start * rate) / 100
-  const w = (x: number) => (x * WIDE) / start
-  const bars: BarModel[] = []
-  const labels: GridLabel[] = []
-  for (let k = 0; k <= years; k++) {
-    const y = rowY(k, years)
-    const at = k * STEP
-    if (k === 0) {
-      bars.push({ y, height: H, pieces: [{ from: 0, to: WIDE, fill: 'shaded' }] })
-      labels.push(rightOf(WIDE, y, `start: ${money(start)}`))
-      continue
-    }
-    bars.push({
-      y,
-      height: H,
-      appear: at,
-      pieces: [
-        // Last year's value, shrinking to this year's; then the part lost
-        // shows where it was.
-        { from: 0, to: w(v[k]), fill: 'shaded', grow: { from: w(v[k - 1]), start: at + 0.1, end: at + 0.45 } },
-        { from: w(v[k]), to: w(v[k - 1]), fill: 'removed', appear: at + 0.45 },
-      ],
-    })
-    labels.push(rightOf(w(v[k - 1]), y, `${money(v[k])} (−${money(v[k - 1] - v[k])})`, at + 0.45))
-  }
-  const trapAt = (years + 1) * STEP
-  const gone = goneBy(rate, years)
-  const left = start - years * each
-  bars.push({
-    y: TRAP_Y,
-    height: H,
-    appear: trapAt,
-    pieces: [
-      { from: 0, to: w(Math.max(0, left)), fill: 'shaded' },
-      { from: w(Math.max(0, left)), to: WIDE, fill: 'removed' },
-    ],
-    // One piece per year taken off, all the same, until there is nothing left.
-    dividers: Array.from({ length: years }, (_, k) => w(start - (k + 1) * each)).filter(x => x > 0),
-  })
-  const trapText = gone === null
-    ? `${money(each)} off every year: ${money(left)} left`
-    : `${money(each)} off every year: gone by year ${gone}`
-  labels.push({ x: fitLabel(WIDE / 2, trapText, AX_WHOLE), y: TRAP_Y, text: trapText, dy: 15, appear: trapAt })
-  labels.push({ x: 0, y: rowY(0, years) + H, text: 'one bar a year', dx: labelHalfWidth('one bar a year'), dy: -5 })
-  return barModelGrid({ x: AX_WHOLE, y: yAxis(years), bars, labels })
 }
 
 /** Section 2's stage axis: the years across, every one the boxes allow. Its graph fits each try (fitYears). */
@@ -297,11 +215,11 @@ export function growthGraph(start: number, rate: number | undefined, years: numb
 export const decayAxis = (start: number) => moneyAxis(start)
 
 /**
- * Section 2: the same years as a line graph, under the bars and on their clock
- * (review round 1, user, 2026-12-08: "a traditional line graph"). Each year's
- * point drops as its bar finishes shrinking, so the curve flattening IS the
- * losses getting smaller. Then the same amount off every year, dashed, as the
- * bars' bottom row does: a straight line, which hits £0.
+ * Section 2: the car's value year by year (review round 1, user, 2026-12-08:
+ * "a traditional line graph"; the bars once above it went on 2026-12-10). The
+ * curve flattening IS the losses getting smaller. The same amount off every
+ * year draws with it, dashed, as section 1's simple interest does: a straight
+ * line, which hits £0.
  */
 export function decayGraph(start: number, rate: number | undefined, years: number | undefined): RenderedGrid {
   const y = decayAxis(start)
@@ -310,14 +228,14 @@ export function decayGraph(start: number, rate: number | undefined, years: numbe
   const x = fitYears(years)
   const at = (val: number) => val / y.per
   const v = yearByYear(start, -rate, years)
-  // Year 0 when the first bar starts to shrink; year k when the k-th has.
-  const times = v.map((_, k) => (k === 0 ? STEP + 0.1 : k * STEP + 0.45))
+  // A year at a time, both lines together.
+  const times = v.map((_, k) => k * STEP)
   const each = Math.round(start * rate) / 100
-  const trapAt = (years + 1) * STEP
   const endX = Math.min(years, 100 / rate)
+  const trapAt = endX * STEP
   const endY = Math.max(0, start - years * each)
   const traces: Trace[] = [
-    { points: [[0, at(start)], [endX, at(endY)]], times: [trapAt, trapAt + 0.6], style: 'dashed' },
+    { points: [[0, at(start)], [endX, at(endY)]], times: [0, trapAt], style: 'dashed' },
     { points: v.map((val, k) => [k, at(val)] as const), times, style: 'live' },
   ]
   const valueText = money(v[years])
@@ -326,7 +244,7 @@ export function decayGraph(start: number, rate: number | undefined, years: numbe
   // which is below the curve's. Once it reaches £0, just above the axis is
   // where the curve runs low (review round 2: it crossed the words), so the
   // words go in the top right corner, which the falling curve has left by
-  // then — under a third of the start — and say what the bars say.
+  // then — under a third of the start.
   const trapLabel: GridLabel = gone === null
     ? { x: onGraph(endX, `same amount off: ${money(endY)}`, x), y: at(endY), text: `same amount off: ${money(endY)}`, dy: 14 }
     : { x: onGraph(x.max, `same amount off: gone by year ${gone}`, x), y: y.axis.max, text: `same amount off: gone by year ${gone}`, dy: 12 }
@@ -337,7 +255,7 @@ export function decayGraph(start: number, rate: number | undefined, years: numbe
     labels: [
       // Above the end of the curve, which only falls from the left.
       { x: onGraph(years, valueText, x), y: at(v[years]), text: valueText, dy: -12, appear: times[years] },
-      { ...trapLabel, appear: trapAt + 0.6 },
+      { ...trapLabel, appear: trapAt },
     ],
   })
 }
@@ -640,7 +558,7 @@ function stageDecay(p: Params): Stage {
       inputs: ['loss', 'time'],
       inputUnit: ['% a year', 'years'],
       prompt: `The same ${money(start)} car, losing value at a rate of your own. Set the loss and how many years, `
-        + 'and compare the car’s value with the same amount taken off every year — in the bars, and on the graph.',
+        + 'and compare the car’s value with the same amount taken off every year, the dashed straight line.',
       hint: `Any whole percentage from 1 to 50, for 1 to ${MAX_YEARS} years.`,
       domain: { min: 1, max: 50, step: 1 },
       valid: tooManyYears(MAX_YEARS),
@@ -648,14 +566,6 @@ function stageDecay(p: Params): Stage {
       label: x => {
         const [rate, years] = rateTime(x)
         return `−${rate}% a year for ${yearsWord(years)}`
-      },
-      // The bars above, the graph under them, on one clock: each point drops
-      // as its bar finishes shrinking.
-      scene: (drawn, current) => {
-        const x = drawn[current]
-        if (x === undefined) return decayBars(start, undefined, undefined)
-        const [rate, years] = rateTime(x)
-        return decayBars(start, rate, years)
       },
       render: (drawn, current) => {
         const x = drawn[current]
@@ -697,8 +607,7 @@ function stageDecay(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is the same amount taken off every year — the bottom bar, and the dashed straight line on '
-            + 'the graph. The car’s own line flattens out instead: each year’s loss is a percentage of a smaller '
+            'That is the same amount taken off every year — the dashed straight line on the graph. The car’s own line flattens out instead: each year’s loss is a percentage of a smaller '
             + 'value, so the losses shrink and something is always left.',
           ],
           misconception: ['', 'simple_instead_of_compound'],
@@ -997,7 +906,6 @@ export const growthAndDecayInvestigation: Investigation = {
   title: 'Growth and Decay, Year by Year',
   invite: 'you watch a percentage change happen year after year, and find out why it is not the same as adding '
     + 'the percentages up.',
-  underConstruction: 'New, and still being checked.',
   outcomes: {
     lead: 'Savings earning interest, a car losing value, a population growing, a medicine leaving the body — '
       + 'the same percentage change, made again and again, once a year or once an hour. It turns up on '
