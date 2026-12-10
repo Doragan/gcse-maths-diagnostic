@@ -1,0 +1,416 @@
+import { describe, it, expect } from 'vitest'
+import {
+  inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num,
+  shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown,
+} from '../../data/investigations/inverseProportion'
+import { allDraws, controlValues, concludeGate } from './investigation'
+import { labelHalfWidth } from './investigationFigures'
+import { CELL } from '../questions/gridSvg'
+import type { GridLabel, RenderedGrid } from '../questions/gridDraw'
+import type { Block, Stage } from '../../data/investigations/types'
+
+/**
+ * Inverse proportion. Sections 1 and 2 draw the job as squares, a row per
+ * worker; section 3 is a table and a mistake; section 4 a graph of y = k ÷ x.
+ * Every number the page states is checked against the arithmetic it claims, on
+ * every scenario, and so is every rule the page states about them.
+ */
+
+/** Each section's stage, once per scenario. */
+function stages(section: number): Stage[] {
+  const seen = new Set<string>()
+  return allDraws(inv.parameters)
+    .map(p => inv.build(p)[section])
+    .filter(s => (seen.has(s.ask) ? false : (seen.add(s.ask), true)))
+}
+
+const choice = (s: Stage) => {
+  const on = s.predict!.on
+  if (on.kind !== 'choice') throw new Error('expected a choice')
+  return on
+}
+
+/** The numbers a string states, in order: "4.5 days" → 4.5. "…" ends a number that runs on. */
+const numbers = (s: string) => [...s.matchAll(/(\d+(?:\.\d+)?)/g)].map(m => Number(m[1]))
+
+/** Every rectangle the figure draws: x, y, width, height, and its attributes. */
+function rects(g: RenderedGrid) {
+  return [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" ([^>]*)>/g)]
+    .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], attrs: m[5] }))
+}
+const shaded = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('fill-opacity="0.5"'))
+const light = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('fill-opacity="0.14"'))
+const dashed = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('stroke-dasharray'))
+
+function extent(l: GridLabel, step: number): [number, number] {
+  const half = (labelHalfWidth(l.text) * step) / CELL
+  const dx = ((l.dx ?? 0) * step) / CELL
+  return [l.x + dx - half, l.x + dx + half]
+}
+
+/** Labels that share a line and run into each other, or hang off the figure. */
+function labelProblems(g: RenderedGrid): string[] {
+  const ls = g.labels ?? []
+  const out: string[] = []
+  const pad = (16 * g.x.step) / CELL
+  for (const l of ls) {
+    const [a, b] = extent(l, g.x.step)
+    if (a < g.x.min - (40 * g.x.step) / CELL || b > g.x.max + pad) out.push(`"${l.text}" runs off the figure`)
+  }
+  for (let i = 0; i < ls.length; i++) {
+    for (let j = i + 1; j < ls.length; j++) {
+      const [a, b] = [ls[i], ls[j]]
+      if (a.y !== b.y || (a.dy ?? 0) !== (b.dy ?? 0)) continue
+      const [a0, a1] = extent(a, g.x.step)
+      const [b0, b1] = extent(b, g.x.step)
+      if (a0 < b1 && b0 < a1) out.push(`"${a.text}" overlaps "${b.text}"`)
+    }
+  }
+  return out
+}
+
+describe('the scenarios', () => {
+  it('never gives an answer, or a trap, equal to a number in its own question (lesson 6)', () => {
+    for (const [n, d, m] of S1) {
+      const k = n * d
+      for (const v of [k / m, (d * m) / n, m < n ? d + n - m : d - (m - n)]) {
+        expect([n, d, m], `S1 ${[n, d, m]}: ${v}`).not.toContain(v)
+      }
+    }
+    for (const [n, d, T] of S2) {
+      const k = n * d
+      for (const v of [Math.ceil(k / T), Math.floor(k / T)]) expect([n, d, T], `S2 ${[n, d, T]}: ${v}`).not.toContain(v)
+    }
+    for (const [a, t, b] of S3) {
+      for (const v of [(a * t) / b, (t * b) / a]) expect([a, t, b], `S3 ${[a, t, b]}: ${v}`).not.toContain(v)
+    }
+    for (const [p, h, q] of JO) {
+      for (const v of [(p * h) / q, (q * h) / p]) expect([p, h, q], `JO ${[p, h, q]}: ${v}`).not.toContain(v)
+    }
+  })
+
+  it('keeps every answer the predictions name to two places, so none is shown rounded', () => {
+    const stops = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
+    for (const [n, d, m] of S1) expect(stops((n * d) / m) && stops((d * m) / n), `S1 ${[n, d, m]}`).toBe(true)
+    for (const [a, t, b] of S3) expect(stops((a * t) / b) && stops((t * b) / a), `S3 ${[a, t, b]}`).toBe(true)
+  })
+
+  it('starts every wall with more workers than the box’s fewest, so fewer can be tried', () => {
+    for (const [n] of S1) expect(n).toBeGreaterThan(FEWEST_WORKERS)
+  })
+
+  it('never sets a wall section 1’s check can draw, so the check is not the question just answered', () => {
+    // 7fcbc0e9: workers from [2, 3, 4, 6], days = 12m ÷ workers for m = 2 to 5.
+    const W = [2, 3, 4, 6]
+    const can = (n: number, d: number, m: number) =>
+      W.includes(n) && W.includes(m) && n !== m && [2, 3, 4, 5].some(k => 12 * k === n * d)
+    for (const [n, d, m] of S1) expect(can(n, d, m), `${[n, d, m]}`).toBe(false)
+    expect(can(4, 6, 3)).toBe(true)
+  })
+
+  it('wants fewer workers in two of section 1’s walls and more in two', () => {
+    expect(S1.filter(([n, , m]) => m < n)).toHaveLength(2)
+    expect(S1.filter(([n, , m]) => m > n)).toHaveLength(2)
+  })
+
+  it('makes section 2’s workers a decimal under .5, where rounding as usual rounds down', () => {
+    for (const [n, d, T] of S2) {
+      const x = (n * d) / T
+      const frac = x - Math.floor(x)
+      expect(frac, `S2 ${[n, d, T]}`).toBeGreaterThan(0)
+      expect(frac, `S2 ${[n, d, T]}`).toBeLessThan(0.5)
+    }
+  })
+
+  it('gives sections 1 and 2 different walls on every draw', () => {
+    for (const p of allDraws(inv.parameters)) {
+      const [one, two] = inv.build(p)
+      expect(numbers(one.predict!.explain[0]).at(-1), JSON.stringify(p))
+        .not.toBe(numbers(two.predict!.explain[0]).at(-1))
+    }
+  })
+})
+
+describe('section 1: more workers, less time', () => {
+  it('names the answer and both traps in its options, and works the answer out in its working', () => {
+    for (const s of stages(0)) {
+      const [n, d, m] = numbers(s.ask)
+      const k = n * d
+      const on = choice(s)
+      expect(numbers(on.options[0])[0]).toBeCloseTo(k / m, 9)
+      expect(numbers(on.options[1])[0]).toBeCloseTo((d * m) / n, 9)
+      expect(numbers(on.options[2])[0]).toBe(m < n ? d + n - m : d - (m - n))
+      expect(s.predict!.explain.join(' ')).toContain(`${n} × ${d} = ${k}`)
+      expect(s.predict!.explain.join(' ')).toContain(`${k} ÷ ${m} = ${num(k / m)}`)
+    }
+  })
+
+  it('opens every wrong response with the answer it is about (lesson 11)', () => {
+    for (const s of stages(0)) {
+      const on = choice(s)
+      on.options.forEach((o, i) => {
+        if (i !== on.correct) expect(on.wrong[i].startsWith(o), `"${on.wrong[i]}"`).toBe(true)
+      })
+    }
+  })
+
+  it('shares the same squares among every number of workers the box allows', () => {
+    const problems: string[] = []
+    for (const [n, d, m] of S1) {
+      const k = n * d
+      const s = 66 / (k / FEWEST_WORKERS)
+      for (let v = FEWEST_WORKERS; v <= MOST_WORKERS; v++) {
+        const g = shareFigure(n, d, v, s)
+        const rows = shaded(g).filter(r => r.w > 1e-9)
+        const where = `${[n, d, m]} with ${v}`
+        if (rows.length !== v) problems.push(`${where}: ${rows.length} rows`)
+        const squares = rows.reduce((t, r) => t + r.w / s, 0)
+        if (Math.abs(squares - k) > 1e-3) problems.push(`${where}: ${squares} squares, not ${k}`)
+        if (rows.some(r => r.x + r.w > 66 + 1e-6)) problems.push(`${where}: a row runs past the figure`)
+        // The job as it was first done, dashed: n rows of d.
+        const out = dashed(g)
+        if (out.length !== 1 || Math.abs(out[0].w - d * s) > 1e-6 || Math.abs(out[0].h - n * s) > 1e-6) {
+          problems.push(`${where}: no dashed ${n} × ${d} outline`)
+        }
+        problems.push(...labelProblems(g).map(x => `${where}: ${x}`))
+      }
+      for (const counted of [false, true]) {
+        const g = givenFigure(n, d, s, counted)
+        problems.push(...labelProblems(g).map(x => `${[n, d]} given: ${x}`))
+        expect(light(g)).toHaveLength(n)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('moves the work: the rows that stay move first, and the rest after them', () => {
+    // More workers: the old rows shrink, then the new ones grow. Fewer: the
+    // rows that go shrink away, then the rest grow to take their share.
+    const [n, d] = S1[0]
+    const s = 66 / (n * d / FEWEST_WORKERS)
+    const more = shareFigure(n, d, n + 2, s).background
+    const fewer = shareFigure(n, d, n - 1, s).background
+    expect(more).toMatch(/attributeName="width"/)
+    expect(fewer).toMatch(/attributeName="width"/)
+    // Three widths in each: the first move, then the second.
+    const starts = (bg: string) => [...bg.matchAll(/attributeName="width" dur="([\d.]+)s"/g)].map(m => +m[1])
+    expect(new Set(starts(more)).size).toBe(2)
+    expect(new Set(starts(fewer)).size).toBe(2)
+  })
+
+  it('tabulates the same product on every row', () => {
+    for (const s of stages(0)) {
+      const [n, d] = numbers(s.ask)
+      for (const v of controlValues(s.control!)) {
+        expect(s.control!.row!(v)[2].endsWith(`= ${n * d}`)).toBe(true)
+      }
+    }
+  })
+
+  it('opens the rule only once there are more workers AND fewer', () => {
+    for (const s of stages(0)) {
+      const [n] = numbers(s.ask)
+      expect(concludeGate(s, [n + 1, n + 2])).toBeTruthy()
+      expect(concludeGate(s, [n - 1])).toBeTruthy()
+      expect(concludeGate(s, [n - 1, n + 1])).toBeNull()
+    }
+  })
+
+  it('says only what is true of every wall: multiplying by the workers is longer than one worker alone', () => {
+    for (const [, , m] of S1) expect(m).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('section 2: workers for a deadline', () => {
+  it('rounds up in the answer, and down in the trap', () => {
+    for (const s of stages(1)) {
+      const [n, d, T] = numbers(s.ask)
+      const k = n * d
+      const on = choice(s)
+      expect(numbers(on.options[0])[0]).toBe(Math.ceil(k / T))
+      expect(numbers(on.options[1])[0]).toBe(Math.floor(k / T))
+      on.options.forEach((o, i) => {
+        if (i !== on.correct) expect(on.wrong[i].startsWith(o.replace(/ workers$/, '')), `"${on.wrong[i]}"`).toBe(true)
+      })
+    }
+  })
+
+  it('draws the rounded-down workers late and one more in time, at every deadline the box allows', () => {
+    const problems: string[] = []
+    for (const [n, d, T0] of S2) {
+      const k = n * d
+      const dom = deadlineDomain(k)
+      const stage = stages(1).find(s => s.ask.includes(`${n} workers ${d} days`))!
+      expect(stage.control!.domain).toEqual(dom)
+      for (let T = dom.min; T <= dom.max; T++) {
+        const g = stage.control!.render!([T], 0)
+        const where = `${[n, d, T0]} at ${T} days`
+        const up = Math.ceil(k / T - 1e-9)
+        const down = Math.floor(k / T + 1e-9)
+        if (up > MOST_WORKERS || up < 3) problems.push(`${where}: ${up} workers`)
+        const done = shaded(g)
+        const late = light(g)
+        // The deadline, as a dashed line at T days.
+        const guide = g.background.match(/<line x1="([\d.]+)"[^>]*stroke-dasharray/)
+        if (!guide) { problems.push(`${where}: no deadline`); continue }
+        const at = +guide[1]
+        const s = at / T
+        if (done.length !== up) problems.push(`${where}: ${done.length} rows in time, not ${up}`)
+        if (done.some(r => r.w > at + 1e-3)) problems.push(`${where}: a row "in time" runs past the deadline`)
+        if (up !== down) {
+          if (late.length !== down) problems.push(`${where}: ${late.length} late rows, not ${down}`)
+          if (late.some(r => r.w <= at + 1e-6)) problems.push(`${where}: a late row is not late`)
+        }
+        if (done.some(r => r.x + r.w > 66 + 1e-6) || late.some(r => r.x + r.w > 66 + 1e-6)) {
+          problems.push(`${where}: a row runs past the figure`)
+        }
+        if (Math.abs(done.reduce((t, r) => t + r.w / s, 0) - k) > 1e-3) problems.push(`${where}: not ${k} squares`)
+        problems.push(...labelProblems(g).map(x => `${where}: ${x}`))
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('has a deadline below .5 in every domain, so the rule can always open', () => {
+    for (const [n, d] of S2) {
+      const k = n * d
+      const dom = deadlineDomain(k)
+      const ts = Array.from({ length: dom.max - dom.min + 1 }, (_, j) => dom.min + j)
+      expect(ts.some(t => k / t % 1 > 0 && k / t % 1 < 0.5), `${k}`).toBe(true)
+      expect(ts.some(t => Number.isInteger(k / t)), `${k}`).toBe(true)
+    }
+  })
+
+  it('will not open the rule on deadlines that only ever round up as usual', () => {
+    const s = stages(1)[0]
+    const [n, d] = numbers(s.ask)
+    const k = n * d
+    const dom = deadlineDomain(k)
+    const usual = Array.from({ length: dom.max - dom.min + 1 }, (_, j) => dom.min + j)
+      .filter(t => k / t % 1 >= 0.5 || Number.isInteger(k / t))
+    expect(concludeGate(s, usual)).toBeTruthy()
+  })
+
+  it('says only what is true of every wall: the days ÷ the job is under 1', () => {
+    for (const [n, d] of S2) expect(deadlineDomain(n * d).max).toBeLessThan(n * d)
+  })
+})
+
+describe('section 3: direct or inverse', () => {
+  it('gives the same numbers two answers, and traps each one swapped', () => {
+    for (const s of stages(2)) {
+      const [a, t, , , b] = numbers(s.ask)
+      const on = choice(s)
+      const F = (a * t) / b
+      const W = (t * b) / a
+      expect(numbers(on.options[0])).toEqual([F, W])
+      expect(numbers(on.options[1])).toEqual([W, W])
+      expect(numbers(on.options[2])).toEqual([F, F])
+      on.options.forEach((o, i) => {
+        if (i === on.correct) return
+        const first = i === 1 ? num(W) : num(F)
+        expect(on.wrong[i].startsWith(first), `"${on.wrong[i]}"`).toBe(true)
+      })
+    }
+  })
+
+  it('keeps taps × minutes, and litres ÷ taps, the same on every row', () => {
+    for (const s of stages(2)) {
+      const [a, t] = numbers(s.ask)
+      for (const v of controlValues(s.control!)) {
+        const [, mins, product, litres, ratio] = s.control!.row!(v)
+        expect(product).toBe(String(a * t))
+        expect(ratio).toBe(num(t / a))
+        expect(Number(mins.replace('…', '')) * v).toBeCloseTo(a * t, 1)
+        expect(Number(litres.replace('…', '')) / v).toBeCloseTo(t / a, 1)
+      }
+    }
+  })
+
+  it('wants a doubled number of taps before the rule opens', () => {
+    const s = stages(2)[0]
+    expect(concludeGate(s, [3, 5, 7])).toBeTruthy()
+    expect(concludeGate(s, [3, 6])).toBeNull()
+  })
+
+  it('puts Jo’s slip on the line that divides, and every later line follows from it', () => {
+    for (const s of stages(2)) {
+      const jo = s.blocks!.find((b): b is Extract<Block, { kind: 'mistake' }> => b.kind === 'mistake')!
+      const [p, h, q] = numbers(jo.start)
+      expect(jo.lines[jo.wrongAt].line).toContain(`${h} ÷ ${p}`)
+      // The line after the slip is right, given the slip.
+      expect(numbers(jo.lines[2].line).at(-1)).toBeCloseTo((q * h) / p, 2)
+      // And the fix gets the real answer.
+      expect(jo.fix.join(' ')).toContain(`= ${num((p * h) / q)} hours`)
+      expect(jo.notHere[jo.wrongAt]).toBe('')
+      expect(jo.reason.wrong[jo.reason.correct]).toBe('')
+    }
+  })
+})
+
+describe('section 4: the graph', () => {
+  it('plots every try on y = k ÷ x, inside the axes', () => {
+    const problems: string[] = []
+    for (const k of S4) {
+      const s = stages(3).find(st => st.ask.includes(`= ${k}`))!
+      const xs = controlValues(s.control!)
+      for (const v of xs) {
+        const g = graphFigure(k, [v], 0)
+        const dot = g.background.match(/data-dot="live" cx="([\d.]+)" cy="([\d.]+)"/)
+        if (!dot) { problems.push(`${k} at ${v}: no dot`); continue }
+        if (Math.abs(+dot[1] * +dot[2] - k) > 1e-3) problems.push(`${k} at ${v}: (${dot[1]}, ${dot[2]}) is off the curve`)
+        if (+dot[2] > g.y.max + 1e-9 || +dot[1] > g.x.max + 1e-9) problems.push(`${k} at ${v}: off the axes`)
+        problems.push(...labelProblems(g).map(x => `${k} at ${v}: ${x}`))
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('keeps the other tries as dots, and draws the curve only once they show its shape', () => {
+    const k = S4[0]
+    const tried = [2, 5, 10]
+    const g = graphFigure(k, tried, 1, 0)
+    expect((g.background.match(/data-dot="ghost"/g) ?? []).length).toBe(2)
+    expect(shapeShown(tried)).toBe(true)
+    expect(g.background).toMatch(/data-trace="dashed"/)
+    expect(graphFigure(k, [3, 5, 10], 1, 0).background).not.toMatch(/data-trace="dashed"/)
+    expect(shapeShown([1, 2, 9])).toBe(true)
+    expect(shapeShown([1, 9])).toBe(false)
+  })
+
+  it('slides the live point along the curve from the try shown before it', () => {
+    const k = S4[1]
+    const g = graphFigure(k, [2, 6], 1, 0)
+    const ends = [...g.background.matchAll(/data-trace="live" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)]
+    expect(ends.length).toBeGreaterThan(10)
+    for (const e of ends) expect(+e[3] * +e[4]).toBeCloseTo(k, 1)
+  })
+
+  it('says in its working only what it then proves: each step across, y drops by less', () => {
+    for (const s of stages(3)) {
+      const [first, second] = s.predict!.explain
+      const ys = numbers(first).filter((_, j) => j % 2 === 1)
+      const drops = numbers(second).slice(1)
+      expect(drops).toEqual([ys[0] - ys[1], ys[1] - ys[2], ys[2] - ys[3]])
+      expect(drops[0]).toBeGreaterThan(drops[1])
+      expect(drops[1]).toBeGreaterThan(drops[2])
+    }
+  })
+})
+
+describe('the investigation', () => {
+  it('is under construction while its new checks are drafts', () => {
+    expect(inv.underConstruction).toBeTruthy()
+  })
+
+  it('names the four sections', () => {
+    expect(inv.build(allDraws(inv.parameters)[0]).map(s => s.title))
+      .toEqual(['More workers, less time', 'Workers for a deadline', 'Direct or inverse', 'The graph (Higher)'])
+  })
+
+  it('checks each section with the published question that fits it', () => {
+    const [one, , , four] = inv.build(allDraws(inv.parameters)[0])
+    expect(one.check!.map(c => c.questionId)).toContain('7fcbc0e9-4cc0-4eda-9a30-4ce4d2c00632')
+    expect(four.check!.map(c => c.questionId)).toContain('d4fac2d4-b873-4233-a6c5-05dd2955997a')
+  })
+})
