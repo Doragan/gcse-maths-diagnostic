@@ -1,7 +1,7 @@
 import type { Block, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
-import { barModelGrid, distanceTimeGrid, fitLabel, type BarModel, type Trace } from '../../lib/skills/investigationFigures'
+import { barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel, type Trace } from '../../lib/skills/investigationFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inverse proportion — the tenth investigation (doc 35 §6: "more workers, less
@@ -93,69 +93,157 @@ function rowsAxis(rows: number, s: number): RenderedAxis {
   return { min: 0, max: Math.ceil((rows * s + ABOVE + BELOW) / AX.step) * AX.step, step: AX.step, label: '' }
 }
 
-/** When the rows start to move, and how long each move takes, in seconds. */
+/** When the squares start to move, how long each carry takes, and the wait between one row's and the next's, in seconds. */
 const MOVE_AT = 0.3
 const MOVE = 0.8
+const STAGGER = 0.3
+/** Section 2: the wait between one worker's row and the next as they stack up. */
+const STACK = 0.3
+/** The longest either runs, start to last, however many rows: a big job is not a slow one. */
+const SPREAD = 1.5
+/** The wait between one of `count` things and the next: `each`, or less when there are many. */
+const spaced = (each: number, count: number) => Math.min(each, SPREAD / Math.max(1, count - 1))
 
 /** One row: a worker's days. */
 type Row = {
-  /** Its length in days, as drawn at the end. */
+  /** Its length in days. */
   days: number
   fill: 'light' | 'shaded'
-  /** From this many days, over [start, end] seconds. */
-  grow?: { from: number; start: number; end: number }
   appear?: number
+}
+
+/** A square of the job — or the part of one a row's end cuts off — carried from one row to another. In days. */
+export type Carried = { from: { row: number; x: number }; to: { row: number; x: number }; w: number }
+
+/**
+ * Which squares move when a job laid out as rows `before` long is laid out as
+ * rows `after` long. Every row keeps what it can. What runs past a row's new
+ * end goes, square by square and in order, to the first row with room for it.
+ * A square that a row's end cuts through goes in two parts: part of a day.
+ *
+ * The rows before are whole squares from 0, so every piece carried is one
+ * square or part of one — never two half-squares that would look like one.
+ */
+export function carry(before: readonly number[], after: readonly number[]): Carried[] {
+  const e = 1e-9
+  const rows = Math.max(before.length, after.length)
+  const was = (r: number) => before[r] ?? 0
+  const now = (r: number) => after[r] ?? 0
+  const going: { row: number; x: number; w: number }[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let x = now(r); x < was(r) - e;) {
+      const next = Math.min(Math.floor(x + e) + 1, was(r))
+      going.push({ row: r, x, w: next - x })
+      x = next
+    }
+  }
+  const room: { row: number; x: number; end: number }[] = []
+  for (let r = 0; r < rows; r++) if (now(r) > was(r) + e) room.push({ row: r, x: was(r), end: now(r) })
+  const out: Carried[] = []
+  let i = 0
+  for (const g of going) {
+    let { x, w } = g
+    while (w > e && i < room.length) {
+      const R = room[i]
+      const take = Math.min(w, R.end - R.x)
+      out.push({ from: { row: g.row, x }, to: { row: R.row, x: R.x }, w: take })
+      R.x += take
+      x += take
+      w -= take
+      if (R.end - R.x < e) i++
+    }
+  }
+  return out
+}
+
+/** When the last carried square lands: the rows they come from go one after another. */
+export function carryEnds(before: readonly number[], after: readonly number[], start: number): number {
+  const sources = new Set(carry(before, after).map(c => c.from.row)).size
+  return sources ? start + (sources - 1) * spaced(STAGGER, sources) + MOVE : start
 }
 
 /**
  * Rows of squares hanging from the same top edge, with the words above and
  * below. `outline` draws a dashed rectangle — the job as it was first done —
- * and `guide` a dashed deadline.
+ * and `guide` a dashed deadline. "workers" runs down the left of the rows and
+ * "days →" under them: what the height and the length of the picture count.
  */
 function rowsFigure(opts: {
   s: number
-  rows: readonly Row[]
+  rows?: readonly Row[]
   /** Extra rows drawn over the first ones, in the same places: a second try at the same job. */
   over?: readonly Row[]
+  /**
+   * The job laid out as rows `before` long, its squares then carried to make
+   * rows `after` long: the rows they come from one after another, from `start`.
+   * `appear`: when each row before turns up, for rows that stack up first.
+   */
+  moves?: { before: readonly number[]; after: readonly number[]; start: number; appear?: readonly number[] }
   outline?: { rows: number; days: number }
   guide?: { days: number; text: string }
   head?: { text: string; appear?: number }
   foot?: readonly { text: string; appear?: number }[]
 }): RenderedGrid {
-  const { s } = opts
-  const count = Math.max(opts.rows.length, opts.over?.length ?? 0, opts.outline?.rows ?? 0)
+  const { s, moves } = opts
+  const count = Math.max(
+    opts.rows?.length ?? 0, opts.over?.length ?? 0, opts.outline?.rows ?? 0,
+    moves?.before.length ?? 0, moves?.after.length ?? 0,
+  )
   const y = rowsAxis(count, s)
   const top = y.max - ABOVE
   const bottom = top - count * s
+  const rowY = (j: number) => top - (j + 1) * s
+  /** A divider at the end of every whole day short of `days`: the squares to count. */
+  const days = (to: number) => Array.from({ length: Math.ceil(to) }, (_, k) => (k + 1) * s)
   const bars: BarModel[] = []
-  const draw = (rows: readonly Row[]) => rows.forEach((r, j) => {
-    const w = r.days * s
-    bars.push({
-      y: top - (j + 1) * s,
-      height: s,
-      pieces: [{
-        from: 0,
-        to: w,
-        fill: r.fill,
-        ...(r.grow ? { grow: { from: r.grow.from * s, start: r.grow.start, end: r.grow.end } } : {}),
-      }],
-      // A divider at the end of every whole day: the squares to count.
-      dividers: Array.from({ length: Math.ceil(Math.max(r.days, r.grow?.from ?? 0)) }, (_, k) => (k + 1) * s),
-      // On the bar, not the piece, so its dividers wait for it too.
-      ...(r.appear !== undefined ? { appear: r.appear } : {}),
-    })
-  })
-  draw(opts.rows)
+  const draw = (rows: readonly Row[]) => rows.forEach((r, j) => bars.push({
+    y: rowY(j),
+    height: s,
+    pieces: [{ from: 0, to: r.days * s, fill: r.fill }],
+    dividers: days(r.days),
+    // On the bar, not the piece, so its dividers wait for it too.
+    ...(r.appear !== undefined ? { appear: r.appear } : {}),
+  }))
+  if (opts.rows) draw(opts.rows)
   if (opts.over) draw(opts.over)
+  if (moves) {
+    const { before, after, start, appear } = moves
+    // What each row keeps, where it is.
+    for (let j = 0; j < Math.max(before.length, after.length); j++) {
+      const keep = Math.min(before[j] ?? 0, after[j] ?? 0)
+      if (keep <= 1e-9) continue
+      bars.push({
+        y: rowY(j), height: s, pieces: [{ from: 0, to: keep * s, fill: 'shaded' }], dividers: days(keep),
+        ...(appear?.[j] !== undefined ? { appear: appear[j] } : {}),
+      })
+    }
+    // The rest, carried: drawn after the rows, so they pass over them.
+    const carried = carry(before, after)
+    const order = [...new Set(carried.map(c => c.from.row))]
+    for (const c of carried) {
+      const at = start + order.indexOf(c.from.row) * spaced(STAGGER, order.length)
+      bars.push({
+        y: rowY(c.to.row),
+        height: s,
+        pieces: [{
+          from: c.to.x * s,
+          to: (c.to.x + c.w) * s,
+          fill: 'shaded',
+          move: { x: c.from.x * s, y: rowY(c.from.row), start: at, end: at + MOVE },
+          ...(appear?.[c.from.row] !== undefined ? { appear: appear[c.from.row] } : {}),
+        }],
+      })
+    }
+  }
   if (opts.outline) {
     const h = opts.outline.rows * s
     bars.push({ y: top - h, height: h, pieces: [{ from: 0, to: opts.outline.days * s, fill: 'removed' }] })
   }
   const labels: GridLabel[] = []
-  // The words centre on the widest thing drawn: the rows, as they start or end, or the outline.
+  // The words centre on the widest thing drawn: the rows, before or after, or the outline.
   const widest = Math.max(
-    ...opts.rows.map(r => Math.max(r.days, r.grow?.from ?? 0)),
-    ...(opts.over ?? []).map(r => r.days),
+    ...[...(opts.rows ?? []), ...(opts.over ?? [])].map(r => r.days),
+    ...(moves?.before ?? []), ...(moves?.after ?? []),
     opts.outline?.days ?? 0,
   ) * s
   const guides = opts.guide ? [{ x: opts.guide.days * s, from: bottom - 1, to: top }] : []
@@ -166,39 +254,36 @@ function rowsFigure(opts: {
       ...(opts.head.appear !== undefined ? { appear: opts.head.appear } : {}),
     })
   }
+  // What the picture counts: workers down the side, days along.
+  labels.push({ x: 0, y: (top + bottom) / 2, text: 'workers', dx: -5, turn: true })
+  labels.push({ x: (labelHalfWidth(ALONG) * AX.step) / CELL, y: bottom, text: ALONG, dy: 13 })
   ;(opts.foot ?? []).forEach((f, k) => labels.push({
-    x: fitLabel(widest / 2, f.text, AX), y: bottom, text: f.text, dy: k === 0 ? 15 : 29,
+    x: fitLabel(widest / 2, f.text, AX), y: bottom, text: f.text, dy: 27 + 14 * k,
     ...(f.appear !== undefined ? { appear: f.appear } : {}),
   }))
   return barModelGrid({ x: AX, y, bars, guides, labels })
 }
 
+/** The label under the rows: their length counts days. */
+export const ALONG = 'days →'
+
 /**
  * Section 1: the job of `n` workers × `d` days, shared among `v` workers.
  *
- * The rows that stay move first and the rest follow, so the work is seen to
- * MOVE: shared among more workers, the old rows shrink and then the new ones
- * grow to the same length; among fewer, the rows that go shrink away and then
- * the rest grow to take their share.
+ * The SAME squares move: what runs past each row's new length is carried to
+ * the rows that need it — to the new workers' rows when there are more, from
+ * the rows of the workers who go when there are fewer. A row's new end can cut
+ * a square, which then goes in two parts.
  */
 export function shareFigure(n: number, d: number, v: number, s: number): RenderedGrid {
   const k = n * d
   const L = k / v
-  const first = { start: MOVE_AT, end: MOVE_AT + MOVE }
-  const then = { start: MOVE_AT + MOVE + 0.2, end: MOVE_AT + 2 * MOVE + 0.2 }
-  const done = v === n ? MOVE_AT : then.end
-  const rows: Row[] = []
-  if (v >= n) {
-    for (let j = 0; j < n; j++) rows.push({ days: L, fill: 'shaded', ...(v > n ? { grow: { from: d, ...first } } : {}) })
-    for (let j = n; j < v; j++) rows.push({ days: L, fill: 'shaded', grow: { from: 0, ...then }, appear: then.start })
-  } else {
-    for (let j = 0; j < v; j++) rows.push({ days: L, fill: 'shaded', grow: { from: d, ...then } })
-    // The rows that go: shrinking to nothing before the rest take on their work.
-    for (let j = v; j < n; j++) rows.push({ days: 0, fill: 'shaded', grow: { from: d, ...first } })
-  }
+  const before = Array.from({ length: n }, () => d)
+  const after = Array.from({ length: v }, () => L)
+  const done = v === n ? MOVE_AT : carryEnds(before, after, MOVE_AT)
   return rowsFigure({
     s,
-    rows,
+    moves: { before, after, start: MOVE_AT },
     outline: { rows: n, days: d },
     head: { text: `${workers(v)}: ${daysWord(L)} each`, appear: done },
     foot: [
@@ -231,38 +316,33 @@ export function givenFigure(n: number, d: number, s: number, counted: boolean): 
 /**
  * Section 2: a job of `k` worker-days against a deadline of `T` days.
  *
- * The whole number of workers below k ÷ T is drawn first, its rows running
- * past the deadline; then one more worker joins and every row is redrawn
- * shorter, inside it. Where k ÷ T is whole, the rows end on the deadline.
+ * Built DOWN the page, a worker at a time: each new worker's row runs to the
+ * deadline, until the job is used up. Where k ÷ T is not whole, the last row
+ * is short — the work the whole number of workers below k ÷ T leaves undone —
+ * and that row is a worker more. Then the squares are carried to share the job
+ * out evenly, every row inside the deadline.
  */
 export function deadlineFigure(k: number, T: number, s: number): RenderedGrid {
-  const exactly = k / T
-  const down = Math.floor(exactly + 1e-9)
-  const up = Math.ceil(exactly - 1e-9)
+  const down = Math.floor(k / T + 1e-9)
+  const left = k - down * T
+  const up = left > 0 ? down + 1 : down
+  const before = [...Array.from({ length: down }, () => T), ...(left > 0 ? [left] : [])]
+  const after = Array.from({ length: up }, () => k / up)
+  const appear = before.map((_, j) => MOVE_AT + spaced(STACK, before.length) * j)
+  const stacked = appear[appear.length - 1] + 0.3
+  const start = stacked + 0.8
   const head = { text: `deadline: ${daysWord(T)}` }
-  if (down === up) {
-    return rowsFigure({
-      s,
-      rows: Array.from({ length: up }, () => ({ days: T, fill: 'shaded' as const, grow: { from: 0, start: MOVE_AT, end: MOVE_AT + MOVE } })),
-      guide: { days: T, text: head.text },
-      head,
-      foot: [{ text: `${workers(up)}: exactly ${daysWord(T)}, in time`, appear: MOVE_AT + MOVE }],
-    })
-  }
-  const late = MOVE_AT + MOVE
-  const joins = late + 0.6
   return rowsFigure({
     s,
-    // The workers rounded down, every row past the deadline.
-    rows: Array.from({ length: down }, () => ({ days: k / down, fill: 'light' as const, grow: { from: 0, start: MOVE_AT, end: late } })),
-    // One more, and every row inside it.
-    over: Array.from({ length: up }, () => ({ days: k / up, fill: 'shaded' as const, appear: joins })),
+    moves: { before, after, start, appear },
     guide: { days: T, text: head.text },
     head,
-    foot: [
-      { text: `${workers(down)}: ${daysWord(k / down)} each, too late`, appear: late },
-      { text: `${workers(up)}: ${daysWord(k / up)} each, in time`, appear: joins + 0.3 },
-    ],
+    foot: left > 0
+      ? [
+        { text: `${down} × ${T} = ${down * T} done by the deadline, ${left} left over`, appear: stacked },
+        { text: `${workers(up)}: ${daysWord(k / up)} each, in time`, appear: carryEnds(before, after, start) },
+      ]
+      : [{ text: `${workers(up)}: exactly ${daysWord(T)} each, in time`, appear: stacked }],
   })
 }
 
@@ -356,7 +436,9 @@ function stageShare(p: Params): Stage {
         return [
           `${workers(n)}, ${d} days each: a row of squares for each worker`,
           `${n} rows of ${d}: ${k} squares, one for each worker for each day`,
-          `The same ${k} squares shared among ${workers(v)}`,
+          `The same ${k} squares shared among ${workers(v)}`
+            + (Number.isInteger(k / v) ? '' : `: ${num(k / v)} days each, so a row ends part-way through a square — `
+              + 'part of a day'),
         ]
       },
       render: (drawn, current, _before, step = 2) => {
@@ -384,7 +466,7 @@ function stageShare(p: Params): Stage {
     conclude: {
       sentence: [
         'Sharing the same job among more workers makes the time go ',
-        '. To find the time, first work out the job: ',
+        '. To find the time, first work out the size of the job: ',
         '. Then ',
         '.',
       ],
@@ -400,7 +482,7 @@ function stageShare(p: Params): Stage {
           misconception: ['', 'direct_instead_of_inverse'],
         },
         {
-          options: ['the number of workers × the number of days', 'the number of days ÷ the number of workers'],
+          options: ['the number of workers × the amount of time', 'the amount of time ÷ the number of workers'],
           correct: 0,
           diagnosis: [
             '',
@@ -428,8 +510,10 @@ function stageShare(p: Params): Stage {
       term: 'inverse proportion',
       means: 'Two amounts are in inverse proportion when one goes up as the other goes down, and multiplying '
         + `them always gives the same number: the "workers × days" column in your table, ${k} on every row.`,
-      elsewhere: '*Inverse* means turned the other way, from the Latin *inversus*, turned over. Builders price '
-        + 'jobs in the unit you have been counting: a job of 50 person-days takes 5 people 10 days, or 10 people 5.',
+      elsewhere: '*Inverse* is the word behind *invert*: to turn something upside down, or the other way round. '
+        + 'Inverse proportion is ordinary proportion turned round — one amount goes up as the other comes down. '
+        + 'Builders price jobs in the unit you have been counting: a job of 50 person-days takes 5 people 10 days, '
+        + 'or 10 people 5.',
       onThePaper: 'The question rarely says "inverse proportion". It says "working at the same rate": "It takes '
         + '5 painters 12 days to paint a school. How long would it take 6 painters?" The method mark is for the '
         + 'size of the job, 60 worker-days.',
@@ -446,13 +530,6 @@ function stageShare(p: Params): Stage {
 
 // ─── Stage 2: how many workers? ──────────────────────────────────────────────
 
-/** The longest row a section 2 figure draws: the workers rounded down, at any deadline the control allows. */
-function longestRow(k: number, lo: number, hi: number): number {
-  let most = 0
-  for (let T = lo; T <= hi; T++) most = Math.max(most, k / Math.floor(k / T + 1e-9))
-  return most
-}
-
 /**
  * The deadlines section 2 allows: no more than MOST_WORKERS workers needed, and
  * at least 3 — longer deadlines draw rows so long that the squares shrink.
@@ -466,7 +543,8 @@ function stageDeadline(p: Params): Stage {
   const up = Math.ceil(exactly)
   const down = Math.floor(exactly)
   const domain = deadlineDomain(k)
-  const s = WIDE / longestRow(k, domain.min, domain.max)
+  // The longest row drawn is a worker's row to the latest deadline the box allows.
+  const s = WIDE / domain.max
   const needed = (t: number) => Math.ceil(k / t - 1e-9)
   // Two to suggest: a deadline the job divides into exactly, and one it does not.
   const divides = Array.from({ length: domain.max - domain.min + 1 }, (_, j) => domain.min + j)
@@ -504,8 +582,9 @@ function stageDeadline(p: Params): Stage {
       name: 'deadline',
       verb: 'try',
       render: (drawn, current) => deadlineFigure(k, drawn[current] ?? T, s),
-      prompt: 'The same wall, with a deadline of your own. Change how many days it has to be built in, and watch '
-        + 'how many workers it takes to finish in time.',
+      prompt: 'The same wall, with a deadline of your own. Change how many days it has to be built in: each worker '
+        + 'takes on a row of squares up to the deadline until the job is used up, and then the work is shared out '
+        + 'evenly. Shared out, a row can end part-way through a square — part of a day.',
       hint: `Any whole number of days from ${domain.min} to ${domain.max}.`,
       domain,
       suggest: [whole, notWhole],

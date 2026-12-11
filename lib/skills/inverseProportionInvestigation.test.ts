@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num,
-  shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown,
+  shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown, ALONG,
 } from '../../data/investigations/inverseProportion'
 import { allDraws, controlValues, concludeGate } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
@@ -38,9 +38,59 @@ function rects(g: RenderedGrid) {
   return [...g.background.matchAll(/<rect x="([\d.]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" ([^>]*)>/g)]
     .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], attrs: m[5] }))
 }
-const shaded = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('fill-opacity="0.5"'))
 const light = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('fill-opacity="0.14"'))
 const dashed = (g: RenderedGrid) => rects(g).filter(r => r.attrs.includes('stroke-dasharray'))
+
+/**
+ * The shaded squares, where each starts and where it ends: a carried square's
+ * <animate> on x and y gives its start; its own attributes are where it ends
+ * (and all that a figure with no motion shows). `at`: when it turns up.
+ */
+function pieces(g: RenderedGrid) {
+  const re = /<rect x="([\d.]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" ([^>]*?)(?:\/>|>(.*?)<\/rect>)/g
+  return [...g.background.matchAll(re)]
+    .filter(m => m[5].includes('fill-opacity="0.5"'))
+    .map(m => {
+      const anim = m[6] ?? ''
+      const from = (attr: string) => {
+        const a = anim.match(new RegExp(`attributeName="${attr}"[^>]*values="([^"]+)"[^>]*keyTimes="([^"]+)"`))
+        return a ? { v: +a[1].split(';')[0], ends: a } : null
+      }
+      const x = from('x')
+      const y = from('y')
+      const run = anim.match(/attributeName="x" dur="([\d.]+)s"[^>]*keyTimes="([^"]+)"/)
+      const keys = run ? run[2].split(';').map(Number) : []
+      const op = anim.match(/attributeName="opacity" dur="([\d.]+)s"[^>]*keyTimes="([^"]+)"/)
+      return {
+        x0: x ? x.v : +m[1], y0: y ? y.v : +m[2], x1: +m[1], y1: +m[2], w: +m[3], h: +m[4],
+        moved: !!x,
+        /** When it starts to move: the keyframe before its last. */
+        go: run ? +run[1] * keys[keys.length - 2] : null,
+        stops: run ? +run[1] : null,
+        at: op ? +op[1] * +op[2].split(';')[1] : 0,
+      }
+    })
+}
+
+/** Rows of pieces by their bottom edge, each row's pieces in order along it: [y, [x, w][]][]. */
+function rowsAt(ps: { x: number; y: number; w: number }[]): [number, [number, number][]][] {
+  const by = new Map<number, [number, number][]>()
+  for (const p of ps) {
+    const key = +p.y.toFixed(3)
+    by.set(key, [...(by.get(key) ?? []), [p.x, p.w]])
+  }
+  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([y, r]) => [y, r.sort((a, b) => a[0] - b[0])])
+}
+
+/** A row that runs from 0 with no gaps and no overlaps, and how long it is; null if it does not. */
+function solid(row: [number, number][]): number | null {
+  let at = 0
+  for (const [x, w] of row) {
+    if (Math.abs(x - at) > 1e-3) return null
+    at = x + w
+  }
+  return at
+}
 
 function extent(l: GridLabel, step: number): [number, number] {
   const half = (labelHalfWidth(l.text) * step) / CELL
@@ -50,7 +100,8 @@ function extent(l: GridLabel, step: number): [number, number] {
 
 /** Labels that share a line and run into each other, or hang off the figure. */
 function labelProblems(g: RenderedGrid): string[] {
-  const ls = g.labels ?? []
+  // A turned label runs up the side, so it shares no line with the rest.
+  const ls = (g.labels ?? []).filter(l => !l.turn)
   const out: string[] = []
   const pad = (16 * g.x.step) / CELL
   for (const l of ls) {
@@ -161,12 +212,34 @@ describe('section 1: more workers, less time', () => {
       const s = 66 / (k / FEWEST_WORKERS)
       for (let v = FEWEST_WORKERS; v <= MOST_WORKERS; v++) {
         const g = shareFigure(n, d, v, s)
-        const rows = shaded(g).filter(r => r.w > 1e-9)
+        const ps = pieces(g)
         const where = `${[n, d, m]} with ${v}`
-        if (rows.length !== v) problems.push(`${where}: ${rows.length} rows`)
-        const squares = rows.reduce((t, r) => t + r.w / s, 0)
+        // Before: n rows of d. After: v rows of k ÷ v. The same pieces, so the same job.
+        const before = rowsAt(ps.map(p => ({ x: p.x0, y: p.y0, w: p.w })))
+        const after = rowsAt(ps.map(p => ({ x: p.x1, y: p.y1, w: p.w })))
+        if (before.length !== n || before.some(([, r]) => Math.abs((solid(r) ?? -1) - d * s) > 1e-3)) {
+          problems.push(`${where}: does not start as ${n} rows of ${d}`)
+        }
+        if (after.length !== v || after.some(([, r]) => Math.abs((solid(r) ?? -1) - (k / v) * s) > 1e-3)) {
+          problems.push(`${where}: does not end as ${v} rows of ${num(k / v)}`)
+        }
+        const squares = ps.reduce((t, p) => t + p.w / s, 0)
         if (Math.abs(squares - k) > 1e-3) problems.push(`${where}: ${squares} squares, not ${k}`)
-        if (rows.some(r => r.x + r.w > 66 + 1e-6)) problems.push(`${where}: a row runs past the figure`)
+        if (ps.some(p => p.x1 + p.w > 66 + 1e-3)) problems.push(`${where}: a row runs past the figure`)
+        // Each piece carried is one square, or part of one, from where it started.
+        for (const p of ps.filter(q => q.moved)) {
+          const first = Math.floor(p.x0 / s + 1e-3)
+          if (p.x0 + p.w > (first + 1) * s + 1e-3) problems.push(`${where}: a carried piece spans two squares`)
+        }
+        if (v === n && ps.some(p => p.moved)) problems.push(`${where}: squares move when the workers do not change`)
+        // The words for the result wait for the last square to land.
+        const head = g.labels!.find(l => l.text.startsWith(`${v} worker`))!
+        const lands = Math.max(0, ...ps.map(p => p.stops ?? 0))
+        if ((head.appear ?? 0) < lands - 1e-6) problems.push(`${where}: the result shows before the squares land`)
+        // What the picture counts: workers down the side of the rows, days under them.
+        const side = g.labels!.filter(l => l.turn)
+        if (side.length !== 1 || side[0].text !== 'workers') problems.push(`${where}: no "workers" down the side`)
+        if (!g.labels!.some(l => l.text === ALONG)) problems.push(`${where}: no "${ALONG}" under the rows`)
         // The job as it was first done, dashed: n rows of d.
         const out = dashed(g)
         if (out.length !== 1 || Math.abs(out[0].w - d * s) > 1e-6 || Math.abs(out[0].h - n * s) > 1e-6) {
@@ -183,19 +256,51 @@ describe('section 1: more workers, less time', () => {
     expect(problems).toEqual([])
   })
 
-  it('moves the work: the rows that stay move first, and the rest after them', () => {
-    // More workers: the old rows shrink, then the new ones grow. Fewer: the
-    // rows that go shrink away, then the rest grow to take their share.
-    const [n, d] = S1[0]
-    const s = 66 / (n * d / FEWEST_WORKERS)
-    const more = shareFigure(n, d, n + 2, s).background
-    const fewer = shareFigure(n, d, n - 1, s).background
-    expect(more).toMatch(/attributeName="width"/)
-    expect(fewer).toMatch(/attributeName="width"/)
-    // Three widths in each: the first move, then the second.
-    const starts = (bg: string) => [...bg.matchAll(/attributeName="width" dur="([\d.]+)s"/g)].map(m => +m[1])
-    expect(new Set(starts(more)).size).toBe(2)
-    expect(new Set(starts(fewer)).size).toBe(2)
+  it('carries the same squares: from the old rows to the new, or from the rows that go to the rest', () => {
+    // Review 2026-12-11: every row shrank away and new ones grew, so the
+    // squares seemed taken away and drawn again. Now the squares themselves
+    // move, a source row at a time, and nothing grows or shrinks.
+    for (const [n, d] of S1) {
+      const s = 66 / (n * d / FEWEST_WORKERS)
+      for (let v = FEWEST_WORKERS; v <= MOST_WORKERS; v++) {
+        if (v === n) continue
+        const g = shareFigure(n, d, v, s)
+        expect(g.background).not.toMatch(/attributeName="width"/)
+        const ps = pieces(g)
+        const ys = [...new Set(ps.map(p => +p.y0.toFixed(3)))].sort((a, b) => b - a)
+        const row = (y: number) => ys.findIndex(t => Math.abs(t - y) < 1e-3)
+        const tops = [...new Set(ps.map(p => +p.y1.toFixed(3)))].sort((a, b) => b - a)
+        const rowAfter = (y: number) => tops.findIndex(t => Math.abs(t - y) < 1e-3)
+        const moved = ps.filter(p => p.moved)
+        expect(moved.length, `${[n, d]} with ${v}`).toBeGreaterThan(0)
+        for (const p of moved) {
+          if (v > n) expect(rowAfter(p.y1), `${[n, d]} with ${v}`).toBeGreaterThanOrEqual(n)
+          else {
+            expect(row(p.y0), `${[n, d]} with ${v}`).toBeGreaterThanOrEqual(v)
+            expect(rowAfter(p.y1), `${[n, d]} with ${v}`).toBeLessThan(v)
+          }
+        }
+        // One start time for each row the squares come from, in order down the page.
+        const sources = new Set(moved.map(p => row(p.y0)))
+        const goes = [...new Set(moved.map(p => +p.go!.toFixed(3)))]
+        expect(goes.length, `${[n, d]} with ${v}`).toBe(sources.size)
+        for (const a of moved) {
+          for (const b of moved) {
+            if (row(a.y0) < row(b.y0)) expect(a.go!, `${[n, d]} with ${v}`).toBeLessThan(b.go!)
+          }
+        }
+      }
+    }
+  })
+
+  it('names part-squares in the caption when the job does not share out into whole days', () => {
+    for (const s of stages(0)) {
+      const [n, d] = numbers(s.ask)
+      for (let v = FEWEST_WORKERS; v <= MOST_WORKERS; v++) {
+        const caption = s.control!.stepCaptions!([v], 0)[2]
+        expect(caption.includes('part of a day'), `${[n, d]} with ${v}: ${caption}`).toBe(!Number.isInteger(n * d / v))
+      }
+    }
   })
 
   it('tabulates the same product on every row', () => {
@@ -235,7 +340,9 @@ describe('section 2: workers for a deadline', () => {
     }
   })
 
-  it('draws the rounded-down workers late and one more in time, at every deadline the box allows', () => {
+  it('stacks a row to the deadline for each worker, then shares the job out, at every deadline the box allows', () => {
+    // Review 2026-12-11: built DOWN the page, a worker at a time, so the
+    // workers are what is counted and the short last row is the worker more.
     const problems: string[] = []
     for (const [n, d, T0] of S2) {
       const k = n * d
@@ -248,23 +355,33 @@ describe('section 2: workers for a deadline', () => {
         const up = Math.ceil(k / T - 1e-9)
         const down = Math.floor(k / T + 1e-9)
         if (up > MOST_WORKERS || up < 3) problems.push(`${where}: ${up} workers`)
-        const done = shaded(g)
-        const late = light(g)
         // The deadline, as a dashed line at T days.
         const guide = g.background.match(/<line x1="([\d.]+)"[^>]*stroke-dasharray/)
         if (!guide) { problems.push(`${where}: no deadline`); continue }
         const at = +guide[1]
         const s = at / T
-        if (done.length !== up) problems.push(`${where}: ${done.length} rows in time, not ${up}`)
-        if (done.some(r => r.w > at + 1e-3)) problems.push(`${where}: a row "in time" runs past the deadline`)
-        if (up !== down) {
-          if (late.length !== down) problems.push(`${where}: ${late.length} late rows, not ${down}`)
-          if (late.some(r => r.w <= at + 1e-6)) problems.push(`${where}: a late row is not late`)
+        const ps = pieces(g)
+        // Before: down rows to the deadline, and what is left in one row more.
+        const before = rowsAt(ps.map(p => ({ x: p.x0, y: p.y0, w: p.w })))
+        const lengths = before.map(([, r]) => solid(r))
+        const want = [...Array.from({ length: down }, () => T), ...(up > down ? [k - down * T] : [])]
+        if (lengths.length !== want.length || lengths.some((x, j) => x === null || Math.abs(x - want[j] * s) > 1e-3)) {
+          problems.push(`${where}: starts as rows of ${lengths.map(x => x === null ? 'gaps' : num(x / s))}, not ${want}`)
         }
-        if (done.some(r => r.x + r.w > 66 + 1e-6) || late.some(r => r.x + r.w > 66 + 1e-6)) {
-          problems.push(`${where}: a row runs past the figure`)
+        // A row at a time, from the top.
+        const turnsUp = before.map(([y]) => Math.min(...ps.filter(p => Math.abs(p.y0 - y) < 1e-3).map(p => p.at)))
+        if (turnsUp.some((t, j) => j > 0 && t <= turnsUp[j - 1])) problems.push(`${where}: the rows do not stack in order`)
+        // After: up rows, the job shared evenly, every one inside the deadline.
+        const after = rowsAt(ps.map(p => ({ x: p.x1, y: p.y1, w: p.w })))
+        if (after.length !== up || after.some(([, r]) => Math.abs((solid(r) ?? -1) - (k / up) * s) > 1e-3)) {
+          problems.push(`${where}: does not end as ${up} rows of ${num(k / up)}`)
         }
-        if (Math.abs(done.reduce((t, r) => t + r.w / s, 0) - k) > 1e-3) problems.push(`${where}: not ${k} squares`)
+        if ((k / up) * s > at + 1e-3) problems.push(`${where}: a row runs past the deadline`)
+        // Nothing moves before the last row is down.
+        const last = Math.max(...turnsUp)
+        if (ps.some(p => p.moved && p.go! < last)) problems.push(`${where}: squares move before the rows are stacked`)
+        if (ps.some(p => p.x1 + p.w > 66 + 1e-3 || p.x0 + p.w > 66 + 1e-3)) problems.push(`${where}: a row runs past the figure`)
+        if (Math.abs(ps.reduce((t, p) => t + p.w / s, 0) - k) > 1e-3) problems.push(`${where}: not ${k} squares`)
         problems.push(...labelProblems(g).map(x => `${where}: ${x}`))
       }
     }

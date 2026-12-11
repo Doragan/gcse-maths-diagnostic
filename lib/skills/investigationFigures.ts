@@ -298,6 +298,14 @@ export type BarPiece = {
    * number on the end of a bar whose x pieces stretch (review, 2026-12-01).
    */
   slide?: { from: number; start: number; end: number }
+  /**
+   * The piece starts at `x` with its bottom edge at `y` — another bar's place —
+   * and travels to its own between `start` and `end` seconds: a square of work
+   * carried from one worker's row to another's, so it is seen to be the SAME
+   * square, not one taken away and another drawn (inverse proportion, review
+   * 2026-12-11).
+   */
+  move?: { x: number; y: number; start: number; end: number }
   /** Fade in at this many seconds: a piece that only makes sense once the rest has moved. */
   appear?: number
   /**
@@ -424,6 +432,11 @@ export function barModelGrid(opts: {
         anims.push(animate('x', start > 0
           ? [[0, from], [start, from], [end, p.from]]
           : [[0, from], [end, p.from]]))
+      }
+      if (p.move) {
+        const { start, end } = p.move
+        const run = (a: number, b: number): [number, number][] => (start > 0 ? [[0, a], [start, a], [end, b]] : [[0, a], [end, b]])
+        anims.push(animate('x', run(p.move.x, p.from)), animate('y', run(p.move.y, bar.y)))
       }
       const at = Math.max(bar.appear ?? -1, p.appear ?? -1)
       if (p.vanish !== undefined) {
