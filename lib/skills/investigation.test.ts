@@ -3,7 +3,7 @@ import {
   allDraws, drawParams, resolveInvestigation, resolveAt, predictionCorrect, concludeGate,
   rejectValue, addValue, showTry, sentenceState, checksAttempted, stageComplete, stepNumbers,
   controlValues, joinInputs, splitInputs, triedValue, baseFor, inputBase,
-  parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale,
+  parseSectionEntry, sectionOpen, nextSection, optionalSections, parseBoardMode, boardScale,
 } from './investigation'
 import { numbersIn } from './checkValues'
 import { clipLine, lineEquation } from './investigationFigures'
@@ -563,6 +563,23 @@ describe('arriving at one section (docs/audit/33)', () => {
     // Came straight to the last section and completed only it: not finished.
     expect(nextSection(3, [false, false, false, true])).toBe(0)
     expect(nextSection(3, [true, false, true, true])).toBe(1)
+  })
+
+  it('steps over an optional section, and finishes without it, but never on one still needed', () => {
+    // A Foundation student and a Higher-only last section (review 2026-12-11).
+    const opt = [false, false, false, true]
+    expect(nextSection(2, [true, true, true, false], opt)).toBe('finish')
+    expect(nextSection(1, [true, true, false, false], opt)).toBe(2)
+    expect(nextSection(2, [true, false, true, false], opt)).toBe(1)
+    // Doing the optional section anyway still ends in 'finish'.
+    expect(nextSection(3, [true, true, true, true], opt)).toBe('finish')
+    // An optional section in the middle is stepped over to the one after it.
+    expect(nextSection(0, [true, false, false], [false, true, false])).toBe(2)
+    // Only Higher-only sections, and only for a student who said Foundation.
+    const stages = [{}, { higher: true }]
+    expect(optionalSections(stages, 'foundation')).toEqual([false, true])
+    expect(optionalSections(stages, 'higher')).toEqual([false, false])
+    expect(optionalSections(stages, null)).toEqual([false, false])
   })
 
   it('gives every section that leans on the one before an opening that does not', () => {
