@@ -249,6 +249,9 @@ earlier units, weighted towards skills whose mastery has gone stale. This
 does in a GCSE course what Duolingo's interleaving does in a language one.
 It is also the "delayed check" idea from the pedagogy list (2026-11-27).
 
+**What "stale" means, and whether a mastered skill can stop being mastered,
+is D10.**
+
 ### D6 — Where a student starts, and who steers
 
 - **A student on their own** starts where the placement test puts them, on
@@ -452,6 +455,64 @@ and call a skill mastered too soon. Two ways:
 - **A daily habit:** two minutes is the short session that gives a reason to
   come back on day 2, which is what this whole plan is judged by (§5).
 
+### D10 — Spaced review: what "stale" means, and whether mastery lapses
+
+D5 says review stops are weighted towards skills "whose mastery has gone
+stale". There is nothing behind that word today, so this section says what
+would have to exist, and names the one decision it turns on.
+
+**What exists.** `masteryEngine` is **count-based, not calendar-based**: the
+last five attempts, four of five to be mastered. Timestamps order that
+window; they never decay it. A skill mastered in September reads exactly the
+same in May. **Nothing in the codebase decays anything a student knows** —
+the staleness that does exist is about accounts, sessions and stored keys.
+
+**The read is cheap.** `practice_attempts.attempted_at` is already there, so
+"when did this student last answer this skill, and last answer it correctly"
+is a query, not a migration. `lib/skills/progressSeries.ts` already replays
+mastery as of a past boundary, and `weeklyGoal.ts` is the pattern for a pure
+clock-injected function a cron can read. **No new columns.**
+
+**The decision: can mastery lapse?** Three shapes. All three space the review
+out; only shapes 2 and 3 give a skill a **due date the student can see**,
+which is what spaced repetition usually means.
+
+1. **Mastery is permanent; review only reorders.** A review stop picks the
+   mastered skills the student has gone longest without, oldest first. The map
+   never un-ticks. Nothing in the engine changes — it is an ordering over a
+   list we already build. It leaves the recommended answer to D9's open
+   question ("mastered keeps one meaning") intact, and every teacher surface
+   keeps meaning what it means. **Recommended for January.**
+2. **Mastery lapses.** A mastered skill untouched for N weeks drops back to a
+   review state. Genuinely spaced, and in February it could tell a Year 11
+   student something true that nothing else on the site tells them: that what
+   they learned in October has gone. The cost is that a tick un-ticks itself,
+   which is the part students find demoralising — and **every surface that
+   reads mastery changes meaning at once**: the dashboard count, progress over
+   time (which would then dip for not practising, not only for answering
+   wrongly), the teacher's class view, and the weak-spot session.
+3. **A `due` marking beside `mastered`.** The status never moves backwards; a
+   skill can be mastered *and* overdue, and the track can mark it as worth a
+   review. One derived field, no change to the engine, and no other surface
+   has to read it unless it wants to. This is shape 2's usefulness without
+   shape 2's blast radius.
+
+**What an interval would be.** We have no evidence of our own, and should not
+pretend to precision: the published intervals (a day, a week, a month) are for
+single facts, and a GCSE skill is not a fact. A defensible first cut is **two
+weeks after mastery, then six after a passed review**, compressed as the exam
+approaches — there is no point scheduling a review for July. Revisit once
+review stops have produced data.
+
+**Not during the measurement.** None of this should land inside January's four
+weeks (§4, §5). Day-2 return is what the track is judged by, and changing what
+mastery displays would confound it.
+
+**Where it sits.** This adds **no new increment**: it is the decision
+increment 6 (review stops) has to take before it can be built. Shape 1 is a
+few hours on top of the review-stop component; shapes 2 and 3 need their own
+pass over every surface that reads mastery.
+
 ## 4. Increments, in order
 
 1. **"Next stop."** At the end of every investigation, briefing and practice
@@ -638,6 +699,10 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
 6. **D1, the drawn map on phones:** the unit view and the list on a phone,
    and the full course map only on wider screens (proposed), or the full
    map scrolling sideways?
+7. **D10:** can mastery lapse? Shape 1 (permanent, review only reorders —
+   recommended), shape 3 (a `due` marking beside `mastered`), or shape 2
+   (mastery decays)? And is "two weeks, then six" a first interval worth
+   arguing about?
 
 ## Pointers
 
