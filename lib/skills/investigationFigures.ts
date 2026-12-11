@@ -353,7 +353,7 @@ export type BarModel = {
  * that does not run animations — the PNG harness, a print, a student who has
  * asked for less motion — sees.
  */
-function animate(attr: string, frames: readonly [number, number][]): string {
+export function animate(attr: string, frames: readonly [number, number][]): string {
   const total = frames[frames.length - 1][0]
   return `<animate attributeName="${attr}" dur="${+total.toFixed(4)}s" fill="freeze" `
     + `values="${frames.map(f => +f[1].toFixed(4)).join(';')}" `
