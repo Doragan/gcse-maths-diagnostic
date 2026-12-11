@@ -353,7 +353,7 @@ function animate(attr: string, frames: readonly [number, number][]): string {
 }
 
 /** Opacity 0 until `at`, then a quick fade to 1. */
-const fadeIn = (at: number) => animate('opacity', at > 0 ? [[0, 0], [at, 0], [at + 0.25, 1]] : [[0, 0], [0.25, 1]])
+export const fadeIn = (at: number) => animate('opacity', at > 0 ? [[0, 0], [at, 0], [at + 0.25, 1]] : [[0, 0], [0.25, 1]])
 
 /**
  * An x for a centred label that keeps every character on the figure.
