@@ -319,7 +319,10 @@ export function buildLabelsLayer(grid: RenderedGrid, geo: GridGeometry): string 
   if (!grid.labels?.length) return ''
   return grid.labels
     .map(l => {
-      const svg = labelSvg(l.text, geo.px(l.x) + (l.dx ?? 0), geo.py(l.y) + (l.dy ?? 0))
+      const cx = geo.px(l.x) + (l.dx ?? 0)
+      const base = geo.py(l.y) + (l.dy ?? 0)
+      const text = labelSvg(l.text, cx, base)
+      const svg = l.turn ? `<g transform="rotate(-90 ${+cx.toFixed(2)} ${+base.toFixed(2)})">${text}</g>` : text
       return l.appear === undefined ? svg : `<g>${labelFadeIn(l.appear)}${svg}</g>`
     })
     .join('')

@@ -77,6 +77,13 @@ export type GridLabel = {
    * as every label was before. Dropped for reduced motion with the rest.
    */
   appear?: number
+  /**
+   * Turned a quarter to read up the page, centred on its point with its letters
+   * to the left of it: a label down the side of a shape, naming what its height
+   * counts — the "workers" beside a stack of rows (inverse proportion, review
+   * 2026-12-11).
+   */
+  turn?: boolean
 }
 
 export type RenderedGrid = {
