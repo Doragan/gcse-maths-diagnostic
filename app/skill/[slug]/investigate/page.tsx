@@ -13,7 +13,7 @@ import { slugToSkillId, skillPath, investigatePath } from '../../../../lib/skill
 import { getInvestigation } from '../../../../data/investigations'
 import { getBriefing } from '../../../../data/skillBriefings'
 import {
-  resolveInvestigation, predictionCorrect, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
+  resolveInvestigation, predictionCorrect, markTyped, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
   sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale, tableOrder,
   blockDone, optionalSections,
   type SectionEntry,
@@ -113,6 +113,7 @@ function wrongResponse(stage: Stage, picked: number | null): string {
   const on = stage.predict?.on
   if (!on) return ''
   if (on.kind === 'grid') return on.wrong
+  if (on.kind === 'numbers') return ''
   return picked === null ? '' : on.wrong[picked] ?? ''
 }
 
@@ -157,6 +158,9 @@ type StageState = {
   picked: number | null
   predicted: boolean
   predictRight: boolean
+  /** A typed prediction's boxes, and the response to what was in them. */
+  typedParts: string[]
+  typedResponse: string
   drawn: number[]
   /** What is on the grid, for a control the student taps rather than types. */
   pickedPoints: GridPoint[]
@@ -184,6 +188,8 @@ const blankStage = (stage?: Stage): StageState => ({
   picked: null,
   predicted: false,
   predictRight: false,
+  typedParts: [],
+  typedResponse: '',
   drawn: [],
   pickedPoints: [],
   current: 0,
@@ -468,6 +474,18 @@ export default function InvestigatePage() {
     update(i, { predicted: true, predictRight: right })
     track('investigation_predict', {
       skill: resolved!.skillId, stage: i + 1, kind: 'choice', correct: right,
+    })
+  }
+
+  function checkTypedPrediction(i: number, stage: Stage) {
+    const st = states[i]
+    const on = stage.predict?.on
+    if (st.predicted || on?.kind !== 'numbers') return
+    const marked = markTyped(on.parts, st.typedParts)
+    if (!marked) return
+    update(i, { predicted: true, predictRight: marked.right, typedResponse: marked.response })
+    track('investigation_predict', {
+      skill: resolved!.skillId, stage: i + 1, kind: 'numbers', correct: marked.right,
     })
   }
 
@@ -880,6 +898,57 @@ export default function InvestigatePage() {
                     </>
                   )}
 
+                  {/* Typed answers, one box per question: options would let the
+                      student check each finished answer against common sense
+                      rather than work one out. The board reveals instead. */}
+                  {predict.on.kind === 'numbers' && (() => {
+                    const parts = predict.on.parts
+                    const typed = parts.map((_, k) => st.typedParts[k] ?? '')
+                    const ready = markTyped(parts, typed) !== null
+                    const submit = () => checkTypedPrediction(i, stage)
+                    return (
+                      <>
+                        {parts.map((part, k) => (
+                          <div key={k} style={styles.typedPart}>
+                            <label htmlFor={`p-${i}-${k}`} style={styles.typedLabel}>{prose(part.label)}</label>
+                            <span style={styles.row}>
+                              <input
+                                id={`p-${i}-${k}`}
+                                type="text"
+                                inputMode="decimal"
+                                autoComplete="off"
+                                value={board && st.predicted ? String(part.answer) : typed[k]}
+                                disabled={st.predicted || board}
+                                onChange={e => update(i, { typedParts: typed.map((v, j) => (j === k ? e.target.value : v)) })}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') { e.preventDefault(); submit() }
+                                }}
+                                style={{ ...styles.numberInput, width: '96px' }}
+                              />
+                              {part.unit && <span style={styles.unit}>{part.unit}</span>}
+                            </span>
+                          </div>
+                        ))}
+                        {!st.predicted && (
+                          <div style={styles.row}>
+                            {board ? (
+                              <button
+                                style={{ ...primaryButton, width: 'auto' }}
+                                onClick={() => update(i, { predicted: true, predictRight: true })}
+                              >
+                                Reveal the answers
+                              </button>
+                            ) : (
+                              <button style={{ ...primaryButton, width: 'auto' }} disabled={!ready} onClick={submit}>
+                                Submit
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )
+                  })()}
+
                   {st.predicted && (
                     <p style={{
                       ...styles.verdict,
@@ -890,9 +959,10 @@ export default function InvestigatePage() {
                       <strong>
                         {board && predict.on.kind === 'choice'
                           ? `The answer is ${LETTERS[predict.on.correct]}. `
-                          : st.predictRight ? 'Yes. ' : 'Not quite. '}
+                          : board ? '' : st.predictRight ? 'Yes. ' : 'Not quite. '}
                       </strong>
-                      {prose(st.predictRight ? predict.right : wrongResponse(stage, st.picked))}
+                      {prose(st.predictRight ? predict.right
+                        : predict.on.kind === 'numbers' ? st.typedResponse : wrongResponse(stage, st.picked))}
                     </p>
                   )}
 
@@ -1672,6 +1742,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
   varLabel: { fontSize: font.lg, fontWeight: '700', fontStyle: 'italic', color: colors.textPrimary },
   unit: { fontSize: font.base, color: colors.textSecondary },
+  typedPart: { display: 'flex', flexDirection: 'column', gap: '6px', margin: '0 0 14px' },
+  typedLabel: { fontSize: font.base, color: colors.textPrimary, lineHeight: 1.5 },
   numberInput: {
     width: '5.5rem', padding: '8px 10px', fontSize: font.base, fontFamily: 'inherit',
     border: `1px solid ${colors.primary}`, borderRadius: radius.sm,

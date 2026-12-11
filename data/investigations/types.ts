@@ -244,6 +244,28 @@ export type Control = {
   valid?: (v: number) => string | null
 }
 
+/**
+ * One typed answer in a `numbers` prediction.
+ *
+ * Typed, not picked, where options would let the student check each finished
+ * answer against common sense instead of working one out (inverse proportion's
+ * section 3, review 2026-12-11). Each wrong value gets its own response, so a
+ * trap is answered as itself and anything else gets `other`.
+ */
+export type TypedPart = {
+  /** Before the box: "days to paint the school =". */
+  label: string
+  /** After the box, so nobody types it in: "days". */
+  unit?: string
+  answer: number
+  /** Said when this box is right but another is not. */
+  right: string
+  /** Particular wrong values, each response opening with its own value. */
+  traps: readonly { value: number; response: string }[]
+  /** Any other wrong value, given the value as typed so it can open with it. */
+  other: (typed: string) => string
+}
+
 /** The commitment, made before anything moves. */
 export type Prediction = {
   prompt: string
@@ -272,6 +294,7 @@ export type Prediction = {
         correct: number
         wrong: readonly string[]
       }
+    | { kind: 'numbers'; parts: readonly TypedPart[] }
   /** The verdict when they got it right: short, because `explain` follows. */
   right: string
   /**
