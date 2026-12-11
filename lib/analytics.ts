@@ -22,7 +22,6 @@
  *   and a small badge is shown in the corner so you know it's on.
  */
 
-import { supabase } from './supabase'
 import { normalizePath } from './pageTitles'
 import { referrerHost } from './referrer'
 
@@ -180,11 +179,46 @@ export function trackEvent(
 
   // Supabase — fire and forget (don't block the UI). The only destination:
   // this was step "1." of two until Google Analytics was removed on 2026-10-12.
-  supabase.from('analytics_events').insert({
-    event:      name,
-    path,
-    session_id: sessionId,
-    properties: enriched,
-  }).then()
+  const [url, init] = eventRequest(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { event: name, path, session_id: sessionId, properties: enriched },
+  )
+  fetch(url, init).catch(() => {})
+}
 
+export interface EventRow {
+  event: string
+  path: string
+  session_id: string
+  properties: Record<string, unknown>
+}
+
+/**
+ * The insert as a plain request with `keepalive`, so the browser finishes it
+ * after the page has gone.
+ *
+ * It was a supabase-js insert, which the browser cancels when the tab closes.
+ * That lost every `investigation_leave` a real visitor sent (found 2026-12-11:
+ * 129 leave events since launch, all from the maintainer's own browser), and
+ * any event fired by a click that then navigates away. supabase-js cannot set
+ * `keepalive` per request, so the insert is written out here: the anon key,
+ * which the `anon_insert_analytics` policy allows, and `return=minimal`
+ * because nothing reads the row back (anon has no SELECT on this table).
+ */
+export function eventRequest(baseUrl: string, anonKey: string, row: EventRow): [string, RequestInit] {
+  return [
+    `${baseUrl}/rest/v1/analytics_events`,
+    {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(row),
+    },
+  ]
 }
