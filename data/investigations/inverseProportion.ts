@@ -17,9 +17,10 @@ import { barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel
 //   2. How many workers? — the same job read backwards, from a deadline. The
 //      workers needed come out as a decimal, and they round UP, however small
 //      the decimal: a whole worker fewer finishes late.
-//   3. Direct or inverse? — the same numbers in two questions, a tank filled
-//      and a flow of water, give two answers. Double one amount: if the other
-//      halves, it is inverse (the product is fixed); if it doubles, direct.
+//   3. Direct or inverse? — one outing, two costs: a taxi fare the friends
+//      share (inverse) and a ticket each (direct). Change the number of friends
+//      and they go opposite ways. Double one amount: if the other halves, it is
+//      inverse (the product is fixed); if it doubles, direct.
 //      The Foundation tick-boxes ask exactly this.
 //   4. The graph (Higher) — y = k ÷ x, a curve that never meets the axes.
 //
@@ -73,6 +74,11 @@ export function num(x: number): string {
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
 const workers = (n: number) => `${n} ${plural(n, 'worker')}`
 const daysWord = (x: number) => `${num(x)} ${x === 1 ? 'day' : 'days'}`
+/** Pounds: £8, £7.20, or £8.57… when it does not stop at the penny. */
+export function money(x: number): string {
+  if (!exact(x)) return `£${x.toFixed(2)}…`
+  return Number.isInteger(x) ? `£${x}` : `£${x.toFixed(2)}`
+}
 
 // ─── The job as squares ──────────────────────────────────────────────────────
 //
@@ -365,8 +371,14 @@ export const S1 = [[5, 8, 4], [4, 10, 5], [5, 9, 3], [3, 10, 6]] as const
  * and is wrong.
  */
 export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
-/** Section 3: [taps, minutes to fill (and litres a minute), taps wanted]. */
-export const S3 = [[4, 30, 6], [5, 12, 3], [2, 18, 3], [4, 15, 6]] as const
+/**
+ * Section 3: [friends, taxi fare £, ticket £, friends wanted]. Two pairs from
+ * one outing: the fare is shared (inverse), the tickets are bought one each
+ * (direct). Two with more friends wanted, two with fewer. Every answer, and
+ * each trap's swap, stops at the penny; none equals a number in the question
+ * (review 2026-12-11 — the tank and its flow made one number do two jobs).
+ */
+export const S3 = [[4, 36, 7, 5], [4, 24, 9, 3], [3, 30, 8, 6], [3, 36, 10, 2]] as const
 /** Section 3's mistake: [pumps, hours, pumps wanted]. */
 export const JO = [[4, 9, 3], [5, 4, 2], [2, 9, 3], [5, 6, 4]] as const
 /** Section 4: the number every pair multiplies to. */
@@ -654,14 +666,15 @@ function stageDeadline(p: Params): Stage {
 // ─── Stage 3: direct or inverse? ─────────────────────────────────────────────
 
 function stageTell(p: Params): Stage {
-  const [a, t, b] = S3[p.s3]
-  // The same numbers in both questions: a tank filled, and a flow.
-  const fill = (v: number) => (a * t) / v
-  const flow = (v: number) => (t * v) / a
-  const F = fill(b)
-  const W = flow(b)
-  const fewer = b < a
-  const minutes = (x: number) => `${num(x)} ${x === 1 ? 'minute' : 'minutes'}`
+  const [n, M, P, b] = S3[p.s3]
+  // One outing, two costs: a fare everyone shares, and a ticket each.
+  const share = (v: number) => M / v
+  const tickets = (v: number) => P * v
+  const more = b > n
+  // Each trap is one cost treated as the other kind.
+  const shareDirect = share(n) * (b / n)
+  const ticketsInverse = (tickets(n) * n) / b
+  const friends = (v: number) => `${v} ${plural(v, 'friend')}`
   const [jp, jh, jq] = JO[p.s3]
   const jOne = jh / jp
   const jAns = (jp * jh) / jq
@@ -706,53 +719,53 @@ function stageTell(p: Params): Stage {
   }
   return {
     title: 'Direct or inverse',
-    ask: `${a} taps fill a tank in ${t} minutes. ${a} taps let out ${t} litres of water a minute. Working at the same `
-      + `rate, what happens with ${b} taps?`,
+    ask: `${friends(n)} share a taxi to the cinema. The fare is £${M}, split equally, and cinema tickets are £${P} each. `
+      + `What if ${b} go instead?`,
     predict: {
-      prompt: `With ${b} taps, it takes…`,
+      prompt: `With ${friends(b)}, it costs…`,
       on: {
         kind: 'choice',
         options: [
-          `${minutes(F)} to fill the tank, and ${num(W)} litres a minute`,
-          `${minutes(W)} to fill the tank, and ${num(W)} litres a minute`,
-          `${minutes(F)} to fill the tank, and ${num(F)} litres a minute`,
+          `${money(share(b))} each for the taxi, and ${money(tickets(b))} for the tickets`,
+          `${money(shareDirect)} each for the taxi, and ${money(tickets(b))} for the tickets`,
+          `${money(share(b))} each for the taxi, and ${money(ticketsInverse)} for the tickets`,
         ],
         correct: 0,
         wrong: [
           '',
-          `${minutes(W)} treats the tank like the flow: ${fewer ? 'fewer taps, less' : 'more taps, more'} of it. But `
-            + `the tank is a fixed amount for the taps to share, so ${fewer ? 'fewer taps take longer' : 'more taps fill it sooner'}.`,
-          `${num(F)} litres a minute treats the flow like the tank. But every tap lets out its own water each minute, `
-            + `so ${fewer ? 'fewer taps let out less' : 'more taps let out more'}.`,
+          `${money(shareDirect)} each treats the taxi like the tickets: ${more ? 'more friends, more each' : 'fewer '
+            + 'friends, less each'}. But the fare is one amount for them all to share, so ${more ? 'more friends pay '
+            + 'less each' : 'fewer friends pay more each'}.`,
+          `${money(ticketsInverse)} for the tickets treats them like the taxi, as one amount shared out. But every `
+            + `friend buys their own ticket, so ${more ? 'more friends spend more' : 'fewer friends spend less'} in all.`,
         ],
       },
-      right: `${minutes(F)} and ${num(W)} litres a minute: the same numbers, two different answers.`,
+      right: `${money(share(b))} each and ${money(tickets(b))} for the tickets: with ${more ? 'more' : 'fewer'} friends, `
+        + `the taxi goes ${more ? 'down' : 'up'} and the tickets go ${more ? 'up' : 'down'}.`,
       explain: [
-        `The tank: ${a} taps × ${t} minutes = ${a * t} tap-minutes to fill it, so ${b} taps take ${a * t} ÷ ${b} `
-          + `= ${minutes(F)}.`,
-        `The flow: one tap lets out ${t} ÷ ${a} = ${num(t / a)} litres a minute, so ${b} taps let out ${b} × `
-          + `${num(t / a)} = ${num(W)} litres a minute.`,
+        `The taxi: the £${M} fare is shared, so ${friends(b)} pay £${M} ÷ ${b} = ${money(share(b))} each.`,
+        `The tickets: every friend buys one, so ${friends(b)} pay ${b} × £${P} = ${money(tickets(b))}.`,
       ],
     },
     control: {
-      name: 'taps',
-      prompt: `The same tank and the same taps, ${a} of them filling it in ${t} minutes and letting out ${t} litres a `
-        + 'minute. Change the number of taps, and compare what happens to each.',
-      hint: `Any whole number of taps from 1 to ${MOST_WORKERS}.`,
+      name: 'friends',
+      prompt: `The same trip — a £${M} taxi and £${P} tickets — for as many friends as you like. Change the number `
+        + 'of friends, and compare what happens to the taxi and to the tickets.',
+      hint: `Any whole number of friends from 1 to ${MOST_WORKERS}.`,
       domain: { min: 1, max: MOST_WORKERS, step: 1 },
-      suggest: [2 * a <= MOST_WORKERS ? 2 * a : 1, a % 2 === 0 ? a / 2 : 1],
-      label: v => `${v} ${plural(v, 'tap')}`,
-      row: v => [String(v), num(fill(v)), String(a * t), num(flow(v)), num(t / a)],
+      suggest: [2 * n <= MOST_WORKERS ? 2 * n : 1, n % 2 === 0 ? n / 2 : 1],
+      label: v => friends(v),
+      row: v => [String(v), money(share(v)), `£${M}`, money(tickets(v)), `£${P}`],
       coverage: drawn => {
-        if (new Set(drawn).size < 2) return 'Try a second number of taps, and compare the two rows.'
+        if (new Set(drawn).size < 2) return 'Try a second number of friends, and compare the two rows.'
         const tried = new Set(drawn)
         if (!drawn.some(v => tried.has(2 * v))) {
-          return 'Now try double one of your numbers of taps, and see what each column does.'
+          return 'Now try double one of your numbers of friends, and see what each column does.'
         }
         return null
       },
     },
-    observe: { headers: ['taps', 'minutes to fill', 'taps × minutes', 'litres a minute', 'litres ÷ taps'] },
+    observe: { headers: ['friends', 'taxi, each', 'friends × taxi each', 'tickets in all', 'tickets ÷ friends'] },
     blocks: [jo],
     conclude: {
       sentence: [
@@ -766,7 +779,7 @@ function stageTell(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is the flow: twice the taps, twice the litres a minute. Amounts that grow together are in direct '
+            'That is the tickets: twice the friends, twice the cost. Amounts that grow together are in direct '
             + 'proportion.',
           ],
           misconception: ['', 'direct_instead_of_inverse'],
@@ -776,23 +789,23 @@ function stageTell(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'One ÷ the other stays the same for the flow, litres ÷ taps: that is direct proportion. For the tank it '
-            + 'was taps × minutes, the size of the job.',
+            'One ÷ the other stays the same for the tickets, tickets ÷ friends: that is direct proportion. For the '
+            + 'taxi it was friends × each share, the fare.',
           ],
           misconception: ['', ''],
         },
       ],
-      because: 'In inverse proportion the two amounts share out something fixed — a tank to fill, a school to paint — '
-        + 'so their product is that fixed amount, and twice one leaves half as much for the other. It holds only '
-        + 'while every tap or worker goes at the same rate. In direct proportion each one adds the same amount, so '
-        + 'the two grow together and one ÷ the other is fixed.',
+      because: 'In inverse proportion the two amounts share out something fixed — a taxi fare, a school to paint — so '
+        + 'their product is that fixed amount, and twice one leaves half as much for the other. With work, it holds '
+        + 'only while every worker goes at the same rate. In direct proportion each one adds the same amount — a '
+        + 'ticket each — so the two grow together and one ÷ the other is fixed.',
     },
     naming: {
       term: 'direct proportion',
       means: 'The other kind: two amounts that grow together, so one ÷ the other is always the same, like the '
-        + '"litres ÷ taps" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
+        + '"tickets ÷ friends" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
       elsewhere: 'Prices, recipes and maps are direct proportion. Inverse proportion turns up wherever something '
-        + 'fixed is shared out: workers and days, taps and a tank, speed and the time for one journey.',
+        + 'fixed is shared out: a bill and the people paying it, workers and days, speed and the time for one journey.',
       onThePaper: 'A tick-box often asks which statement is true, or whether a new answer is more or less than an '
         + 'old one. Double one amount in your head, and see which way the other goes.',
     },

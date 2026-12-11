@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num,
+  inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num, money,
   shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown, ALONG,
 } from '../../data/investigations/inverseProportion'
 import { allDraws, controlValues, concludeGate } from './investigation'
@@ -120,6 +120,9 @@ function labelProblems(g: RenderedGrid): string[] {
   return out
 }
 
+/** Section 3's answers and traps: the share and the tickets, then each treated as the other kind. */
+const s3Values = (n: number, M: number, P: number, b: number) => [M / b, P * b, (M / n) * (b / n), (P * n * n) / b]
+
 describe('the scenarios', () => {
   it('never gives an answer, or a trap, equal to a number in its own question (lesson 6)', () => {
     for (const [n, d, m] of S1) {
@@ -132,8 +135,8 @@ describe('the scenarios', () => {
       const k = n * d
       for (const v of [Math.ceil(k / T), Math.floor(k / T)]) expect([n, d, T], `S2 ${[n, d, T]}: ${v}`).not.toContain(v)
     }
-    for (const [a, t, b] of S3) {
-      for (const v of [(a * t) / b, (t * b) / a]) expect([a, t, b], `S3 ${[a, t, b]}: ${v}`).not.toContain(v)
+    for (const [n, M, P, b] of S3) {
+      for (const v of s3Values(n, M, P, b)) expect([n, M, P, b], `S3 ${[n, M, P, b]}: ${v}`).not.toContain(v)
     }
     for (const [p, h, q] of JO) {
       for (const v of [(p * h) / q, (q * h) / p]) expect([p, h, q], `JO ${[p, h, q]}: ${v}`).not.toContain(v)
@@ -143,7 +146,7 @@ describe('the scenarios', () => {
   it('keeps every answer the predictions name to two places, so none is shown rounded', () => {
     const stops = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
     for (const [n, d, m] of S1) expect(stops((n * d) / m) && stops((d * m) / n), `S1 ${[n, d, m]}`).toBe(true)
-    for (const [a, t, b] of S3) expect(stops((a * t) / b) && stops((t * b) / a), `S3 ${[a, t, b]}`).toBe(true)
+    for (const [n, M, P, b] of S3) expect(s3Values(n, M, P, b).every(stops), `S3 ${[n, M, P, b]}`).toBe(true)
   })
 
   it('starts every wall with more workers than the box’s fewest, so fewer can be tried', () => {
@@ -416,37 +419,53 @@ describe('section 2: workers for a deadline', () => {
 })
 
 describe('section 3: direct or inverse', () => {
-  it('gives the same numbers two answers, and traps each one swapped', () => {
+  it('asks about one outing with two costs, and traps each cost treated as the other kind', () => {
     for (const s of stages(2)) {
-      const [a, t, , , b] = numbers(s.ask)
+      const [n, M, P, b] = numbers(s.ask)
+      const [share, tickets, shareDirect, ticketsInverse] = s3Values(n, M, P, b)
+      // No number in the question does two jobs (review 2026-12-11).
+      expect(new Set(numbers(s.ask)).size, s.ask).toBe(4)
       const on = choice(s)
-      const F = (a * t) / b
-      const W = (t * b) / a
-      expect(numbers(on.options[0])).toEqual([F, W])
-      expect(numbers(on.options[1])).toEqual([W, W])
-      expect(numbers(on.options[2])).toEqual([F, F])
+      expect(numbers(on.options[0])).toEqual([share, tickets])
+      expect(numbers(on.options[1])).toEqual([shareDirect, tickets])
+      expect(numbers(on.options[2])).toEqual([share, ticketsInverse])
       on.options.forEach((o, i) => {
         if (i === on.correct) return
-        const first = i === 1 ? num(W) : num(F)
+        const first = i === 1 ? money(shareDirect) : money(ticketsInverse)
         expect(on.wrong[i].startsWith(first), `"${on.wrong[i]}"`).toBe(true)
       })
+      // The trap names the right direction: more friends pay less each, and spend more in all.
+      expect(on.wrong[1]).toContain(b > n ? 'more friends pay less each' : 'fewer friends pay more each')
+      expect(on.wrong[2]).toContain(b > n ? 'more friends spend more' : 'fewer friends spend less')
     }
   })
 
-  it('keeps taps × minutes, and litres ÷ taps, the same on every row', () => {
+  it('wants two trips with more friends and two with fewer', () => {
+    expect(S3.filter(([n, , , b]) => b > n)).toHaveLength(2)
+    expect(S3.filter(([n, , , b]) => b < n)).toHaveLength(2)
+  })
+
+  it('keeps friends × each share, and tickets ÷ friends, the same on every row', () => {
     for (const s of stages(2)) {
-      const [a, t] = numbers(s.ask)
+      const [n, M, P] = numbers(s.ask)
       for (const v of controlValues(s.control!)) {
-        const [, mins, product, litres, ratio] = s.control!.row!(v)
-        expect(product).toBe(String(a * t))
-        expect(ratio).toBe(num(t / a))
-        expect(Number(mins.replace('…', '')) * v).toBeCloseTo(a * t, 1)
-        expect(Number(litres.replace('…', '')) / v).toBeCloseTo(t / a, 1)
+        const [, each, product, all, ratio] = s.control!.row!(v)
+        expect(product, `${n} friends, ${v}`).toBe(`£${M}`)
+        expect(ratio).toBe(`£${P}`)
+        expect(numbers(each)[0] * v).toBeCloseTo(M, 1)
+        expect(numbers(all)[0]).toBe(P * v)
       }
     }
   })
 
-  it('wants a doubled number of taps before the rule opens', () => {
+  it('writes money to the penny, and marks a share that does not stop there', () => {
+    expect(money(8)).toBe('£8')
+    expect(money(7.2)).toBe('£7.20')
+    expect(money(11.25)).toBe('£11.25')
+    expect(money(36 / 7)).toBe('£5.14…')
+  })
+
+  it('wants a doubled number of friends before the rule opens', () => {
     const s = stages(2)[0]
     expect(concludeGate(s, [3, 5, 7])).toBeTruthy()
     expect(concludeGate(s, [3, 6])).toBeNull()
