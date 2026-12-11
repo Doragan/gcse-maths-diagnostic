@@ -1,6 +1,7 @@
 import { checkGridDraw, type GridPoint } from '../questions/gridDraw'
 import type {
   Block, BlockChoice, Control, Investigation, Params, ParameterSpec, ResolvedInvestigation, SolveStep, Stage,
+  TypedPart,
 } from '../../data/investigations/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -209,6 +210,46 @@ export function predictionCorrect(
     { xStep: stage.axes.x.step, yStep: stage.axes.y.step },
   )
   return result.correct
+}
+
+/**
+ * A typed answer as a number, or null for a box that is empty or not a number.
+ * Commas are thousands separators; a unit is never expected, as it sits after
+ * the box.
+ */
+export function typedNumber(s: string): number | null {
+  const t = s.replace(/,/g, '').trim()
+  if (t === '') return null
+  const v = Number(t)
+  return Number.isFinite(v) ? v : null
+}
+
+/** Equal to the part's answer, or to a trap's value, allowing for floating point. */
+const same = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+/**
+ * Marks a typed prediction: right only when every box is. The response talks
+ * about each box as the student filled it — a trap answered as itself, any
+ * other value by `other`, and a right box said to be right when another one
+ * is not. Null until every box holds a number.
+ */
+export function markTyped(
+  parts: readonly TypedPart[],
+  typed: readonly string[],
+): { right: boolean; response: string } | null {
+  const values = parts.map((_, k) => typedNumber(typed[k] ?? ''))
+  if (values.some(v => v === null)) return null
+  const lines = parts.map((part, k) => {
+    const v = values[k]!
+    if (same(v, part.answer)) return null
+    const trap = part.traps.find(x => same(v, x.value))
+    return trap ? trap.response : part.other((typed[k] ?? '').trim())
+  })
+  const right = lines.every(l => l === null)
+  return {
+    right,
+    response: right ? '' : lines.map((l, k) => l ?? parts[k].right).join(' '),
+  }
 }
 
 /**

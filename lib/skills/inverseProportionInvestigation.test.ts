@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num, money,
+  inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num,
   shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown, ALONG,
 } from '../../data/investigations/inverseProportion'
-import { allDraws, controlValues, concludeGate } from './investigation'
+import { allDraws, controlValues, concludeGate, markTyped } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
 import type { GridLabel, RenderedGrid } from '../questions/gridDraw'
@@ -120,8 +120,11 @@ function labelProblems(g: RenderedGrid): string[] {
   return out
 }
 
-/** Section 3's answers and traps: the share and the tickets, then each treated as the other kind. */
-const s3Values = (n: number, M: number, P: number, b: number) => [M / b, P * b, (M / n) * (b / n), (P * n * n) / b]
+/**
+ * Section 3's answers and traps: the days for the school and the classrooms in
+ * the same days, then each answered as the other kind.
+ */
+const s3Values = (n: number, t: number, c: number, b: number) => [(n * t) / b, (c * b) / n, (t * b) / n, (c * n) / b]
 
 describe('the scenarios', () => {
   it('never gives an answer, or a trap, equal to a number in its own question (lesson 6)', () => {
@@ -135,8 +138,8 @@ describe('the scenarios', () => {
       const k = n * d
       for (const v of [Math.ceil(k / T), Math.floor(k / T)]) expect([n, d, T], `S2 ${[n, d, T]}: ${v}`).not.toContain(v)
     }
-    for (const [n, M, P, b] of S3) {
-      for (const v of s3Values(n, M, P, b)) expect([n, M, P, b], `S3 ${[n, M, P, b]}: ${v}`).not.toContain(v)
+    for (const [n, t, c, b] of S3) {
+      for (const v of s3Values(n, t, c, b)) expect([n, t, c, b], `S3 ${[n, t, c, b]}: ${v}`).not.toContain(v)
     }
     for (const [p, h, q] of JO) {
       for (const v of [(p * h) / q, (q * h) / p]) expect([p, h, q], `JO ${[p, h, q]}: ${v}`).not.toContain(v)
@@ -146,7 +149,7 @@ describe('the scenarios', () => {
   it('keeps every answer the predictions name to two places, so none is shown rounded', () => {
     const stops = (x: number) => Math.abs(x * 100 - Math.round(x * 100)) < 1e-9
     for (const [n, d, m] of S1) expect(stops((n * d) / m) && stops((d * m) / n), `S1 ${[n, d, m]}`).toBe(true)
-    for (const [n, M, P, b] of S3) expect(s3Values(n, M, P, b).every(stops), `S3 ${[n, M, P, b]}`).toBe(true)
+    for (const [n, t, c, b] of S3) expect(s3Values(n, t, c, b).every(stops), `S3 ${[n, t, c, b]}`).toBe(true)
   })
 
   it('starts every wall with more workers than the box’s fewest, so fewer can be tried', () => {
@@ -419,53 +422,89 @@ describe('section 2: workers for a deadline', () => {
 })
 
 describe('section 3: direct or inverse', () => {
-  it('asks about one outing with two costs, and traps each cost treated as the other kind', () => {
+  /** The scenario a section 3 stage was built from, read back off the page. */
+  const scenario = (s: Stage) => {
+    const [n, t, c] = numbers(s.ask)
+    const [b] = numbers(s.predict!.prompt)
+    return { n, t, c, b }
+  }
+  const typed = (s: Stage) => {
+    const on = s.predict!.on
+    if (on.kind !== 'numbers') throw new Error('expected typed answers')
+    return on.parts
+  }
+
+  it('asks the same painters two questions, typed, and marks the days and the classrooms', () => {
     for (const s of stages(2)) {
-      const [n, M, P, b] = numbers(s.ask)
-      const [share, tickets, shareDirect, ticketsInverse] = s3Values(n, M, P, b)
-      // No number in the question does two jobs (review 2026-12-11).
-      expect(new Set(numbers(s.ask)).size, s.ask).toBe(4)
-      const on = choice(s)
-      expect(numbers(on.options[0])).toEqual([share, tickets])
-      expect(numbers(on.options[1])).toEqual([shareDirect, tickets])
-      expect(numbers(on.options[2])).toEqual([share, ticketsInverse])
-      on.options.forEach((o, i) => {
-        if (i === on.correct) return
-        const first = i === 1 ? money(shareDirect) : money(ticketsInverse)
-        expect(on.wrong[i].startsWith(first), `"${on.wrong[i]}"`).toBe(true)
-      })
-      // The trap names the right direction: more friends pay less each, and spend more in all.
-      expect(on.wrong[1]).toContain(b > n ? 'more friends pay less each' : 'fewer friends pay more each')
-      expect(on.wrong[2]).toContain(b > n ? 'more friends spend more' : 'fewer friends spend less')
+      const { n, t, c, b } = scenario(s)
+      expect(new Set([n, t, c, b]).size, s.ask).toBe(4)
+      const [days, rooms] = typed(s)
+      expect(days.answer).toBe((n * t) / b)
+      expect(rooms.answer).toBe((c * b) / n)
+      expect(Number.isInteger(rooms.answer)).toBe(true)
+      expect(days.label).toContain(`${b} painters`)
+      expect(rooms.label).toContain(`in ${t} days`)
+      expect(markTyped(typed(s), [num(days.answer), num(rooms.answer)])?.right).toBe(true)
     }
   })
 
-  it('wants two trips with more friends and two with fewer', () => {
-    expect(S3.filter(([n, , , b]) => b > n)).toHaveLength(2)
-    expect(S3.filter(([n, , , b]) => b < n)).toHaveLength(2)
+  it('answers each question worked as the other kind as itself, opening with its value', () => {
+    for (const s of stages(2)) {
+      const { n, t, c, b } = scenario(s)
+      const [days, rooms] = typed(s)
+      const [, , daysDirect, roomsInverse] = s3Values(n, t, c, b)
+      const parts = typed(s)
+      const one = markTyped(parts, [num(daysDirect), num(rooms.answer)])!
+      expect(one.right).toBe(false)
+      expect(one.response.startsWith(`${num(daysDirect)} days`), one.response).toBe(true)
+      expect(one.response).toContain(b > n ? 'more painters finish it sooner' : 'fewer painters take longer')
+      expect(one.response).toContain(rooms.right)
+      const two = markTyped(parts, [num(days.answer), num(roomsInverse)])!
+      expect(two.right).toBe(false)
+      expect(two.response).toContain(days.right)
+      expect(two.response).toContain(`${num(roomsInverse)} classrooms is`)
+      expect(two.response).toContain(b > n ? 'more painters paint more' : 'fewer painters paint fewer')
+      // Both swapped: the student who used one method for both hears about each.
+      const both = markTyped(parts, [num(daysDirect), num(roomsInverse)])!
+      expect(both.response.startsWith(`${num(daysDirect)} days`)).toBe(true)
+      expect(both.response).toContain(`${num(roomsInverse)} classrooms is`)
+      // Nothing changed: the numbers from the question, typed back.
+      expect(markTyped(parts, [String(t), String(c)])!.response.startsWith(`${t} days is how long`)).toBe(true)
+      // Anything else opens with what was typed.
+      expect(markTyped(parts, ['0.7', num(rooms.answer)])!.response.startsWith('0.7 days is not it')).toBe(true)
+    }
   })
 
-  it('keeps friends × each share, and tickets ÷ friends, the same on every row', () => {
+  it('waits for both boxes, and reads commas and spaces as a person means them', () => {
+    const parts = typed(stages(2)[0])
+    expect(markTyped(parts, ['', ''])).toBeNull()
+    // A box of spaces is empty, not 0.
+    expect(markTyped(parts, ['   ', num(parts[1].answer)])).toBeNull()
+    expect(markTyped(parts, ['1,000', num(parts[1].answer)])?.response).toMatch(/^1,000 days/)
+    expect(markTyped(parts, [num(parts[0].answer), 'ten'])).toBeNull()
+    expect(markTyped(parts, [` ${num(parts[0].answer)} `, num(parts[1].answer)])?.right).toBe(true)
+  })
+
+  it('wants two with more painters and two with fewer, and never twice or half (the table is for that)', () => {
+    expect(S3.filter(([n, , , b]) => b > n)).toHaveLength(2)
+    expect(S3.filter(([n, , , b]) => b < n)).toHaveLength(2)
+    for (const [n, , , b] of S3) expect(b === 2 * n || n === 2 * b, `${n} → ${b}`).toBe(false)
+  })
+
+  it('keeps painters × days, and classrooms ÷ painters, the same on every row', () => {
     for (const s of stages(2)) {
-      const [n, M, P] = numbers(s.ask)
+      const { n, t, c } = scenario(s)
       for (const v of controlValues(s.control!)) {
-        const [, each, product, all, ratio] = s.control!.row!(v)
-        expect(product, `${n} friends, ${v}`).toBe(`£${M}`)
-        expect(ratio).toBe(`£${P}`)
-        expect(numbers(each)[0] * v).toBeCloseTo(M, 1)
-        expect(numbers(all)[0]).toBe(P * v)
+        const [, days, product, rooms, ratio] = s.control!.row!(v)
+        expect(product, `${n} painters, ${v}`).toBe(String(n * t))
+        expect(ratio).toBe(num(c / n))
+        expect(numbers(days)[0] * v).toBeCloseTo(n * t, 1)
+        expect(numbers(rooms)[0]).toBeCloseTo((c * v) / n, 1)
       }
     }
   })
 
-  it('writes money to the penny, and marks a share that does not stop there', () => {
-    expect(money(8)).toBe('£8')
-    expect(money(7.2)).toBe('£7.20')
-    expect(money(11.25)).toBe('£11.25')
-    expect(money(36 / 7)).toBe('£5.14…')
-  })
-
-  it('wants a doubled number of friends before the rule opens', () => {
+  it('wants a doubled number of painters before the rule opens', () => {
     const s = stages(2)[0]
     expect(concludeGate(s, [3, 5, 7])).toBeTruthy()
     expect(concludeGate(s, [3, 6])).toBeNull()

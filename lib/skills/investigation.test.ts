@@ -11,7 +11,7 @@ import { BLOOM_VERBS, NOT_MEASURABLE, bloomLevel } from './bloom'
 import { investigations, getInvestigation, hasInvestigation } from '../../data/investigations'
 import { skillsById } from './skillGraph'
 import { misconceptions } from '../../data/misconceptions'
-import type { Block, Stage, WorkingLine } from '../../data/investigations/types'
+import type { Block, Stage, TypedPart, WorkingLine } from '../../data/investigations/types'
 
 const every = () => Object.values(investigations)
 
@@ -64,8 +64,14 @@ const blockProse = (b: Block): string[] => {
 const wrongs = (stage: Stage): string[] => {
   const on = stage.predict?.on
   if (!on) return []
-  return on.kind === 'grid' ? [on.wrong] : on.wrong.filter(w => w !== '')
+  if (on.kind === 'grid') return [on.wrong]
+  if (on.kind === 'numbers') return typedResponses(on.parts)
+  return on.wrong.filter(w => w !== '')
 }
+
+/** A typed prediction's responses: every trap's, and `other` for a stand-in value. */
+const typedResponses = (parts: readonly TypedPart[]): string[] =>
+  parts.flatMap(p => [...p.traps.map(x => x.response), p.other('99')])
 
 describe('investigation registry', () => {
   it('only registers investigations for real skills', () => {
@@ -355,7 +361,7 @@ describe('authoring rules', () => {
           if (!stage.predict) return
           const on = stage.predict.on
           const working = new Set(stage.predict.explain.flatMap(e => e.match(calc) ?? []).map(tidy))
-          for (const w of on.kind === 'choice' ? on.wrong : [on.wrong]) {
+          for (const w of on.kind === 'choice' ? on.wrong : on.kind === 'numbers' ? typedResponses(on.parts) : [on.wrong]) {
             for (const m of w.match(calc) ?? []) {
               if (working.has(tidy(m))) problems.push(`${inv.skillId} stage ${i + 1}: "${tidy(m)}" in "${w}"`)
             }
@@ -1366,6 +1372,19 @@ describe('student-facing copy', () => {
           const on = stage.predict.on
           if (on.kind === 'grid') {
             if (on.wrong.trim() === '') problems.push(`${where}: no wrong response`)
+            return
+          }
+          if (on.kind === 'numbers') {
+            on.parts.forEach((part, k) => {
+              if (part.traps.length === 0) problems.push(`${where}: box ${k} traps nothing`)
+              for (const x of part.traps) {
+                if (x.response.trim() === '') problems.push(`${where}: box ${k} trap ${x.value} has no response`)
+                if (Math.abs(x.value - part.answer) < 1e-9) problems.push(`${where}: box ${k} traps its own answer`)
+              }
+              if (part.other('99').trim() === '' || part.right.trim() === '') {
+                problems.push(`${where}: box ${k} is missing a response`)
+              }
+            })
             return
           }
           if (on.wrong.length !== on.options.length) {

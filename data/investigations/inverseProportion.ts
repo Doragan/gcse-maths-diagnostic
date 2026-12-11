@@ -17,10 +17,11 @@ import { barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel
 //   2. How many workers? — the same job read backwards, from a deadline. The
 //      workers needed come out as a decimal, and they round UP, however small
 //      the decimal: a whole worker fewer finishes late.
-//   3. Direct or inverse? — one outing, two costs: a taxi fare the friends
-//      share (inverse) and a ticket each (direct). Change the number of friends
-//      and they go opposite ways. Double one amount: if the other halves, it is
-//      inverse (the product is fixed); if it doubles, direct.
+//   3. Direct or inverse? — the same painters, two questions: how long to
+//      paint the school (the job fixed: inverse) and how many classrooms in the
+//      same days (the time fixed: direct). Typed, not picked. Double one
+//      amount: if the other halves, it is inverse (the product is fixed); if it
+//      doubles, direct.
 //      The Foundation tick-boxes ask exactly this.
 //   4. The graph (Higher) — y = k ÷ x, a curve that never meets the axes.
 //
@@ -74,20 +75,6 @@ export function num(x: number): string {
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many)
 const workers = (n: number) => `${n} ${plural(n, 'worker')}`
 const daysWord = (x: number) => `${num(x)} ${x === 1 ? 'day' : 'days'}`
-/** Pounds: £8, £7.20, or £8.57… when it does not stop at the penny. */
-export function money(x: number): string {
-  if (!exact(x)) return `£${x.toFixed(2)}…`
-  return Number.isInteger(x) ? `£${x}` : `£${x.toFixed(2)}`
-}
-
-// ─── The job as squares ──────────────────────────────────────────────────────
-//
-// One square for each worker for each day: a row of squares per worker, the
-// rows stacked from the top. The squares are the same size on every try in a
-// section, so the job — the area — visibly stays the same while its shape
-// changes. The longest row a section can draw is WIDE units long.
-
-/** 12 squares across, 336 viewBox units: the widest the page shows at full size. */
 const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
 const WIDE = 66
 /** Room above the rows for one line of words, and below them for two. */
@@ -372,13 +359,18 @@ export const S1 = [[5, 8, 4], [4, 10, 5], [5, 9, 3], [3, 10, 6]] as const
  */
 export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
 /**
- * Section 3: [friends, taxi fare £, ticket £, friends wanted]. Two pairs from
- * one outing: the fare is shared (inverse), the tickets are bought one each
- * (direct). Two with more friends wanted, two with fewer. Every answer, and
- * each trap's swap, stops at the penny; none equals a number in the question
- * (review 2026-12-11 — the tank and its flow made one number do two jobs).
+ * Section 3: [painters, days to paint the school, its classrooms, painters
+ * wanted]. One sentence, two questions: the days for the whole school (the job
+ * fixed: inverse) and the classrooms painted in the same days (the time fixed:
+ * direct). Two with more painters wanted, two with fewer, never twice or half
+ * (the table is for doubling). Every answer and trap stops by two places, the
+ * classrooms come out whole, and none equals a number in the question.
+ *
+ * History: a tank and its flow (one number in two roles), then a taxi and
+ * cinema tickets (review 2026-12-11: everyday sense settled both costs, so
+ * nobody fell for a trap).
  */
-export const S3 = [[4, 36, 7, 5], [4, 24, 9, 3], [3, 30, 8, 6], [3, 36, 10, 2]] as const
+export const S3 = [[3, 6, 12, 4], [4, 10, 16, 5], [3, 12, 15, 2], [4, 6, 12, 3]] as const
 /** Section 3's mistake: [pumps, hours, pumps wanted]. */
 export const JO = [[4, 9, 3], [5, 4, 2], [2, 9, 3], [5, 6, 4]] as const
 /** Section 4: the number every pair multiplies to. */
@@ -666,15 +658,18 @@ function stageDeadline(p: Params): Stage {
 // ─── Stage 3: direct or inverse? ─────────────────────────────────────────────
 
 function stageTell(p: Params): Stage {
-  const [n, M, P, b] = S3[p.s3]
-  // One outing, two costs: a fare everyone shares, and a ticket each.
-  const share = (v: number) => M / v
-  const tickets = (v: number) => P * v
+  const [n, t, c, b] = S3[p.s3]
+  // The same painters: the whole school (a fixed job), and the classrooms in t days (a fixed time).
+  const days = (v: number) => (n * t) / v
+  const rooms = (v: number) => (c * v) / n
   const more = b > n
-  // Each trap is one cost treated as the other kind.
-  const shareDirect = share(n) * (b / n)
-  const ticketsInverse = (tickets(n) * n) / b
-  const friends = (v: number) => `${v} ${plural(v, 'friend')}`
+  const F = days(b)
+  const W = rooms(b)
+  // Each trap is one question answered as the other kind.
+  const daysDirect = (t * b) / n
+  const roomsInverse = (c * n) / b
+  const painters = (v: number) => `${v} ${plural(v, 'painter')}`
+  const classrooms = (x: number) => `${num(x)} ${x === 1 ? 'classroom' : 'classrooms'}`
   const [jp, jh, jq] = JO[p.s3]
   const jOne = jh / jp
   const jAns = (jp * jh) / jq
@@ -719,53 +714,86 @@ function stageTell(p: Params): Stage {
   }
   return {
     title: 'Direct or inverse',
-    ask: `${friends(n)} share a taxi to the cinema. The fare is £${M}, split equally, and cinema tickets are £${P} each. `
-      + `What if ${b} go instead?`,
+    ask: `${painters(n)} take ${daysWord(t)} to paint a school with ${c} classrooms. They all work at the same rate.`,
     predict: {
-      prompt: `With ${friends(b)}, it costs…`,
+      prompt: `Now there are ${painters(b)}. Work out both.`,
       on: {
-        kind: 'choice',
-        options: [
-          `${money(share(b))} each for the taxi, and ${money(tickets(b))} for the tickets`,
-          `${money(shareDirect)} each for the taxi, and ${money(tickets(b))} for the tickets`,
-          `${money(share(b))} each for the taxi, and ${money(ticketsInverse)} for the tickets`,
-        ],
-        correct: 0,
-        wrong: [
-          '',
-          `${money(shareDirect)} each treats the taxi like the tickets: ${more ? 'more friends, more each' : 'fewer '
-            + 'friends, less each'}. But the fare is one amount for them all to share, so ${more ? 'more friends pay '
-            + 'less each' : 'fewer friends pay more each'}.`,
-          `${money(ticketsInverse)} for the tickets treats them like the taxi, as one amount shared out. But every `
-            + `friend buys their own ticket, so ${more ? 'more friends spend more' : 'fewer friends spend less'} in all.`,
+        kind: 'numbers',
+        parts: [
+          {
+            label: `How long would ${painters(b)} take to paint the school?`,
+            unit: 'days',
+            answer: F,
+            right: `${daysWord(F)} for the school is right.`,
+            traps: [
+              {
+                value: daysDirect,
+                response: `${daysWord(daysDirect)} is ${more ? 'longer' : 'shorter'} than ${daysWord(t)}, as if `
+                  + `${more ? 'more painters slowed the job down' : 'fewer painters sped it up'}. But the school is one job for `
+                  + `the painters to share, so ${more ? 'more painters finish it sooner' : 'fewer painters take longer'}.`,
+              },
+              {
+                value: t,
+                response: `${daysWord(t)} is how long ${painters(n)} take. With ${painters(b)} sharing the same `
+                  + 'school, the time changes.',
+              },
+            ],
+            other: typed => `${typed} ${typed === '1' ? 'day' : 'days'} is not it. Find the size of the job first, `
+              + 'in painter-days, then share it out.',
+          },
+          {
+            label: `How many classrooms would ${painters(b)} paint in ${daysWord(t)}?`,
+            unit: 'classrooms',
+            answer: W,
+            right: `${classrooms(W)} is right.`,
+            traps: [
+              {
+                value: roomsInverse,
+                response: `${classrooms(roomsInverse)} is ${more ? 'fewer' : 'more'} than ${c}, as if the classrooms `
+                  + `were shared out like the school. But this time the ${daysWord(t)} are fixed, and every painter `
+                  + `paints their own classrooms in them, so ${more ? 'more painters paint more' : 'fewer painters paint fewer'}.`,
+              },
+              {
+                value: c,
+                response: `${classrooms(c)} is what ${painters(n)} paint in ${daysWord(t)}. With ${painters(b)} `
+                  + 'working the same days, the number changes.',
+              },
+            ],
+            other: typed => `${typed} ${typed === '1' ? 'classroom' : 'classrooms'} is not it. Find how many one `
+              + `painter paints in ${daysWord(t)} first.`,
+          },
         ],
       },
-      right: `${money(share(b))} each and ${money(tickets(b))} for the tickets: with ${more ? 'more' : 'fewer'} friends, `
-        + `the taxi goes ${more ? 'down' : 'up'} and the tickets go ${more ? 'up' : 'down'}.`,
+      right: `${daysWord(F)} and ${classrooms(W)}. The same painters, but the days go ${more ? 'down' : 'up'} and the `
+        + `classrooms go ${more ? 'up' : 'down'}: the school was a fixed job, and the ${daysWord(t)} were a fixed time.`,
       explain: [
-        `The taxi: the £${M} fare is shared, so ${friends(b)} pay £${M} ÷ ${b} = ${money(share(b))} each.`,
-        `The tickets: every friend buys one, so ${friends(b)} pay ${b} × £${P} = ${money(tickets(b))}.`,
+        `The school: ${painters(n)} × ${daysWord(t)} = ${n * t} painter-days of work. Shared among ${painters(b)}, `
+          + `that is ${n * t} ÷ ${b} = ${daysWord(F)}.`,
+        `The classrooms: in ${daysWord(t)} one painter paints ${c} ÷ ${n} = ${num(c / n)}, so ${painters(b)} paint `
+          + `${b} × ${num(c / n)} = ${classrooms(W)}.`,
       ],
     },
     control: {
-      name: 'friends',
-      prompt: `The same trip — a £${M} taxi and £${P} tickets — for as many friends as you like. Change the number `
-        + 'of friends, and compare what happens to the taxi and to the tickets.',
-      hint: `Any whole number of friends from 1 to ${MOST_WORKERS}.`,
+      name: 'painters',
+      prompt: `The same school, with ${c} classrooms. Change the number of painters, and compare the days to paint `
+        + `the whole school with the classrooms painted in ${daysWord(t)}.`,
+      hint: `Any whole number of painters from 1 to ${MOST_WORKERS}.`,
       domain: { min: 1, max: MOST_WORKERS, step: 1 },
       suggest: [2 * n <= MOST_WORKERS ? 2 * n : 1, n % 2 === 0 ? n / 2 : 1],
-      label: v => friends(v),
-      row: v => [String(v), money(share(v)), `£${M}`, money(tickets(v)), `£${P}`],
+      label: v => painters(v),
+      row: v => [String(v), num(days(v)), String(n * t), num(rooms(v)), num(c / n)],
       coverage: drawn => {
-        if (new Set(drawn).size < 2) return 'Try a second number of friends, and compare the two rows.'
+        if (new Set(drawn).size < 2) return 'Try a second number of painters, and compare the two rows.'
         const tried = new Set(drawn)
         if (!drawn.some(v => tried.has(2 * v))) {
-          return 'Now try double one of your numbers of friends, and see what each column does.'
+          return 'Now try double one of your numbers of painters, and see what each column does.'
         }
         return null
       },
     },
-    observe: { headers: ['friends', 'taxi, each', 'friends × taxi each', 'tickets in all', 'tickets ÷ friends'] },
+    observe: {
+      headers: ['painters', 'days for the school', 'painters × days', `classrooms in ${daysWord(t)}`, 'classrooms ÷ painters'],
+    },
     blocks: [jo],
     conclude: {
       sentence: [
@@ -779,8 +807,8 @@ function stageTell(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is the tickets: twice the friends, twice the cost. Amounts that grow together are in direct '
-            + 'proportion.',
+            'That is the classrooms in a fixed time: twice the painters, twice the classrooms. Amounts that grow '
+            + 'together are in direct proportion.',
           ],
           misconception: ['', 'direct_instead_of_inverse'],
         },
@@ -789,21 +817,21 @@ function stageTell(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'One ÷ the other stays the same for the tickets, tickets ÷ friends: that is direct proportion. For the '
-            + 'taxi it was friends × each share, the fare.',
+            'One ÷ the other stays the same for the classrooms, classrooms ÷ painters: that is direct proportion. '
+            + 'For the school it was painters × days, the size of the job.',
           ],
           misconception: ['', ''],
         },
       ],
-      because: 'In inverse proportion the two amounts share out something fixed — a taxi fare, a school to paint — so '
-        + 'their product is that fixed amount, and twice one leaves half as much for the other. With work, it holds '
-        + 'only while every worker goes at the same rate. In direct proportion each one adds the same amount — a '
-        + 'ticket each — so the two grow together and one ÷ the other is fixed.',
+      because: 'Which kind it is depends on what is fixed. When the job is fixed — a school to paint — the two '
+        + 'amounts share it out, so their product is the job, and twice one leaves half as much for the other. That '
+        + 'holds only while every painter goes at the same rate. When the time is fixed instead, each painter adds '
+        + 'the same amount of work, so the two grow together and one ÷ the other is fixed.',
     },
     naming: {
       term: 'direct proportion',
       means: 'The other kind: two amounts that grow together, so one ÷ the other is always the same, like the '
-        + '"tickets ÷ friends" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
+        + '"classrooms ÷ painters" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
       elsewhere: 'Prices, recipes and maps are direct proportion. Inverse proportion turns up wherever something '
         + 'fixed is shared out: a bill and the people paying it, workers and days, speed and the time for one journey.',
       onThePaper: 'A tick-box often asks which statement is true, or whether a new answer is more or less than an '
