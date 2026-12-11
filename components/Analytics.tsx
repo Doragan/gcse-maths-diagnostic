@@ -9,9 +9,12 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { trackEvent, captureAttribution } from '../lib/analytics'
 import { titleForPath, normalizePath, hasRouteTitle } from '../lib/pageTitles'
+import { useHumanSignal } from '../lib/engagement/useHumanSignal'
 
 export default function Analytics() {
   const pathname = usePathname()
+  // One event per session when a person first touches the page (bots do not).
+  useHumanSignal()
 
   useEffect(() => {
     // Set the tab title from our central map, since most pages are client

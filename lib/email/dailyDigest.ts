@@ -39,12 +39,27 @@ export type TrafficWindow = {
   /** Visits that carried a Google Ads click id. */
   adTagged: number
   signups: number
+  /**
+   * Visits where a person touched the page: a trusted click, key press, touch or
+   * wheel (lib/engagement/humanSignal.ts). The count that crawlers do not inflate,
+   * since "engaged" above still counts a crawler that loads two pages.
+   */
+  human: number
 }
 
 export type TrafficSummary = {
   yesterday: TrafficWindow
   last7: TrafficWindow
   prev7: TrafficWindow
+  /**
+   * UTC date (YYYY-MM-DD) of the first human_signal in the data, or null if there
+   * is none. The event began on 2026-12-11, so earlier days read 0 for `human`
+   * because it was not recorded, not because nobody came; the email says so
+   * (only while that date is inside the 14-day window, see `dataFrom`).
+   */
+  humanSince: string | null
+  /** UTC date (YYYY-MM-DD) the 14-day data window starts on. */
+  dataFrom: string
 }
 
 /**
@@ -100,8 +115,8 @@ const hasGclid = (e: DigestEvent): boolean =>
  * email events, and any session that touched an /admin page.
  */
 export function summariseTraffic(events: DigestEvent[], todayStartMs: number): TrafficSummary {
-  const empty = (): TrafficWindow => ({ visits: 0, engaged: 0, adTagged: 0, signups: 0 })
-  const out: TrafficSummary = { yesterday: empty(), last7: empty(), prev7: empty() }
+  const empty = (): TrafficWindow => ({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
+  const out: TrafficSummary = { yesterday: empty(), last7: empty(), prev7: empty(), humanSince: null, dataFrom: new Date(todayStartMs - 14 * DAY_MS).toISOString().slice(0, 10) }
 
   const windowsFor = (ms: number): TrafficWindow[] => {
     if (ms >= todayStartMs || ms < todayStartMs - 14 * DAY_MS) return []
@@ -113,7 +128,8 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
   const adminSessions = new Set<string>()
   for (const e of events) if (isAdminPath(e)) adminSessions.add(e.session_id)
 
-  const visits = new Map<string, { firstMs: number; interactions: number; pageViews: number; ad: boolean }>()
+  const visits = new Map<string, { firstMs: number; interactions: number; pageViews: number; ad: boolean; human: boolean }>()
+  let humanSinceMs: number | null = null
   for (const e of events) {
     if (e.properties?.internal === true) continue
     if (isServerWritten(e)) continue
@@ -125,9 +141,13 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
     }
     if (adminSessions.has(e.session_id)) continue
 
-    const v = visits.get(e.session_id) ?? { firstMs: ms, interactions: 0, pageViews: 0, ad: false }
+    const v = visits.get(e.session_id) ?? { firstMs: ms, interactions: 0, pageViews: 0, ad: false, human: false }
     if (ms < v.firstMs) v.firstMs = ms
     if (e.event === 'page_view') v.pageViews++
+    if (e.event === 'human_signal') {
+      v.human = true
+      if (humanSinceMs === null || ms < humanSinceMs) humanSinceMs = ms
+    }
     if (!isLoadEvent(e.event)) v.interactions++
     if (hasGclid(e)) v.ad = true
     visits.set(e.session_id, v)
@@ -137,9 +157,11 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
     for (const w of windowsFor(v.firstMs)) {
       w.visits++
       if (v.interactions > 0 || v.pageViews > 1) w.engaged++
+      if (v.human) w.human++
       if (v.ad) w.adTagged++
     }
   }
+  out.humanSince = humanSinceMs === null ? null : new Date(humanSinceMs).toISOString().slice(0, 10)
   return out
 }
 
@@ -235,7 +257,19 @@ const ago = (days: number | null): string => {
 const FOOTNOTE =
   'Engaged = a visit where someone clicked or answered something, or looked at more than one page; ' +
   'loading a page does not count, so crawlers are excluded from it (but not from Visits). ' +
+  'Human = a visit with a real click, key press, touch or wheel on any page; scripted input is ignored, so this is the figure bots do not inflate. ' +
   'A visit is one browser tab, not one person. Your own /admin pages are left out. All days are UTC.'
+
+/**
+ * The human-visit line. Until a full 14 days of data exist the earlier days are
+ * zero because the event did not exist yet, so say when recording began rather
+ * than let a zero read as a collapse.
+ */
+function humanLine(t: TrafficSummary): string {
+  if (t.humanSince === null) return 'Human visits: none recorded yet'
+  const base = `Human visits: ${t.yesterday.human} (7-day avg ${perDay(t.last7.human)}, previous 7 days ${perDay(t.prev7.human)})`
+  return t.humanSince > t.dataFrom ? `${base} · recorded since ${t.humanSince}, earlier days read 0` : base
+}
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
   const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses } = input
@@ -250,6 +284,7 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
       heading: 'Traffic',
       lines: [
         `Visits: ${ty.visits} (7-day avg ${perDay(t7.visits)}, previous 7 days ${perDay(tp.visits)})`,
+        humanLine(traffic),
         `Engaged visits: ${ty.engaged} (7-day avg ${perDay(t7.engaged)}, previous 7 days ${perDay(tp.engaged)})`,
         `Ad-tagged visits: ${ty.adTagged} (last 7 days: ${t7.adTagged})`,
       ],
