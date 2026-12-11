@@ -44,6 +44,24 @@ export function getTier(): Tier {
   return 'foundation'
 }
 
+/**
+ * The tier this browser has been TOLD — by the student, or by their account's
+ * course written through (accountCourse.ts) — or null if nobody has said.
+ * Unlike getTier there is no Foundation default: for content a student may
+ * skip, a guess must not be what skips it.
+ */
+export function statedTier(): Tier | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = localStorage.getItem(LOCAL_KEY)
+    if (isTier(stored)) return stored
+    const session = sessionStorage.getItem(SESSION_KEY)
+    return isTier(session) ? session : null
+  } catch {
+    return null
+  }
+}
+
 /** Persist the student's tier and keep the practice-side key in step. */
 export function setTier(tier: Tier): void {
   if (typeof window === 'undefined') return

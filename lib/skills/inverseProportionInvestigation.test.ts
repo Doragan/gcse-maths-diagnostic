@@ -340,9 +340,10 @@ describe('section 2: workers for a deadline', () => {
     }
   })
 
-  it('stacks a row to the deadline for each worker, then shares the job out, at every deadline the box allows', () => {
+  it('stacks a row to the deadline for each worker, the leftover in one row more, at every deadline the box allows', () => {
     // Review 2026-12-11: built DOWN the page, a worker at a time, so the
     // workers are what is counted and the short last row is the worker more.
+    // It stops there: no squares carried, so none cut into parts.
     const problems: string[] = []
     for (const [n, d, T0] of S2) {
       const k = n * d
@@ -371,15 +372,16 @@ describe('section 2: workers for a deadline', () => {
         // A row at a time, from the top.
         const turnsUp = before.map(([y]) => Math.min(...ps.filter(p => Math.abs(p.y0 - y) < 1e-3).map(p => p.at)))
         if (turnsUp.some((t, j) => j > 0 && t <= turnsUp[j - 1])) problems.push(`${where}: the rows do not stack in order`)
-        // After: up rows, the job shared evenly, every one inside the deadline.
-        const after = rowsAt(ps.map(p => ({ x: p.x1, y: p.y1, w: p.w })))
-        if (after.length !== up || after.some(([, r]) => Math.abs((solid(r) ?? -1) - (k / up) * s) > 1e-3)) {
-          problems.push(`${where}: does not end as ${up} rows of ${num(k / up)}`)
+        if (before.length !== up) problems.push(`${where}: ${before.length} rows, not ${up}`)
+        if (ps.some(p => p.moved)) problems.push(`${where}: squares move`)
+        if (ps.some(p => p.x0 + p.w > at + 1e-3)) problems.push(`${where}: a row runs past the deadline`)
+        // Whole squares only: every row's dividers fall on whole days.
+        if (lengths.some(x => x !== null && Math.abs(x / s - Math.round(x / s)) > 1e-3)) problems.push(`${where}: a part-square`)
+        // The words name the leftover and the worker it takes.
+        const words = (g.labels ?? []).map(l => l.text)
+        if (up > down && !words.some(w => w.startsWith(`${k - down * T} left over`) && w.endsWith(`${up} in all`))) {
+          problems.push(`${where}: no "${k - down * T} left over … ${up} in all"`)
         }
-        if ((k / up) * s > at + 1e-3) problems.push(`${where}: a row runs past the deadline`)
-        // Nothing moves before the last row is down.
-        const last = Math.max(...turnsUp)
-        if (ps.some(p => p.moved && p.go! < last)) problems.push(`${where}: squares move before the rows are stacked`)
         if (ps.some(p => p.x1 + p.w > 66 + 1e-3 || p.x0 + p.w > 66 + 1e-3)) problems.push(`${where}: a row runs past the figure`)
         if (Math.abs(ps.reduce((t, p) => t + p.w / s, 0) - k) > 1e-3) problems.push(`${where}: not ${k} squares`)
         problems.push(...labelProblems(g).map(x => `${where}: ${x}`))
@@ -523,6 +525,34 @@ describe('the investigation', () => {
   it('names the four sections', () => {
     expect(inv.build(allDraws(inv.parameters)[0]).map(s => s.title))
       .toEqual(['More workers, less time', 'Workers for a deadline', 'Direct or inverse', 'The graph (Higher)'])
+  })
+
+  it('marks only the graph as Higher, so a Foundation student can finish after section 3', () => {
+    for (const p of allDraws(inv.parameters)) {
+      expect(inv.build(p).map(s => !!s.higher), JSON.stringify(p)).toEqual([false, false, false, true])
+    }
+  })
+
+  it('never builds a wall: rows of squares read as the bricks, not the work (review 2026-12-11)', () => {
+    for (const p of allDraws(inv.parameters)) {
+      // Everything the page says, but not the check questions' ids.
+      const said = JSON.stringify(inv.build(p).map(s => ({ ...s, check: undefined })))
+      expect(said, JSON.stringify(p)).not.toMatch(/wall/i)
+    }
+  })
+
+  it('tabulates the last worker’s days in section 2: what is left for them, never more than the deadline', () => {
+    for (const s of stages(1)) {
+      const [n, d] = numbers(s.ask)
+      const k = n * d
+      for (const T of controlValues(s.control!)) {
+        const need = Math.ceil(k / T - 1e-9)
+        const last = numbers(s.control!.row!(T)[3])[0]
+        expect(last, `${k} in ${T}`).toBeCloseTo(k - (need - 1) * T, 9)
+        expect(last).toBeGreaterThan(0)
+        expect(last).toBeLessThanOrEqual(T)
+      }
+    }
   })
 
   it('checks each section with the published question that fits it', () => {

@@ -15,9 +15,10 @@ import { getBriefing } from '../../../../data/skillBriefings'
 import {
   resolveInvestigation, predictionCorrect, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
   sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale, tableOrder,
-  blockDone,
+  blockDone, optionalSections,
   type SectionEntry,
 } from '../../../../lib/skills/investigation'
+import { statedTier } from '../../../../lib/skills/tierPreference'
 import type { Stage, ResolvedInvestigation } from '../../../../data/investigations/types'
 import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
 import { trackEvent } from '../../../../lib/analytics'
@@ -353,6 +354,12 @@ export default function InvestigatePage() {
    * from the session and not from `studentId`. Null until known.
    */
   const [signedOut, setSignedOut] = useState<boolean | null>(null)
+  /**
+   * The tier the student has SAID they sit, or null (tierPreference.ts). A
+   * Foundation student can finish without the Higher-only sections.
+   */
+  const [tier, setTier] = useState<'foundation' | 'higher' | null>(null)
+  useEffect(() => { setTier(statedTier()) }, [])
   useEffect(() => {
     getSession().then(s => setSignedOut(!s)).catch(() => setSignedOut(false))
   }, [])
@@ -569,9 +576,14 @@ export default function InvestigatePage() {
   // Folded once section 1 is complete — or from the start for a student who
   // came straight to one section: the outcomes are for the whole investigation.
   const introFolded = complete[0] || entry !== null || board
-  // EVERY section, not the last one: a student who arrived at the last section
-  // directly has not finished by completing it.
-  const allDone = complete.length > 0 && complete.every(Boolean)
+  // Sections this student need not do: Higher-only ones, for Foundation. Not
+  // on the board, where a teacher chooses what the class sees.
+  const optional = board ? [] : optionalSections(resolved.stages, tier)
+  // EVERY section they need, not the last one: a student who arrived at the
+  // last section directly has not finished by completing it.
+  const allDone = complete.length > 0 && complete.every((c, k) => c || optional[k])
+  /** The first optional section not yet done, offered once the rest are. */
+  const extra = optional.findIndex((o, k) => o && !complete[k])
 
   // One section at a time. A "page" the student moves through rather than a
   // Next route: every number in the investigation is drawn once per visit, and
@@ -1382,7 +1394,7 @@ export default function InvestigatePage() {
                       finishing up was most likely to click next. */}
                   {(() => {
                     const ready = board ? st.done : stageComplete(stage, st.done, answeredMap(st))
-                    const target = nextSection(onScreen, complete.map((c, k) => (k === onScreen ? ready : c)))
+                    const target = nextSection(onScreen, complete.map((c, k) => (k === onScreen ? ready : c)), optional)
                     const last = target === 'finish'
                     // Sent here by a wrong answer: the way back to that
                     // question, on fresh numbers, is the point of the visit
@@ -1444,6 +1456,12 @@ export default function InvestigatePage() {
                       {onward}
                     </button>}
                     </span>
+                    {last && extra !== -1 && extra !== onScreen && (
+                      <p style={styles.prompt}>
+                        {`Section ${extra + 1}, ${resolved.stages[extra].title}, is on the Higher paper only, so you `
+                          + 'can finish here. It stays open if you want to try it.'}
+                      </p>
+                    )}
                     {gateAt !== null && (
                       <LessonGate
                         skillId={resolved.skillId}
@@ -1463,6 +1481,23 @@ export default function InvestigatePage() {
         {allDone && finished && (
           <section ref={finishRef} style={{ ...styles.card, borderColor: colors.primary }}>
             <p style={styles.finishedHead}>You have finished {resolved.title}</p>
+            {/* A Foundation student finished without a Higher-only section: it is still there for them. */}
+            {extra !== -1 && (
+              <p style={styles.prompt}>
+                {`Section ${extra + 1}, ${resolved.stages[extra].title}, is on the Higher paper only. `}
+                <button
+                  style={{ ...secondaryButton, width: 'auto' }}
+                  onClick={() => {
+                    track('investigation_extra', { skill: resolved.skillId, stage: extra + 1 })
+                    setFinished(false)
+                    setCurrent(extra)
+                    window.scrollTo({ top: 0 })
+                  }}
+                >
+                  {`Try section ${extra + 1} →`}
+                </button>
+              </p>
+            )}
             <p style={styles.outcomesHead}>You can now:</p>
             <ul style={styles.ticks}>
               {investigation.outcomes.points.map((o, i) => (

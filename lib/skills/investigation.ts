@@ -707,11 +707,24 @@ export function sectionOpen(i: number, previousComplete: boolean, entry: Section
  * when every section is. "Last section done" used to mean finished, which a
  * student who came straight to the last section would have been, having done
  * none of the others.
+ *
+ * `optional`: sections this student need not do — Higher-only ones for a
+ * student sitting Foundation (Stage.higher). They are stepped over and never
+ * hold up 'finish', but stay open to anyone who goes to them.
  */
-export function nextSection(i: number, complete: readonly boolean[]): number | 'finish' {
-  if (i + 1 < complete.length) return i + 1
-  const gap = complete.findIndex(c => !c)
+export function nextSection(
+  i: number,
+  complete: readonly boolean[],
+  optional: readonly boolean[] = [],
+): number | 'finish' {
+  for (let k = i + 1; k < complete.length; k++) if (!optional[k]) return k
+  const gap = complete.findIndex((c, k) => !c && !optional[k])
   return gap === -1 ? 'finish' : gap
+}
+
+/** Sections a student need not do: the Higher-only ones, for a student who sits Foundation. */
+export function optionalSections(stages: readonly { higher?: boolean }[], tier: 'foundation' | 'higher' | null): boolean[] {
+  return stages.map(s => !!s.higher && tier === 'foundation')
 }
 
 // ─── Which section teaches a question ────────────────────────────────────────

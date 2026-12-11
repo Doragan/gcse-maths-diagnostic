@@ -399,6 +399,14 @@ export type Stage = {
    * heading, not a sentence.
    */
   title: string
+  /**
+   * Higher-tier content only. A student who has said they sit Foundation can
+   * finish the investigation without it: "Finish" comes at the end of the last
+   * section they need, and this one stays open as an extra. Everyone else —
+   * Higher, or no tier stated — meets it as usual (inverse proportion's graph,
+   * review 2026-12-11).
+   */
+  higher?: boolean
   /** What to notice. One sentence, above the figure. */
   ask: string
   /**

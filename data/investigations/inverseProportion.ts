@@ -319,30 +319,30 @@ export function givenFigure(n: number, d: number, s: number, counted: boolean): 
  * Built DOWN the page, a worker at a time: each new worker's row runs to the
  * deadline, until the job is used up. Where k ÷ T is not whole, the last row
  * is short — the work the whole number of workers below k ÷ T leaves undone —
- * and that row is a worker more. Then the squares are carried to share the job
- * out evenly, every row inside the deadline.
+ * and that row is the worker more, however little of it there is. The figure
+ * stops there: the question is how many workers, and the leftover row is why
+ * it rounds up (review 2026-12-11 — sharing the job out evenly afterwards cut
+ * squares into parts, section 1's idea, not this one's).
  */
 export function deadlineFigure(k: number, T: number, s: number): RenderedGrid {
   const down = Math.floor(k / T + 1e-9)
   const left = k - down * T
   const up = left > 0 ? down + 1 : down
-  const before = [...Array.from({ length: down }, () => T), ...(left > 0 ? [left] : [])]
-  const after = Array.from({ length: up }, () => k / up)
-  const appear = before.map((_, j) => MOVE_AT + spaced(STACK, before.length) * j)
-  const stacked = appear[appear.length - 1] + 0.3
-  const start = stacked + 0.8
+  const lengths = [...Array.from({ length: down }, () => T), ...(left > 0 ? [left] : [])]
+  const gap = spaced(STACK, lengths.length)
+  const at = (j: number) => MOVE_AT + gap * j
   const head = { text: `deadline: ${daysWord(T)}` }
   return rowsFigure({
     s,
-    moves: { before, after, start, appear },
+    rows: lengths.map((days, j) => ({ days, fill: 'shaded' as const, appear: at(j) })),
     guide: { days: T, text: head.text },
     head,
     foot: left > 0
       ? [
-        { text: `${down} × ${T} = ${down * T} done by the deadline, ${left} left over`, appear: stacked },
-        { text: `${workers(up)}: ${daysWord(k / up)} each, in time`, appear: carryEnds(before, after, start) },
+        { text: `${workers(down)} to the deadline: ${down} × ${T} = ${down * T}`, appear: at(down - 1) + 0.3 },
+        { text: `${left} left over: one more worker, ${up} in all`, appear: at(down) + 0.3 },
       ]
-      : [{ text: `${workers(up)}: exactly ${daysWord(T)} each, in time`, appear: stacked }],
+      : [{ text: `${workers(up)}: ${up} × ${T} = ${k}, exactly on time`, appear: at(up - 1) + 0.3 }],
   })
 }
 
@@ -354,7 +354,7 @@ export function deadlineFigure(k: number, T: number, s: number): RenderedGrid {
 /**
  * Section 1: [workers, days, workers wanted]. Two with fewer workers wanted and
  * two with more. Every answer, and the ordinary-proportion answer the trap
- * gives, stops by two places. None is a wall section 1's check can draw (its
+ * gives, stops by two places. None is a job section 1's check can draw (its
  * workers are 2, 3, 4 or 6, its jobs 24, 36, 48 or 60 worker-days), so the
  * check is never the question the section has just answered.
  */
@@ -377,7 +377,7 @@ export const MOST_WORKERS = 12
 /**
  * The fewest. One worker would take the whole job as one row, so long that
  * every other picture would shrink to fit it: two keeps the squares big enough
- * to count. So every wall in section 1 starts with more than two workers.
+ * to count. So every job in section 1 starts with more than two workers.
  */
 export const FEWEST_WORKERS = 2
 
@@ -394,7 +394,7 @@ function stageShare(p: Params): Stage {
   const s = WIDE / (k / FEWEST_WORKERS)
   return {
     title: 'More workers, less time',
-    ask: `It takes ${workers(n)} ${d} days to build a wall. Working at the same rate, how long would it take `
+    ask: `It takes ${workers(n)} ${d} days to paint a school. Working at the same rate, how long would it take `
       + `${workers(m)}?`,
     predict: {
       prompt: `${workers(m)} would take…`,
@@ -406,9 +406,9 @@ function stageShare(p: Params): Stage {
           '',
           fewer
             ? `${daysWord(direct)} is FEWER days for fewer workers, as if the time went down with the workers. But the `
-              + 'same wall shared among fewer people leaves each of them more of it to build.'
+              + 'same job shared among fewer people leaves each of them more of it to do.'
             : `${daysWord(direct)} is MORE days for more workers, as if the time went up with the workers. But the `
-              + 'same wall shared among more people leaves each of them less of it to build.',
+              + 'same job shared among more people leaves each of them less of it to do.',
           fewer
             ? `${daysWord(added)} adds a day for each worker fewer, as if every worker were worth one day. A worker `
               + `who is not there leaves all ${d} days of their share for the others.`
@@ -418,7 +418,7 @@ function stageShare(p: Params): Stage {
       },
       right: `${daysWord(ans)}: ${fewer ? 'fewer workers, so longer' : 'more workers, so quicker'}.`,
       explain: [
-        `The wall is ${n} × ${d} = ${k} worker-days of work: ${workers(n)} for ${d} days each.`,
+        `Painting the school is ${n} × ${d} = ${k} worker-days of work: ${workers(n)} for ${d} days each.`,
         `${workers(m)} share those ${k} worker-days: ${k} ÷ ${m} = ${daysWord(ans)} each.`,
       ],
     },
@@ -427,7 +427,7 @@ function stageShare(p: Params): Stage {
       name: 'workers',
       verb: 'try',
       steps: [
-        'The wall as it was built',
+        'The job as it was done',
         'Count the squares: the size of the job',
         'Then share the same job among your workers',
       ],
@@ -446,7 +446,7 @@ function stageShare(p: Params): Stage {
         if (step === 1) return givenFigure(n, d, s, true)
         return shareFigure(n, d, drawn[current] ?? m, s)
       },
-      prompt: `The same wall, built by as many workers as you like. Step through the picture to see the job as `
+      prompt: `The same school, painted by as many workers as you like. Step through the picture to see the job as `
         + 'squares, then change the number of workers and watch the same squares shared out.',
       hint: `Any whole number of workers from ${FEWEST_WORKERS} to ${MOST_WORKERS}.`,
       domain: { min: FEWEST_WORKERS, max: MOST_WORKERS, step: 1 },
@@ -502,7 +502,7 @@ function stageShare(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: 'Every worker does the same amount each day, so the wall is a fixed number of worker-days — the '
+      because: 'Every worker does the same amount each day, so painting the school is a fixed number of worker-days — the '
         + 'squares in the picture. More workers share the squares out, so each has fewer days of them: twice '
         + 'the workers, half the time. That is why workers × days came out the same on every row of your table.',
     },
@@ -515,8 +515,8 @@ function stageShare(p: Params): Stage {
         + 'Builders price jobs in the unit you have been counting: a job of 50 person-days takes 5 people 10 days, '
         + 'or 10 people 5.',
       onThePaper: 'The question rarely says "inverse proportion". It says "working at the same rate": "It takes '
-        + '5 painters 12 days to paint a school. How long would it take 6 painters?" The method mark is for the '
-        + 'size of the job, 60 worker-days.',
+        + '6 machines 10 hours to fill an order. How long would it take 4 machines?" The method mark is for the '
+        + 'size of the job, 60 machine-hours.',
     },
     check: [
       {
@@ -552,7 +552,7 @@ function stageDeadline(p: Params): Stage {
   const notWhole = divides.find(t => t !== T && t !== whole && !Number.isInteger(k / t))!
   return {
     title: 'Workers for a deadline',
-    ask: `It takes ${workers(n)} ${d} days to build a wall. It has to be built in ${T} days. Working at the same `
+    ask: `It takes ${workers(n)} ${d} days to paint a school. It has to be painted in ${T} days. Working at the same `
       + 'rate, how many workers are needed?',
     predict: {
       prompt: `To finish in ${T} days, they need…`,
@@ -563,14 +563,14 @@ function stageDeadline(p: Params): Stage {
         wrong: [
           '',
           `${workers(down)} rounds ${num(exactly)} to the nearest whole number. But with fewer workers than `
-            + `${num(exactly)}, each of them has more than ${T} days of work: the wall would be late.`,
+            + `${num(exactly)}, each of them has more than ${T} days of work: the painting would finish late.`,
           `${num(exactly)} workers is the number that would finish exactly on time. But nobody can send part of a `
             + 'worker: the answer has to be a whole number of people.',
         ],
       },
       right: `${workers(up)}: ${down} would not finish in time.`,
       explain: [
-        `The wall is ${n} × ${d} = ${k} worker-days of work.`,
+        `Painting the school is ${n} × ${d} = ${k} worker-days of work.`,
         `Done in ${T} days, that takes ${k} ÷ ${T} = ${num(exactly)} workers.`,
         `${workers(down)} would each take ${k} ÷ ${down} = ${daysWord(k / down)}, past the ${T} days; `
           + `${workers(up)} take ${k} ÷ ${up} = ${daysWord(k / up)}.`,
@@ -582,14 +582,13 @@ function stageDeadline(p: Params): Stage {
       name: 'deadline',
       verb: 'try',
       render: (drawn, current) => deadlineFigure(k, drawn[current] ?? T, s),
-      prompt: 'The same wall, with a deadline of your own. Change how many days it has to be built in: each worker '
-        + 'takes on a row of squares up to the deadline until the job is used up, and then the work is shared out '
-        + 'evenly. Shared out, a row can end part-way through a square — part of a day.',
+      prompt: 'The same school, with a deadline of your own. Change how many days it has to be painted in: each '
+        + 'worker takes on a row of squares up to the deadline, one under another, until the job is used up.',
       hint: `Any whole number of days from ${domain.min} to ${domain.max}.`,
       domain,
       suggest: [whole, notWhole],
       label: t => `${daysWord(t)}`,
-      row: t => [String(t), num(k / t), String(needed(t)), daysWord(k / needed(t))],
+      row: t => [String(t), num(k / t), String(needed(t)), daysWord(k - (needed(t) - 1) * t)],
       coverage: drawn => {
         if (!drawn.some(t => !Number.isInteger(k / t))) return 'Try a deadline the job does not divide into exactly.'
         if (!drawn.some(t => k / t - Math.floor(k / t) < 0.5 && !Number.isInteger(k / t))) {
@@ -600,7 +599,7 @@ function stageDeadline(p: Params): Stage {
         return null
       },
     },
-    observe: { headers: ['days allowed', 'workers exactly', 'workers needed', 'done in'] },
+    observe: { headers: ['days allowed', 'workers exactly', 'workers needed', 'the last worker’s days'] },
     conclude: {
       sentence: [
         'To find how many workers are needed, work out ',
@@ -613,7 +612,7 @@ function stageDeadline(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `${T} ÷ ${k} is less than 1, and the wall needs more than one worker. The job is shared out over the days: `
+            `${T} ÷ ${k} is less than 1, and the school needs more than one worker. The job is shared out over the days: `
             + `${k} worker-days ÷ ${T} days.`,
           ],
           misconception: ['', 'divided_the_wrong_way_round'],
@@ -630,8 +629,8 @@ function stageDeadline(p: Params): Stage {
         },
       ],
       because: 'The job ÷ the days allowed is how many workers would finish exactly on time. When it is not a whole '
-        + 'number, the whole number below it is too few: each of those workers has more than the days allowed to '
-        + 'do. One more worker means finishing a little early, never late.',
+        + 'number, the whole number below it is too few: working right up to the deadline, they still leave part '
+        + 'of the job undone — the short row in the picture. However little that is, it takes one more worker.',
     },
     naming: {
       label: 'Worth knowing',
@@ -783,7 +782,7 @@ function stageTell(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: 'In inverse proportion the two amounts share out something fixed — a tank to fill, a wall to build — '
+      because: 'In inverse proportion the two amounts share out something fixed — a tank to fill, a school to paint — '
         + 'so their product is that fixed amount, and twice one leaves half as much for the other. It holds only '
         + 'while every tap or worker goes at the same rate. In direct proportion each one adds the same amount, so '
         + 'the two grow together and one ÷ the other is fixed.',
@@ -871,6 +870,7 @@ function stageGraph(p: Params): Stage {
   const ys = [1, 2, 3, 4].map(x => k / x)
   return {
     title: 'The graph (Higher)',
+    higher: true,
     ask: `Higher only. y is inversely proportional to x, and every pair multiplies to ${k}: x × y = ${k}. If you plot `
       + 'the points (x, y), what shape do they make?',
     predict: {
@@ -992,7 +992,7 @@ export const inverseProportionInvestigation: Investigation = {
   },
   parameters: {
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3] },
-    // A different job in sections 1 and 2, so one section's wall is not the other's.
+    // A different job in sections 1 and 2, so one section's numbers are not the other's.
     valid: p => S1[p.s1][0] * S1[p.s1][1] !== S2[p.s2][0] * S2[p.s2][1],
   },
   build: p => [stageShare(p), stageDeadline(p), stageTell(p), stageGraph(p)],
