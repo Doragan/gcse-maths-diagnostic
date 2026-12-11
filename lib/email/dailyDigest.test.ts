@@ -48,6 +48,70 @@ describe('summariseTraffic', () => {
     expect(t.yesterday).toMatchObject({ visits: 1, engaged: 0 })
   })
 
+  describe('human visits', () => {
+    it('counts only sessions with a human_signal, so a crawler that loads two pages is engaged but not human', () => {
+      const t = summariseTraffic(
+        [
+          // a person
+          ev('person', 'page_view', at(1)), ev('person', 'human_signal', at(1)),
+          // a crawler that followed a link: two page views, no input
+          ev('bot', 'page_view', at(1)), ev('bot', 'page_view', at(1)),
+          // a plain bounce
+          ev('bounce', 'page_view', at(1)),
+        ],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 3, engaged: 2, human: 1 })
+    })
+
+    it('counts a session once however many signals it sends', () => {
+      const t = summariseTraffic(
+        [ev('a', 'page_view', at(1)), ev('a', 'human_signal', at(1)), ev('a', 'human_signal', at(1))],
+        TODAY,
+      )
+      expect(t.yesterday.human).toBe(1)
+    })
+
+    it('treats a human signal as engagement, because it is an action', () => {
+      const t = summariseTraffic([ev('a', 'page_view', at(1)), ev('a', 'human_signal', at(1))], TODAY)
+      expect(t.yesterday.engaged).toBe(1)
+    })
+
+    it('leaves out the maintainer’s own signal, and sessions that touched /admin', () => {
+      const t = summariseTraffic(
+        [
+          ev('me', 'page_view', at(1), { internal: true }), ev('me', 'human_signal', at(1), { internal: true }),
+          ev('admin', 'page_view', at(1), {}, '/admin'), ev('admin', 'human_signal', at(1), {}, '/admin'),
+        ],
+        TODAY,
+      )
+      expect(t.yesterday).toMatchObject({ visits: 0, human: 0 })
+      expect(t.humanSince).toBeNull()
+    })
+
+    it('splits human visits across the three windows', () => {
+      const t = summariseTraffic(
+        [
+          ev('y', 'page_view', at(1)), ev('y', 'human_signal', at(1)),
+          ev('w', 'page_view', at(4)), ev('w', 'human_signal', at(4)),
+          ev('p', 'page_view', at(9)), ev('p', 'human_signal', at(9)),
+        ],
+        TODAY,
+      )
+      expect([t.yesterday.human, t.last7.human, t.prev7.human]).toEqual([1, 2, 1])
+    })
+
+    it('reports the first day a human signal was recorded, and the start of the data window', () => {
+      const t = summariseTraffic(
+        [ev('a', 'page_view', at(5)), ev('a', 'human_signal', at(5)), ev('b', 'page_view', at(2)), ev('b', 'human_signal', at(2))],
+        TODAY,
+      )
+      expect(t.humanSince).toBe('2026-10-12')   // 17 Oct minus 5 days
+      expect(t.dataFrom).toBe('2026-10-03')
+      expect(summariseTraffic([ev('a', 'page_view', at(1))], TODAY).humanSince).toBeNull()
+    })
+  })
+
   it('counts a visit with a click or an answer as engaged', () => {
     const t = summariseTraffic(
       [
@@ -247,8 +311,8 @@ describe('summariseTraffic', () => {
 
   it('returns zeros, not NaN, for no data', () => {
     const t = summariseTraffic([], TODAY)
-    expect(t.yesterday).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0 })
-    expect(t.prev7).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0 })
+    expect(t.yesterday).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
+    expect(t.prev7).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
   })
 })
 
@@ -292,10 +356,10 @@ describe('summariseStudents', () => {
 })
 
 describe('buildDailyDigestEmail', () => {
-  const window = (visits: number, engaged: number, adTagged: number, signups: number) => ({ visits, engaged, adTagged, signups })
+  const window = (visits: number, engaged: number, adTagged: number, signups: number, human = 0) => ({ visits, engaged, adTagged, signups, human })
   const input: DailyDigestInput = {
     dateLabel: '16 October 2026',
-    traffic: { yesterday: window(41, 12, 1, 1), last7: window(294, 84, 7, 3), prev7: window(1050, 210, 590, 12) },
+    traffic: { yesterday: window(41, 12, 1, 1, 9), last7: window(294, 84, 7, 3, 70), prev7: window(1050, 210, 590, 12, 0), humanSince: '2026-10-12', dataFrom: '2026-10-03' },
     students: {
       yesterday: { practised: 4, newlyStarted: 1, returning: 3 },
       last7: { practised: 9, newlyStarted: 6, returning: 3 },
@@ -319,6 +383,33 @@ describe('buildDailyDigestEmail', () => {
     const one = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0) } })
     expect(one.subject).toContain('1 engaged visit,')
     expect(one.subject).toContain('0 signups')
+  })
+
+  describe('human visits line', () => {
+    it('shows the day, the 7-day average and the previous week', () => {
+      const { text } = buildDailyDigestEmail(input)
+      expect(text).toContain('Human visits: 9 (7-day avg 10, previous 7 days 0)')
+    })
+
+    it('says when recording began while that date is inside the window, so zeros are not read as a collapse', () => {
+      const { text } = buildDailyDigestEmail(input)   // humanSince 2026-10-12 is after dataFrom 2026-10-03
+      expect(text).toContain('recorded since 2026-10-12, earlier days read 0')
+    })
+
+    it('drops that note once recording predates the window', () => {
+      const { text } = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, humanSince: '2026-09-01' } })
+      expect(text).toContain('Human visits: 9')
+      expect(text).not.toContain('recorded since')
+    })
+
+    it('says plainly when nothing has been recorded yet', () => {
+      const { text } = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, humanSince: null } })
+      expect(text).toContain('Human visits: none recorded yet')
+    })
+
+    it('explains the figure in the footnote', () => {
+      expect(buildDailyDigestEmail(input).text).toContain('Human = a visit with a real click')
+    })
   })
 
   it('gives each figure its 7-day context and the previous week to compare against', () => {
@@ -366,7 +457,7 @@ describe('buildDailyDigestEmail', () => {
     const z = window(0, 0, 0, 0)
     const zero: DailyDigestInput = {
       ...input,
-      traffic: { yesterday: z, last7: z, prev7: z },
+      traffic: { yesterday: z, last7: z, prev7: z, humanSince: null, dataFrom: '2026-10-03' },
       students: { yesterday: { practised: 0, newlyStarted: 0, returning: 0 }, last7: { practised: 0, newlyStarted: 0, returning: 0 } },
       totalStudents: 0, paidCount: 0, paid: [],
     }
