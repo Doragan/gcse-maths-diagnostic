@@ -899,13 +899,18 @@ export const shapeShown = (k: number, drawn: readonly number[]) =>
 /**
  * Section 4: each point tried as the corner of a rectangle from (0, 0), x wide
  * and y tall, so every one has area k. The live rectangle reshapes as its
- * corner slides along the curve from the one shown before; the others stay as
- * outlines. Once the tries show the whole shape, the curve is drawn through
- * the corners, dashed.
+ * corner slides along the curve from the try shown before, whose rectangle
+ * stays as an outline to compare with; every other try is just its corner.
+ * Once the tries show the whole shape, the curve is drawn through the
+ * corners, dashed.
  *
  * Why rectangles (review 2026-12-12): the dots alone only filled in a curve
  * already fixed, with nothing to change. A rectangle shows WHY the curve bends
  * and never reaches an axis — on an axis the rectangle would have no area.
+ *
+ * Only two rectangles, and no trail behind the moving corner (review
+ * 2026-12-12): an outline for every try, and the solid line each slide left
+ * along the curve, piled up into a mess after a few tries.
  */
 export function graphFigure(k: number, drawn: readonly number[], current: number, before?: number): RenderedGrid {
   const x = graphAxis(k, 'x')
@@ -916,34 +921,40 @@ export function graphFigure(k: number, drawn: readonly number[], current: number
   const traces: Trace[] = []
   const labels: GridLabel[] = []
   if (shapeShown(k, drawn)) traces.push({ points: curve(k, 1, x.max), style: 'dashed' })
-  // The other tries: outlines, with their corners.
   const R = 4
   const rx = n(R * x.step / CELL)
   const ry = n(R * y.step / CELL)
-  const others = drawn
+  const prev = before !== undefined && before !== current ? drawn[before] : undefined
+  // The try shown before: its rectangle, to compare with.
+  const outline = prev === undefined ? ''
+    : `<rect data-rect="ghost" x="0" y="0" width="${n(prev)}" height="${n(k / prev)}" fill="currentColor" `
+      + `fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="4 3" ${NS}/>`
+  // Every other try: its corner only.
+  const corners = drawn
     .filter((_, j) => j !== current)
-    .map(w => `<rect data-rect="ghost" x="0" y="0" width="${n(w)}" height="${n(k / w)}" fill="currentColor" `
-      + `fill-opacity="0.04" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" ${NS}/>`
-      + `<ellipse data-dot="ghost" cx="${n(w)}" cy="${n(k / w)}" rx="${rx}" ry="${ry}" fill="currentColor" `
+    .map(w => `<ellipse data-dot="ghost" cx="${n(w)}" cy="${n(k / w)}" rx="${rx}" ry="${ry}" fill="currentColor" `
       + 'fill-opacity="0.45"/>')
     .join('')
   let live = ''
   if (v !== undefined) {
-    const from = before !== undefined && drawn[before] !== undefined ? drawn[before] : v
+    const from = prev ?? v
     const path = from === v ? [[v, k / v], [v, k / v]] as [number, number][] : curve(k, from, v, 24)
     const at = from === v ? 0.01 : 1.2
     const times = path.map((_, j) => (at * j) / (path.length - 1))
-    traces.push({ points: path, times, style: 'live' })
-    const anim = from === v ? ''
-      : animate('width', path.map(([px], j) => [times[j], px] as [number, number]))
-        + animate('height', path.map(([, py], j) => [times[j], py] as [number, number]))
+    const along = (i: 0 | 1) => path.map((pt, j) => [times[j], pt[i]] as [number, number])
+    const moving = from !== v
     live = `<rect data-rect="live" x="0" y="0" width="${n(v)}" height="${n(k / v)}" fill="${colors.primary}" `
-      + `fill-opacity="0.15" stroke="${colors.primary}" stroke-width="1.5" ${NS}>${anim}</rect>`
+      + `fill-opacity="0.15" stroke="${colors.primary}" stroke-width="1.5" ${NS}>`
+      + `${moving ? animate('width', along(0)) + animate('height', along(1)) : ''}</rect>`
+      // The corner moves with the rectangle and leaves no line behind it.
+      + `<ellipse data-dot="live" cx="${n(v)}" cy="${n(k / v)}" rx="${rx}" ry="${ry}" fill="${colors.primary}">`
+      + `${moving ? animate('cx', along(0)) + animate('cy', along(1)) : ''}</ellipse>`
     const text = `${num(v)} wide × ${num(k / v)} tall = ${k}`
     labels.push({ x: fitLabel(x.max / 2, text, x), y: y.max, text, dy: 12, appear: at })
   }
   const grid = distanceTimeGrid({ x, y, traces, labels })
-  return { ...grid, background: others + live + grid.background }
+  // Dashed curve and corners under the rectangles; the live one on top.
+  return { ...grid, background: grid.background + outline + corners + live }
 }
 
 function stageGraph(p: Params): Stage {
@@ -1037,8 +1048,10 @@ function stageGraph(p: Params): Stage {
       term: 'the constant of proportionality',
       means: `k, the number every pair multiplies to: ${k} on your graph, the area of every rectangle. Find it from `
         + 'one pair, and y = k ÷ x gives every other.',
-      elsewhere: 'Speed and time for one journey make the same curve: twice as fast, half as long. So do the '
-        + 'pressure and the volume of a gas.',
+      elsewhere: 'Speed and time for one journey make the same curve: twice as fast, half as long. So does a gas '
+        + 'kept at the same temperature: squash it into half the space and its pressure doubles, so pressure × '
+        + 'volume stays the same. That is Boyle’s law, which you meet in GCSE Physics (the separate science) and '
+        + 'again at A level.',
       onThePaper: '"y is inversely proportional to x. When x = 4, y = 9. Find y when x = 6." Higher papers also ask '
         + 'you to sketch the graph: a curve that never touches the axes.',
     },
