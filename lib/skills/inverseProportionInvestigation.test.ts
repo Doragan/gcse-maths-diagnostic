@@ -608,16 +608,33 @@ describe('section 4: the graph', () => {
     w.forEach((x, j) => expect(x * h[j]).toBeCloseTo(k, 1))
   })
 
-  it('keeps the other tries as outlines with their corners, and draws the curve once tall and flat are both in', () => {
+  it('outlines only the try shown before, keeps the rest as corners, and draws the curve once tall and flat are in', () => {
     const k = S4[0]
-    const tried = [2, 5, k / 2]
-    const g = graphFigure(k, tried, 1, 0)
-    expect((g.background.match(/data-rect="ghost"/g) ?? []).length).toBe(2)
-    expect((g.background.match(/data-dot="ghost"/g) ?? []).length).toBe(2)
+    const tried = [2, 5, k / 2, 8]
+    const g = graphFigure(k, tried, 3, 2)
+    // One outline, the try before: the one to compare with (review 2026-12-12: an outline each got messy).
+    const outlines = [...g.background.matchAll(/data-rect="ghost" x="0" y="0" width="([\d.]+)"/g)]
+    expect(outlines.map(m => +m[1])).toEqual([k / 2])
+    expect((g.background.match(/data-dot="ghost"/g) ?? []).length).toBe(3)
     expect(shapeShown(k, tried)).toBe(true)
     expect(g.background).toMatch(/data-trace="dashed"/)
     expect(graphFigure(k, [3, 5, k / 2], 1, 0).background).not.toMatch(/data-trace="dashed"/)
     expect(shapeShown(k, [2, k / 2])).toBe(false)
+    // The first try has nothing before it to outline.
+    expect(graphFigure(k, [3], 0).background).not.toMatch(/data-rect="ghost"/)
+  })
+
+  it('moves the corner with the rectangle and leaves no line behind it', () => {
+    const k = S4[2]
+    const g = graphFigure(k, [3, 12], 1, 0)
+    expect(g.background).not.toMatch(/data-trace="live"/)
+    const dot = g.background.match(/<ellipse data-dot="live"[^>]*>(.*?)<\/ellipse>/)
+    expect(dot).toBeTruthy()
+    const cx = dot![1].match(/attributeName="cx"[^>]*values="([^"]+)"/)![1].split(';').map(Number)
+    const cy = dot![1].match(/attributeName="cy"[^>]*values="([^"]+)"/)![1].split(';').map(Number)
+    expect(cx[0]).toBeCloseTo(3, 3)
+    expect(cx[cx.length - 1]).toBeCloseTo(12, 3)
+    cx.forEach((v, j) => expect(v * cy[j]).toBeCloseTo(k, 1))
   })
 
   it('wants a doubled width, a tall rectangle and a flat one before the rule opens', () => {
