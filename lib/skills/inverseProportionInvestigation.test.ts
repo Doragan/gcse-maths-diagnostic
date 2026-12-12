@@ -661,8 +661,8 @@ describe('section 4: the graph', () => {
 })
 
 describe('the investigation', () => {
-  it('is under construction while its new checks are drafts', () => {
-    expect(inv.underConstruction).toBeTruthy()
+  it('is no longer under construction: its checks are published, and every section closes with one', () => {
+    expect(inv.underConstruction).toBeUndefined()
   })
 
   it('names the four sections', () => {
