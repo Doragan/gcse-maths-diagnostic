@@ -1073,7 +1073,6 @@ export const inverseProportionInvestigation: Investigation = {
   skillId: 'inverse_proportion',
   title: 'Inverse Proportion',
   invite: 'you share the same job among more workers and fewer, and find out what stays the same.',
-  underConstruction: 'New, and still being checked.',
   outcomes: {
     lead: 'Two amounts are in inverse proportion when one goes up as the other goes down, and multiplying them '
       + 'always gives the same number: twice the workers, half the time. It is on Foundation and Higher papers as '
