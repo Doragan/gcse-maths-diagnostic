@@ -1,7 +1,8 @@
 import type { Block, Investigation, Params, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { CELL } from '../../lib/questions/gridSvg'
-import { barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel, type Trace } from '../../lib/skills/investigationFigures'
+import { animate, barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel, type Trace } from '../../lib/skills/investigationFigures'
+import { colors } from '../../lib/styles'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inverse proportion — the tenth investigation (doc 35 §6: "more workers, less
@@ -23,7 +24,9 @@ import { barModelGrid, distanceTimeGrid, fitLabel, labelHalfWidth, type BarModel
 //      amount: if the other halves, it is inverse (the product is fixed); if it
 //      doubles, direct.
 //      The Foundation tick-boxes ask exactly this.
-//   4. The graph (Higher) — y = k ÷ x, a curve that never meets the axes.
+//   4. The graph (Higher) — y = k ÷ x, a curve that never meets the axes. Each
+//      point is the corner of a rectangle from (0, 0) of area k — the job
+//      again — so a corner on an axis would need a rectangle with no area.
 //
 // The picture for sections 1 and 2 is the job as squares, one for each worker
 // for each day: a row of squares per worker. Shared among more workers, the
@@ -363,14 +366,15 @@ export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
  * wanted]. One sentence, two questions: the days for the whole school (the job
  * fixed: inverse) and the classrooms painted in the same days (the time fixed:
  * direct). Two with more painters wanted, two with fewer, never twice or half
- * (the table is for doubling). Every answer and trap stops by two places, the
- * classrooms come out whole, and none equals a number in the question.
+ * (the table is for doubling). Every answer and trap stops by two places — the
+ * schools trap too, painters wanted ÷ painters — the classrooms come out
+ * whole, and none equals a number in the question.
  *
  * History: a tank and its flow (one number in two roles), then a taxi and
  * cinema tickets (review 2026-12-11: everyday sense settled both costs, so
  * nobody fell for a trap).
  */
-export const S3 = [[3, 6, 12, 4], [4, 10, 16, 5], [3, 12, 15, 2], [4, 6, 12, 3]] as const
+export const S3 = [[4, 10, 16, 5], [4, 6, 12, 3], [5, 12, 15, 6], [5, 8, 15, 4]] as const
 /** Section 3's mistake: [pumps, hours, pumps wanted]. */
 export const JO = [[4, 9, 3], [5, 4, 2], [2, 9, 3], [5, 6, 4]] as const
 /** Section 4: the number every pair multiplies to. */
@@ -714,6 +718,8 @@ function stageTell(p: Params): Stage {
   }
   return {
     title: 'Direct or inverse',
+    intro: 'This section is about telling the two kinds of proportion apart, which is what the tick-box questions '
+      + 'on the paper ask.',
     ask: `${painters(n)} take ${daysWord(t)} to paint a school with ${c} classrooms. They all work at the same rate.`,
     predict: {
       prompt: `Now there are ${painters(b)}. Work out both.`,
@@ -758,6 +764,12 @@ function stageTell(p: Params): Stage {
                 response: `${classrooms(c)} is what ${painters(n)} paint in ${daysWord(t)}. With ${painters(b)} `
                   + 'working the same days, the number changes.',
               },
+              {
+                // Schools, not classrooms: b of the n painters' work, as a fraction of the school.
+                value: b / n,
+                response: `${num(b / n)} is how much of the school ${painters(b)} paint in ${daysWord(t)}, counted `
+                  + `in schools. The question counts classrooms, and the school has ${c} of them.`,
+              },
             ],
             other: typed => `${typed} ${typed === '1' ? 'classroom' : 'classrooms'} is not it. Find how many one `
               + `painter paints in ${daysWord(t)} first.`,
@@ -789,6 +801,15 @@ function stageTell(p: Params): Stage {
           return 'Now try double one of your numbers of painters, and see what each column does.'
         }
         return null
+      },
+      // What the table showed, in the student's own rows (review 2026-12-12).
+      found: drawn => {
+        const v = drawn.find(x => drawn.includes(2 * x)) ?? drawn[0]
+        const w = 2 * v
+        return `From ${painters(v)} to ${w}, twice as many, the days for the school went from ${num(days(v))} to `
+          + `${num(days(w))}, but the classrooms in ${daysWord(t)} went from ${num(rooms(v))} to ${num(rooms(w))}. `
+          + `Painters × days stayed at ${n * t} on every row: the school, the same job however it is shared out. `
+          + `Classrooms ÷ painters stayed at ${num(c / n)}: what one painter paints in ${daysWord(t)}.`
       },
     },
     observe: {
@@ -855,8 +876,8 @@ function stageTell(p: Params): Stage {
 
 // ─── Stage 4: the graph (Higher) ─────────────────────────────────────────────
 
-const GRAPH_X: RenderedAxis = { min: 0, max: 12, step: 1, label: 'x' }
-const graphY = (k: number): RenderedAxis => ({ min: 0, max: k, step: k / 12, label: 'y' })
+/** Both axes run 0 to k in twelve steps, so x = 1 puts y at the top and x = k puts it one step up. */
+export const graphAxis = (k: number, label: string): RenderedAxis => ({ min: 0, max: k, step: k / 12, label })
 
 /** The points of y = k ÷ x from `from` to `to`, close enough together to read as a curve. */
 function curve(k: number, from: number, to: number, n = 40): [number, number][] {
@@ -866,44 +887,63 @@ function curve(k: number, from: number, to: number, n = 40): [number, number][] 
   })
 }
 
-/** Whether the tries so far show the whole shape: a small x, a large one, and three in all. */
-export const shapeShown = (drawn: readonly number[]) =>
-  new Set(drawn).size >= 3 && drawn.some(x => x <= 2) && drawn.some(x => x >= 8)
+/** A rectangle tall and thin: at least half the height of the graph. */
+export const tall = (x: number) => x <= 2
+/** A rectangle long and flat: at least half its width. */
+export const flat = (k: number, x: number) => x >= k / 2
+
+/** Whether the tries so far show the whole shape: a tall rectangle, a flat one, and three in all. */
+export const shapeShown = (k: number, drawn: readonly number[]) =>
+  new Set(drawn).size >= 3 && drawn.some(tall) && drawn.some(x => flat(k, x))
 
 /**
- * Section 4: every point tried, the live one sliding along the curve from the
- * one shown before it, with dashed legs down to each axis. Once the tries show
- * the whole shape, the curve itself is drawn through them, dashed.
+ * Section 4: each point tried as the corner of a rectangle from (0, 0), x wide
+ * and y tall, so every one has area k. The live rectangle reshapes as its
+ * corner slides along the curve from the one shown before; the others stay as
+ * outlines. Once the tries show the whole shape, the curve is drawn through
+ * the corners, dashed.
+ *
+ * Why rectangles (review 2026-12-12): the dots alone only filled in a curve
+ * already fixed, with nothing to change. A rectangle shows WHY the curve bends
+ * and never reaches an axis — on an axis the rectangle would have no area.
  */
 export function graphFigure(k: number, drawn: readonly number[], current: number, before?: number): RenderedGrid {
-  const x = GRAPH_X
-  const y = graphY(k)
+  const x = graphAxis(k, 'x')
+  const y = graphAxis(k, 'y')
   const v = drawn[current]
+  const n = (a: number) => +a.toFixed(4)
+  const NS = 'vector-effect="non-scaling-stroke"'
   const traces: Trace[] = []
   const labels: GridLabel[] = []
-  const legs: { from: readonly [number, number]; to: readonly [number, number]; appear?: number }[] = []
-  if (shapeShown(drawn)) traces.push({ points: curve(k, 1, x.max), style: 'dashed' })
-  let at = 0
+  if (shapeShown(k, drawn)) traces.push({ points: curve(k, 1, x.max), style: 'dashed' })
+  // The other tries: outlines, with their corners.
+  const R = 4
+  const rx = n(R * x.step / CELL)
+  const ry = n(R * y.step / CELL)
+  const others = drawn
+    .filter((_, j) => j !== current)
+    .map(w => `<rect data-rect="ghost" x="0" y="0" width="${n(w)}" height="${n(k / w)}" fill="currentColor" `
+      + `fill-opacity="0.04" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.2" ${NS}/>`
+      + `<ellipse data-dot="ghost" cx="${n(w)}" cy="${n(k / w)}" rx="${rx}" ry="${ry}" fill="currentColor" `
+      + 'fill-opacity="0.45"/>')
+    .join('')
+  let live = ''
   if (v !== undefined) {
     const from = before !== undefined && drawn[before] !== undefined ? drawn[before] : v
     const path = from === v ? [[v, k / v], [v, k / v]] as [number, number][] : curve(k, from, v, 24)
-    at = from === v ? 0.01 : 1.2
-    traces.push({ points: path, times: path.map((_, j) => (at * j) / (path.length - 1)), style: 'live' })
-    legs.push({ from: [v, 0], to: [v, k / v], appear: at }, { from: [0, k / v], to: [v, k / v], appear: at })
-    const text = `x = ${num(v)}, y = ${num(k / v)}: ${num(v)} × ${num(k / v)} = ${k}`
+    const at = from === v ? 0.01 : 1.2
+    const times = path.map((_, j) => (at * j) / (path.length - 1))
+    traces.push({ points: path, times, style: 'live' })
+    const anim = from === v ? ''
+      : animate('width', path.map(([px], j) => [times[j], px] as [number, number]))
+        + animate('height', path.map(([, py], j) => [times[j], py] as [number, number]))
+    live = `<rect data-rect="live" x="0" y="0" width="${n(v)}" height="${n(k / v)}" fill="${colors.primary}" `
+      + `fill-opacity="0.15" stroke="${colors.primary}" stroke-width="1.5" ${NS}>${anim}</rect>`
+    const text = `${num(v)} wide × ${num(k / v)} tall = ${k}`
     labels.push({ x: fitLabel(x.max / 2, text, x), y: y.max, text, dy: 12, appear: at })
   }
-  const grid = distanceTimeGrid({ x, y, traces, legs, labels })
-  // The other tries, as faint dots that stay.
-  const R = 4
-  const rx = +(R * x.step / CELL).toFixed(4)
-  const ry = +(R * y.step / CELL).toFixed(4)
-  const dots = drawn
-    .filter((_, j) => j !== current)
-    .map(t => `<ellipse data-dot="ghost" cx="${+t.toFixed(4)}" cy="${+(k / t).toFixed(4)}" rx="${rx}" ry="${ry}" `
-      + 'fill="currentColor" fill-opacity="0.45"/>')
-    .join('')
-  return { ...grid, background: dots + grid.background }
+  const grid = distanceTimeGrid({ x, y, traces, labels })
+  return { ...grid, background: others + live + grid.background }
 }
 
 function stageGraph(p: Params): Stage {
@@ -912,10 +952,9 @@ function stageGraph(p: Params): Stage {
   return {
     title: 'The graph (Higher)',
     higher: true,
-    ask: `Higher only. y is inversely proportional to x, and every pair multiplies to ${k}: x × y = ${k}. If you plot `
-      + 'the points (x, y), what shape do they make?',
+    ask: `y is inversely proportional to x. When x = 2, y = ${k / 2}. Sketch the graph of y against x.`,
     predict: {
-      prompt: 'Plotted, the points make…',
+      prompt: 'What shape is the graph?',
       on: {
         kind: 'choice',
         options: [
@@ -933,29 +972,33 @@ function stageGraph(p: Params): Stage {
       },
       right: 'A curve, steep at first and then flatter and flatter.',
       explain: [
+        `x × y is the same for every pair: 2 × ${k / 2} = ${k}, so y = ${k} ÷ x.`,
         `When x = 1, y = ${ys[0]}; when x = 2, y = ${ys[1]}; when x = 3, y = ${ys[2]}; when x = 4, y = ${ys[3]}.`,
         `Each 1 across, y drops by less: ${ys[0] - ys[1]}, then ${ys[1] - ys[2]}, then ${ys[2] - ys[3]}.`,
       ],
     },
-    axes: { x: GRAPH_X, y: graphY(k) },
+    axes: { x: graphAxis(k, 'x'), y: graphAxis(k, 'y') },
     control: {
       name: 'x',
-      prompt: `Plot points of your own: choose x, and the page works out y = ${k} ÷ x and plots it. Every point you `
-        + 'try stays on the graph.',
-      hint: `Any number from 1 to ${GRAPH_X.max}, to one decimal place.`,
-      domain: { min: 1, max: GRAPH_X.max, step: 0.1 },
-      suggest: [2, 8],
+      prompt: `Each point on the graph is the corner of a rectangle from (0, 0), x wide and y tall, so its area is `
+        + `x × y = ${k}. Choose x, and the page draws the rectangle. Make it tall and thin, then long and flat, and `
+        + 'watch where the corner goes.',
+      hint: `Any number from 1 to ${k}, in halves.`,
+      domain: { min: 1, max: k, step: 0.5 },
+      suggest: [3, 6],
       render: (drawn, current, before) => graphFigure(k, drawn, current, before),
       label: v => `x = ${num(v)}`,
       row: v => [num(v), num(k / v), String(k)],
       coverage: drawn => {
-        if (new Set(drawn).size < 3) return 'Plot at least three points, so the shape can show.'
-        if (!drawn.some(x => x <= 2)) return 'Now try a small x, 2 or less, and watch y.'
-        if (!drawn.some(x => x >= 8)) return 'Now try a big x, 8 or more, and watch y.'
+        if (new Set(drawn).size < 2) return 'Try another x, and compare the two rectangles.'
+        const tried = new Set(drawn)
+        if (!drawn.some(v => tried.has(2 * v))) return 'Now try double one of your x values: twice as wide.'
+        if (!drawn.some(tall)) return 'Now make the rectangle tall and thin: an x of 2 or less.'
+        if (!drawn.some(v => flat(k, v))) return `Now make it long and flat: an x of ${k / 2} or more.`
         return null
       },
     },
-    observe: { headers: ['x', 'y', 'x × y'] },
+    observe: { headers: ['x, the width', 'y, the height', 'x × y, the area'] },
     conclude: {
       sentence: ['If y is inversely proportional to x, then y = ', ', and its graph is a curve that ', '.'],
       slots: [
@@ -982,17 +1025,18 @@ function stageGraph(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: `Every point has x × y = ${k}, so y = ${k} ÷ x. As x grows, y shrinks, but never to 0: 0 times anything `
-        + `is 0, not ${k}. As x shrinks towards 0, y grows without end. So the curve gets nearer and nearer both axes `
-        + 'without ever reaching them.',
+      because: `Every point is the corner of a rectangle with area ${k}: x × y = ${k}, so y = ${k} ÷ x. A corner on `
+        + 'the x axis would need a rectangle with no height, and so no area, and one on the y axis a rectangle with '
+        + `no width. Neither can have area ${k}. So as x grows the rectangle gets longer and flatter, as x shrinks `
+        + 'it gets taller and thinner, and the curve gets nearer and nearer both axes without ever reaching them.',
       algebraLead: 'In symbols, with k for the number every pair multiplies to:',
       algebra: 'xy = k, so y = {k/x}',
     },
     naming: {
       label: 'Worth knowing',
       term: 'the constant of proportionality',
-      means: `k, the number every pair multiplies to: ${k} on your graph. Find it from one pair, and y = k ÷ x gives `
-        + 'every other.',
+      means: `k, the number every pair multiplies to: ${k} on your graph, the area of every rectangle. Find it from `
+        + 'one pair, and y = k ÷ x gives every other.',
       elsewhere: 'Speed and time for one journey make the same curve: twice as fast, half as long. So do the '
         + 'pressure and the volume of a gas.',
       onThePaper: '"y is inversely proportional to x. When x = 4, y = 9. Find y when x = 6." Higher papers also ask '

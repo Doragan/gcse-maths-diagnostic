@@ -160,7 +160,7 @@ type StageState = {
   predictRight: boolean
   /** A typed prediction's boxes, and the response to what was in them. */
   typedParts: string[]
-  typedResponse: string
+  typedMarks: { right: boolean; text: string }[]
   drawn: number[]
   /** What is on the grid, for a control the student taps rather than types. */
   pickedPoints: GridPoint[]
@@ -189,7 +189,7 @@ const blankStage = (stage?: Stage): StageState => ({
   predicted: false,
   predictRight: false,
   typedParts: [],
-  typedResponse: '',
+  typedMarks: [],
   drawn: [],
   pickedPoints: [],
   current: 0,
@@ -483,7 +483,7 @@ export default function InvestigatePage() {
     if (st.predicted || on?.kind !== 'numbers') return
     const marked = markTyped(on.parts, st.typedParts)
     if (!marked) return
-    update(i, { predicted: true, predictRight: marked.right, typedResponse: marked.response })
+    update(i, { predicted: true, predictRight: marked.right, typedMarks: marked.parts })
     track('investigation_predict', {
       skill: resolved!.skillId, stage: i + 1, kind: 'numbers', correct: marked.right,
     })
@@ -728,6 +728,8 @@ export default function InvestigatePage() {
                   above.
                 </p>
               )}
+              {stage.higher && <p style={styles.higherTag}>Higher tier only</p>}
+              {stage.intro && <p style={styles.intro}>{prose(stage.intro)}</p>}
               <p style={styles.ask}>{prose(ask)}</p>
 
               {/* The preview's own shut state first. A signed-out visitor cannot
@@ -927,6 +929,17 @@ export default function InvestigatePage() {
                               />
                               {part.unit && <span style={styles.unit}>{part.unit}</span>}
                             </span>
+                            {/* Each box answered under itself, not all in one paragraph. */}
+                            {st.predicted && !board && st.typedMarks[k] && (
+                              <p style={{
+                                ...styles.typedMark,
+                                color: st.typedMarks[k].right ? colors.successText : colors.primaryHover,
+                                background: st.typedMarks[k].right ? colors.successLight : colors.cardAlt,
+                                borderColor: st.typedMarks[k].right ? colors.successBorder : colors.border,
+                              }}>
+                                {prose(st.typedMarks[k].text)}
+                              </p>
+                            )}
                           </div>
                         ))}
                         {!st.predicted && (
@@ -949,7 +962,9 @@ export default function InvestigatePage() {
                     )
                   })()}
 
-                  {st.predicted && (
+                  {/* A typed prediction answers each box under it; the verdict
+                      is only for the whole thing right, or the board's reveal. */}
+                  {st.predicted && (predict.on.kind !== 'numbers' || st.predictRight) && (
                     <p style={{
                       ...styles.verdict,
                       color: st.predictRight ? colors.successText : colors.primaryHover,
@@ -961,8 +976,7 @@ export default function InvestigatePage() {
                           ? `The answer is ${LETTERS[predict.on.correct]}. `
                           : board ? '' : st.predictRight ? 'Yes. ' : 'Not quite. '}
                       </strong>
-                      {prose(st.predictRight ? predict.right
-                        : predict.on.kind === 'numbers' ? st.typedResponse : wrongResponse(stage, st.picked))}
+                      {prose(st.predictRight ? predict.right : wrongResponse(stage, st.picked))}
                     </p>
                   )}
 
@@ -1744,6 +1758,16 @@ const styles: Record<string, React.CSSProperties> = {
   unit: { fontSize: font.base, color: colors.textSecondary },
   typedPart: { display: 'flex', flexDirection: 'column', gap: '6px', margin: '0 0 14px' },
   typedLabel: { fontSize: font.base, color: colors.textPrimary, lineHeight: 1.5 },
+  typedMark: {
+    fontSize: font.base, lineHeight: 1.5, margin: '2px 0 0', padding: '10px 14px',
+    border: '1px solid', borderRadius: '8px',
+  },
+  higherTag: {
+    display: 'block', width: 'fit-content', margin: '0 0 10px', padding: '2px 10px', borderRadius: '999px',
+    fontSize: font.sm, fontWeight: 600, color: colors.primaryHover, background: colors.cardAlt,
+    border: `1px solid ${colors.border}`,
+  },
+  intro: { fontSize: font.base, color: colors.textSecondary, lineHeight: 1.6, margin: '0 0 10px' },
   numberInput: {
     width: '5.5rem', padding: '8px 10px', fontSize: font.base, fontFamily: 'inherit',
     border: `1px solid ${colors.primary}`, borderRadius: radius.sm,

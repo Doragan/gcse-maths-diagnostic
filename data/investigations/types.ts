@@ -258,7 +258,7 @@ export type TypedPart = {
   /** After the box, so nobody types it in: "days". */
   unit?: string
   answer: number
-  /** Said when this box is right but another is not. */
+  /** Said under this box when it is right. */
   right: string
   /** Particular wrong values, each response opening with its own value. */
   traps: readonly { value: number; response: string }[]
@@ -430,6 +430,12 @@ export type Stage = {
    * review 2026-12-11).
    */
   higher?: boolean
+  /**
+   * What the section is FOR, above the question, where that is not plain from
+   * the question itself — a section that teaches a decision rather than a
+   * method (inverse proportion's "direct or inverse", review 2026-12-12).
+   */
+  intro?: string
   /** What to notice. One sentence, above the figure. */
   ask: string
   /**

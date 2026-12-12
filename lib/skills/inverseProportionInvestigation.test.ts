@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   inverseProportionInvestigation as inv, S1, S2, S3, JO, S4, MOST_WORKERS, FEWEST_WORKERS, num,
-  shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown, ALONG,
+  shareFigure, givenFigure, deadlineDomain, graphFigure, shapeShown, graphAxis, ALONG,
 } from '../../data/investigations/inverseProportion'
 import { allDraws, controlValues, concludeGate, markTyped } from './investigation'
 import { labelHalfWidth } from './investigationFigures'
@@ -122,9 +122,11 @@ function labelProblems(g: RenderedGrid): string[] {
 
 /**
  * Section 3's answers and traps: the days for the school and the classrooms in
- * the same days, then each answered as the other kind.
+ * the same days, then each answered as the other kind, then the classrooms
+ * answered in schools.
  */
-const s3Values = (n: number, t: number, c: number, b: number) => [(n * t) / b, (c * b) / n, (t * b) / n, (c * n) / b]
+const s3Values = (n: number, t: number, c: number, b: number) =>
+  [(n * t) / b, (c * b) / n, (t * b) / n, (c * n) / b, b / n]
 
 describe('the scenarios', () => {
   it('never gives an answer, or a trap, equal to a number in its own question (lesson 6)', () => {
@@ -448,30 +450,35 @@ describe('section 3: direct or inverse', () => {
     }
   })
 
-  it('answers each question worked as the other kind as itself, opening with its value', () => {
+  it('answers each box under itself, a trap as itself, opening with its value', () => {
     for (const s of stages(2)) {
       const { n, t, c, b } = scenario(s)
       const [days, rooms] = typed(s)
-      const [, , daysDirect, roomsInverse] = s3Values(n, t, c, b)
+      const [, , daysDirect, roomsInverse, schools] = s3Values(n, t, c, b)
       const parts = typed(s)
-      const one = markTyped(parts, [num(daysDirect), num(rooms.answer)])!
+      const say = (a: string, z: string) => markTyped(parts, [a, z])!
+      const one = say(num(daysDirect), num(rooms.answer))
       expect(one.right).toBe(false)
-      expect(one.response.startsWith(`${num(daysDirect)} days`), one.response).toBe(true)
-      expect(one.response).toContain(b > n ? 'more painters finish it sooner' : 'fewer painters take longer')
-      expect(one.response).toContain(rooms.right)
-      const two = markTyped(parts, [num(days.answer), num(roomsInverse)])!
-      expect(two.right).toBe(false)
-      expect(two.response).toContain(days.right)
-      expect(two.response).toContain(`${num(roomsInverse)} classrooms is`)
-      expect(two.response).toContain(b > n ? 'more painters paint more' : 'fewer painters paint fewer')
-      // Both swapped: the student who used one method for both hears about each.
-      const both = markTyped(parts, [num(daysDirect), num(roomsInverse)])!
-      expect(both.response.startsWith(`${num(daysDirect)} days`)).toBe(true)
-      expect(both.response).toContain(`${num(roomsInverse)} classrooms is`)
+      expect(one.parts.map(x => x.right)).toEqual([false, true])
+      expect(one.parts[0].text.startsWith(`${num(daysDirect)} days`), one.parts[0].text).toBe(true)
+      expect(one.parts[0].text).toContain(b > n ? 'more painters finish it sooner' : 'fewer painters take longer')
+      expect(one.parts[1].text).toBe(rooms.right)
+      const two = say(num(days.answer), num(roomsInverse))
+      expect(two.parts.map(x => x.right)).toEqual([true, false])
+      expect(two.parts[0].text).toBe(days.right)
+      expect(two.parts[1].text.startsWith(`${num(roomsInverse)} classrooms is`)).toBe(true)
+      expect(two.parts[1].text).toContain(b > n ? 'more painters paint more' : 'fewer painters paint fewer')
       // Nothing changed: the numbers from the question, typed back.
-      expect(markTyped(parts, [String(t), String(c)])!.response.startsWith(`${t} days is how long`)).toBe(true)
+      expect(say(String(t), String(c)).parts.map(x => x.text.split(' is ')[0])).toEqual([`${t} days`, `${c} classrooms`])
+      // Schools, not classrooms (review 2026-12-12): b painters do b ÷ n of the school in t days.
+      const sch = say(num(days.answer), num(schools)).parts[1].text
+      expect(sch.startsWith(`${num(schools)} is how much of the school`), sch).toBe(true)
+      expect(sch).toContain(`has ${c} of them`)
+      expect(sch).not.toContain(String(rooms.answer))
       // Anything else opens with what was typed.
-      expect(markTyped(parts, ['0.7', num(rooms.answer)])!.response.startsWith('0.7 days is not it')).toBe(true)
+      expect(say('0.7', num(rooms.answer)).parts[0].text.startsWith('0.7 days is not it')).toBe(true)
+      // All right: each box says so.
+      expect(say(num(days.answer), num(rooms.answer)).parts.map(x => x.text)).toEqual([days.right, rooms.right])
     }
   })
 
@@ -480,9 +487,29 @@ describe('section 3: direct or inverse', () => {
     expect(markTyped(parts, ['', ''])).toBeNull()
     // A box of spaces is empty, not 0.
     expect(markTyped(parts, ['   ', num(parts[1].answer)])).toBeNull()
-    expect(markTyped(parts, ['1,000', num(parts[1].answer)])?.response).toMatch(/^1,000 days/)
+    expect(markTyped(parts, ['1,000', num(parts[1].answer)])?.parts[0].text).toMatch(/^1,000 days/)
     expect(markTyped(parts, [num(parts[0].answer), 'ten'])).toBeNull()
     expect(markTyped(parts, [` ${num(parts[0].answer)} `, num(parts[1].answer)])?.right).toBe(true)
+  })
+
+  it('says what it is for before it asks: telling the two kinds apart', () => {
+    for (const s of stages(2)) expect(s.intro).toMatch(/telling the two kinds of proportion apart/)
+  })
+
+  it('sums up the table in the student\'s own rows once they have doubled the painters', () => {
+    for (const s of stages(2)) {
+      const { n, t, c } = scenario(s)
+      const found = s.control!.found!
+      const said = found([3, 7, 6])
+      expect(said.startsWith('From 3 painters to 6, twice as many,'), said).toBe(true)
+      expect(said).toContain(`went from ${num((n * t) / 3)} to ${num((n * t) / 6)}`)
+      expect(said).toContain(`went from ${num((c * 3) / n)} to ${num((c * 6) / n)}`)
+      expect(said).toContain(`Painters × days stayed at ${n * t}`)
+      expect(said).toContain(`Classrooms ÷ painters stayed at ${num(c / n)}`)
+      // Shown only once the doubling is in.
+      expect(concludeGate(s, [3, 7])).toBeTruthy()
+      expect(concludeGate(s, [3, 7, 6])).toBeNull()
+    }
   })
 
   it('wants two with more painters and two with fewer, and never twice or half (the table is for that)', () => {
@@ -526,46 +553,87 @@ describe('section 3: direct or inverse', () => {
 })
 
 describe('section 4: the graph', () => {
-  it('plots every try on y = k ÷ x, inside the axes', () => {
+  const stageFor = (k: number) => stages(3).find(st => st.ask.includes(`y = ${k / 2}.`))!
+
+  it('asks as the paper does, with no "Higher only" in the question (the shell says that on its own line)', () => {
+    for (const k of S4) {
+      const s = stageFor(k)
+      expect(s.ask).toBe(`y is inversely proportional to x. When x = 2, y = ${k / 2}. Sketch the graph of y against x.`)
+      expect(s.higher).toBe(true)
+    }
+  })
+
+  it('draws every try as a rectangle from (0, 0) with area k, its corner on the curve, inside the axes', () => {
     const problems: string[] = []
     for (const k of S4) {
-      const s = stages(3).find(st => st.ask.includes(`= ${k}`))!
-      const xs = controlValues(s.control!)
-      for (const v of xs) {
+      for (const v of controlValues(stageFor(k).control!)) {
         const g = graphFigure(k, [v], 0)
+        const r = g.background.match(/data-rect="live" x="0" y="0" width="([\d.]+)" height="([\d.]+)"/)
+        if (!r) { problems.push(`${k} at ${v}: no rectangle`); continue }
+        // Heights are written to 4 places, so a wide rectangle can be out by width × 0.00005.
+        if (Math.abs(+r[1] * +r[2] - k) > +r[1] * 5e-5 + 1e-9) problems.push(`${k} at ${v}: ${r[1]} × ${r[2]} is not ${k}`)
+        if (+r[2] > g.y.max + 1e-9 || +r[1] > g.x.max + 1e-9) problems.push(`${k} at ${v}: off the axes`)
         const dot = g.background.match(/data-dot="live" cx="([\d.]+)" cy="([\d.]+)"/)
-        if (!dot) { problems.push(`${k} at ${v}: no dot`); continue }
-        if (Math.abs(+dot[1] * +dot[2] - k) > 1e-3) problems.push(`${k} at ${v}: (${dot[1]}, ${dot[2]}) is off the curve`)
-        if (+dot[2] > g.y.max + 1e-9 || +dot[1] > g.x.max + 1e-9) problems.push(`${k} at ${v}: off the axes`)
+        if (!dot || Math.abs(+dot[1] - +r[1]) > 1e-3 || Math.abs(+dot[2] - +r[2]) > 1e-3) {
+          problems.push(`${k} at ${v}: the corner is not the point`)
+        }
         problems.push(...labelProblems(g).map(x => `${k} at ${v}: ${x}`))
       }
     }
     expect(problems).toEqual([])
   })
 
-  it('keeps the other tries as dots, and draws the curve only once they show its shape', () => {
-    const k = S4[0]
-    const tried = [2, 5, 10]
-    const g = graphFigure(k, tried, 1, 0)
-    expect((g.background.match(/data-dot="ghost"/g) ?? []).length).toBe(2)
-    expect(shapeShown(tried)).toBe(true)
-    expect(g.background).toMatch(/data-trace="dashed"/)
-    expect(graphFigure(k, [3, 5, 10], 1, 0).background).not.toMatch(/data-trace="dashed"/)
-    expect(shapeShown([1, 2, 9])).toBe(true)
-    expect(shapeShown([1, 9])).toBe(false)
+  it('runs both axes 0 to k, so the corner reaches the top at x = 1 and one step up at x = k', () => {
+    for (const k of S4) {
+      const s = stageFor(k)
+      expect(s.axes).toEqual({ x: graphAxis(k, 'x'), y: graphAxis(k, 'y') })
+      expect(s.control!.domain).toMatchObject({ min: 1, max: k })
+      expect(graphAxis(k, 'y').max).toBe(k / 1)
+    }
   })
 
-  it('slides the live point along the curve from the try shown before it', () => {
+  it('reshapes the live rectangle along the curve, keeping its area at every step', () => {
     const k = S4[1]
     const g = graphFigure(k, [2, 6], 1, 0)
-    const ends = [...g.background.matchAll(/data-trace="live" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g)]
-    expect(ends.length).toBeGreaterThan(10)
-    for (const e of ends) expect(+e[3] * +e[4]).toBeCloseTo(k, 1)
+    const vals = (attr: string) => {
+      const m = g.background.match(new RegExp(`attributeName="${attr}"[^>]*values="([^"]+)"`))
+      return m ? m[1].split(';').map(Number) : []
+    }
+    const w = vals('width')
+    const h = vals('height')
+    expect(w.length).toBeGreaterThan(10)
+    expect(w.length).toBe(h.length)
+    expect(w[0]).toBeCloseTo(2, 3)
+    expect(w[w.length - 1]).toBeCloseTo(6, 3)
+    w.forEach((x, j) => expect(x * h[j]).toBeCloseTo(k, 1))
   })
 
-  it('says in its working only what it then proves: each step across, y drops by less', () => {
-    for (const s of stages(3)) {
-      const [first, second] = s.predict!.explain
+  it('keeps the other tries as outlines with their corners, and draws the curve once tall and flat are both in', () => {
+    const k = S4[0]
+    const tried = [2, 5, k / 2]
+    const g = graphFigure(k, tried, 1, 0)
+    expect((g.background.match(/data-rect="ghost"/g) ?? []).length).toBe(2)
+    expect((g.background.match(/data-dot="ghost"/g) ?? []).length).toBe(2)
+    expect(shapeShown(k, tried)).toBe(true)
+    expect(g.background).toMatch(/data-trace="dashed"/)
+    expect(graphFigure(k, [3, 5, k / 2], 1, 0).background).not.toMatch(/data-trace="dashed"/)
+    expect(shapeShown(k, [2, k / 2])).toBe(false)
+  })
+
+  it('wants a doubled width, a tall rectangle and a flat one before the rule opens', () => {
+    for (const k of S4) {
+      const s = stageFor(k)
+      expect(concludeGate(s, [3, 5])).toMatch(/double/)
+      expect(concludeGate(s, [3, 6])).toMatch(/tall and thin/)
+      expect(concludeGate(s, [3, 6, 2])).toMatch(/long and flat/)
+      expect(concludeGate(s, [3, 6, 2, k / 2])).toBeNull()
+    }
+  })
+
+  it('finds k from the pair it gives, then says in its working only what it proves: y drops by less', () => {
+    for (const k of S4) {
+      const [kLine, first, second] = stageFor(k).predict!.explain
+      expect(kLine).toBe(`x × y is the same for every pair: 2 × ${k / 2} = ${k}, so y = ${k} ÷ x.`)
       const ys = numbers(first).filter((_, j) => j % 2 === 1)
       const drops = numbers(second).slice(1)
       expect(drops).toEqual([ys[0] - ys[1], ys[1] - ys[2], ys[2] - ys[3]])
