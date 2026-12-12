@@ -228,28 +228,25 @@ export function typedNumber(s: string): number | null {
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
 /**
- * Marks a typed prediction: right only when every box is. The response talks
- * about each box as the student filled it — a trap answered as itself, any
- * other value by `other`, and a right box said to be right when another one
- * is not. Null until every box holds a number.
+ * Marks a typed prediction: right only when every box is. Each box gets its
+ * own response, shown under it — a trap answered as itself, any other wrong
+ * value by `other`, a right one by `right` — since one paragraph about two
+ * answers read as a muddle (review 2026-12-12). Null until every box holds a
+ * number.
  */
 export function markTyped(
   parts: readonly TypedPart[],
   typed: readonly string[],
-): { right: boolean; response: string } | null {
+): { right: boolean; parts: { right: boolean; text: string }[] } | null {
   const values = parts.map((_, k) => typedNumber(typed[k] ?? ''))
   if (values.some(v => v === null)) return null
-  const lines = parts.map((part, k) => {
+  const marked = parts.map((part, k) => {
     const v = values[k]!
-    if (same(v, part.answer)) return null
+    if (same(v, part.answer)) return { right: true, text: part.right }
     const trap = part.traps.find(x => same(v, x.value))
-    return trap ? trap.response : part.other((typed[k] ?? '').trim())
+    return { right: false, text: trap ? trap.response : part.other((typed[k] ?? '').trim()) }
   })
-  const right = lines.every(l => l === null)
-  return {
-    right,
-    response: right ? '' : lines.map((l, k) => l ?? parts[k].right).join(' '),
-  }
+  return { right: marked.every(m => m.right), parts: marked }
 }
 
 /**
