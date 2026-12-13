@@ -281,6 +281,20 @@ describe('section 3: the missing box', () => {
       expect(c.row!(x + 1)[3]).toBe('no')
     }
   })
+
+  it('lets a negative input in, and writes it and both outputs with a real minus sign', () => {
+    expect(S3_DOMAIN.min).toBeLessThan(0)
+    for (const [i, s] of stages(2).entries()) {
+      const [x, k] = S3[i]
+      const d = k * x - x
+      const c = s.control!
+      expect(c.hint).toContain('−50')
+      expect(c.suggest!.some(v => v < 0)).toBe(true)
+      expect(c.label!(-5)).toBe('input −5')
+      // −5 + d is positive for every set, so only the input and the × output carry a minus.
+      expect(c.row!(-5)).toEqual(['−5', `−${5 * k}`, String(d - 5), 'no'])
+    }
+  })
 })
 
 describe('section 4: letters in', () => {

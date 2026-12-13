@@ -392,7 +392,7 @@ function stageBackwards(p: Params): Stage {
 /** [x, k]: x → [?] → kx, so the box is × k or + (k − 1)x. k ≠ (k − 1)x, and x is neither. */
 export const S3 = [[6, 3], [4, 5], [5, 4], [3, 6]] as const
 
-export const S3_DOMAIN = { min: 0, max: 100, step: 1 }
+export const S3_DOMAIN = { min: -50, max: 100, step: 1 }
 
 function stageMissing(p: Params): Stage {
   const [x, k] = S3[p.s3]
@@ -433,12 +433,12 @@ function stageMissing(p: Params): Stage {
       verb: 'try',
       offAxes: true,
       prompt: `Put other inputs into both boxes. Do ${opText(mul[0])} and ${opText(add[0])} still agree?`,
-      hint: `Any whole number from ${S3_DOMAIN.min} to ${S3_DOMAIN.max}.`,
+      hint: `Any whole number from ${fmt(S3_DOMAIN.min)} to ${S3_DOMAIN.max}, negatives too.`,
       domain: S3_DOMAIN,
-      suggest: [1, 20],
+      suggest: [1, -10],
       render: (drawn, current) => machineGrid(rows(drawn[current] ?? x, START)),
-      label: v => `input ${v}`,
-      row: v => [String(v), String(k * v), String(v + d), k * v === v + d ? 'yes' : 'no'],
+      label: v => `input ${fmt(v)}`,
+      row: v => [fmt(v), fmt(k * v), fmt(v + d), k * v === v + d ? 'yes' : 'no'],
       coverage: drawn => {
         const other = drawn.filter(v => v !== x)
         if (other.length === 0) return 'Now try an input other than ' + x + ': do the two boxes still agree?'
