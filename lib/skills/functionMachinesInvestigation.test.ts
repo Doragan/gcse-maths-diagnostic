@@ -155,6 +155,24 @@ describe('section 1: through the machine', () => {
     }
   })
 
+  it('lets a negative input in, and writes it with a real minus sign', () => {
+    expect(S1_DOMAIN.min).toBeLessThan(0)
+    const c = stages(0)[0].control!
+    expect(c.hint).toContain('−50')
+    expect(c.suggest!.some(v => v < 0)).toBe(true)
+    expect(c.label!(-5)).toBe('input −5')
+    expect(c.row!(-5)[0]).toBe('−5')
+  })
+
+  it('closes the gap it states: a lots of b, take away one b', () => {
+    for (const [k, s] of stages(0).entries()) {
+      const [a, b] = S1[k]
+      const because = s.conclude!.because!
+      expect(because).toContain(`${a} lots of ${b}, which is ${a * b}`)
+      expect(because).toContain(`${a * b} − ${b} = ${b * (a - 1)}`)
+    }
+  })
+
   it('keeps the rule shut until three different inputs are tried', () => {
     const c = stages(0)[0].control!
     expect(c.coverage([5, 5, 5])).not.toBeNull()
@@ -164,6 +182,15 @@ describe('section 1: through the machine', () => {
 })
 
 describe('section 2: backwards', () => {
+  it('names the word itself, inverse, and says what it is the inverse of', () => {
+    for (const [k, s] of stages(1).entries()) {
+      const [a, b] = S2[k]
+      expect(s.naming!.term).toBe('inverse')
+      expect(s.naming!.means).toContain(`+ ${b} is the inverse of − ${b}`)
+      expect(s.naming!.means).toContain(`÷ ${a} is the inverse of × ${a}`)
+    }
+  })
+
   it('finds an input that runs forwards to the output given', () => {
     for (const [a, b, x] of S2) {
       const ops = [times(a), minus(b)]
@@ -252,6 +279,20 @@ describe('section 3: the missing box', () => {
       expect(c.coverage([x + 1, x + 2])).toBeNull()
       expect(c.row!(x)[3]).toBe('yes')
       expect(c.row!(x + 1)[3]).toBe('no')
+    }
+  })
+
+  it('lets a negative input in, and writes it and both outputs with a real minus sign', () => {
+    expect(S3_DOMAIN.min).toBeLessThan(0)
+    for (const [i, s] of stages(2).entries()) {
+      const [x, k] = S3[i]
+      const d = k * x - x
+      const c = s.control!
+      expect(c.hint).toContain('−50')
+      expect(c.suggest!.some(v => v < 0)).toBe(true)
+      expect(c.label!(-5)).toBe('input −5')
+      // −5 + d is positive for every set, so only the input and the × output carry a minus.
+      expect(c.row!(-5)).toEqual(['−5', `−${5 * k}`, String(d - 5), 'no'])
     }
   })
 })
