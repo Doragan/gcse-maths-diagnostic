@@ -910,6 +910,13 @@ export default function InvestigatePage() {
                     const submit = () => checkTypedPrediction(i, stage)
                     return (
                       <>
+                        {stage.figure && (
+                          // The machine the typed answer is about, as for a
+                          // choice: function machines, section 2.
+                          <figure style={styles.figure}>
+                            <GridCanvas grid={stage.figure} value={[]} readOnly />
+                          </figure>
+                        )}
                         {parts.map((part, k) => (
                           <div key={k} style={styles.typedPart}>
                             <label htmlFor={`p-${i}-${k}`} style={styles.typedLabel}>{prose(part.label)}</label>
