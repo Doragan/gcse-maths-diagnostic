@@ -1,5 +1,6 @@
 import type { FractionForm, ScalarAnswerType } from './answerTypes'
 import { detectPiEstimate, usesSubstitutablePi } from './piEstimate'
+import { algebraicMatch, sameAlgebraicValue } from './expressionEquivalence'
 
 export type CheckResult = {
   correct: boolean
@@ -326,10 +327,17 @@ export function canonicalSubject(authored: string): string | null {
 }
 
 /**
- * Try all commutativity-aware equivalence checks in turn.
+ * Try all commutativity-aware equivalence checks in turn, then algebraic
+ * equivalence (see expressionEquivalence.ts).
  * Used for answer_type === 'expression'.
+ *
+ * `formAssessed`: the question marks the FORM of its answer — "expand",
+ * "factorise", "simplify" — so an equal answer counts only in the form `b` is
+ * written in. Otherwise a fully expanded and collected equal answer counts too.
+ * See expressionFormAssessed. Null skips the algebraic step altogether, leaving
+ * only the string comparisons — the trap loop's first pass.
  */
-function expressionMatch(a: string, b: string): boolean {
+function expressionMatch(a: string, b: string, formAssessed: boolean | null): boolean {
   if (a === b) return true
   // Inequalities have their own equivalence (operand-flip, fraction/decimal bound).
   // Don't run the term/factor sorters on them — the leading '-' of a bound would be
@@ -345,14 +353,43 @@ function expressionMatch(a: string, b: string): boolean {
   const pa = assignmentPrefix(a)
   const pb = assignmentPrefix(b)
   if ((pa || pb) && !(pa && pb && pa.subject !== pb.subject)) {
-    return expressionMatch(pa ? pa.rest : a, pb ? pb.rest : b)
+    return expressionMatch(pa ? pa.rest : a, pb ? pb.rest : b, formAssessed)
   }
 
   if (sortedTerms(a)   === sortedTerms(b))   return true
   if (sortedFactors(a) === sortedFactors(b)) return true
   if (sortedSolutions(a) === sortedSolutions(b)) return true
   if (fractionPartsMatch(a, b)) return true
+  // Last, and only ever to ACCEPT: everything above is a string comparison that
+  // stands as it was. Null (outside the algebra grammar) is a no.
+  if (formAssessed !== null && algebraicMatch(a, b, formAssessed)) return true
   return false
+}
+
+/**
+ * Does this expression question mark the FORM of its answer?
+ *
+ * The existing flag is `requires_simplest` — "the simplification IS the
+ * assessed skill, so an unsimplified equivalent is NOT accepted" — which is
+ * exactly the meaning wanted, so no new column. It is set on both factorise
+ * questions in the bank, which are the ones that depend on it (the expanded
+ * form IS the question there, and it is collected).
+ *
+ * Also true when an authored trap is EQUAL to the answer: "6x + 18 + 2x" as a
+ * trap on "expand and simplify" is the author saying, in data, that this value
+ * in another form is wrong. Without this, algebraic equivalence would accept
+ * such a trap's answer before the trap was ever consulted. Three questions in
+ * the bank carry one (5c8a7093, c711f6df, 312f85ed); all three have
+ * requires_simplest off, and none is collected, so this is a second lock on
+ * them rather than the only one.
+ */
+function expressionFormAssessed(
+  normCorrect: string,
+  traps: { answer: string }[],
+  requireSimplest: boolean,
+): boolean {
+  if (requireSimplest) return true
+  return traps.some(t => sameAlgebraicValue(normalise(t.answer), normCorrect) === true)
 }
 
 // ── Exact surd equivalence ───────────────────────────────────────────────────
@@ -1482,6 +1519,8 @@ export function checkAnswer(
   const usesPi      = usesSubstitutablePi(answerTemplate)
   const normStudent = normalise(studentAnswer)
   const normCorrect = normalise(correctAnswer)
+  const formAssessed = answerType === 'expression'
+    && expressionFormAssessed(normCorrect, traps, requireSimplest)
 
   const isCorrect = (() => {
     switch (answerType) {
@@ -1497,8 +1536,9 @@ export function checkAnswer(
         return exactMatch(normStudent, normCorrect, requireSimplest)
       case 'expression':
         // Like 'exact' but also accepts commutatively-equivalent forms:
-        // sorted additive terms, sorted multiplicative factors, sorted solutions.
-        return expressionMatch(normStudent, normCorrect)
+        // sorted additive terms, sorted multiplicative factors, sorted solutions
+        // — and algebraically equal ones, form permitting (expressionMatch).
+        return expressionMatch(normStudent, normCorrect, formAssessed)
       case 'set':
         // Unordered list of values — order and whitespace/comma style ignored.
         return normalisedSet(studentAnswer) === normalisedSet(correctAnswer)
@@ -1768,7 +1808,7 @@ export function checkAnswer(
         case 'fraction':
           return fractionMatch(normStudentStripped, normCorrectStripped, 0.001)
         case 'expression':
-          return expressionMatch(normStudentStripped, normCorrectStripped)
+          return expressionMatch(normStudentStripped, normCorrectStripped, formAssessed)
         case 'exact':
           return exactMatch(normStudentStripped, normCorrectStripped, requireSimplest)
         default:
@@ -1814,6 +1854,13 @@ export function checkAnswer(
   // Any trap written to catch a missing-units answer (e.g. "Don't forget
   // units!") is now unreachable for the case where the value was correct,
   // because we return above before reaching this point.
+  //
+  // Expression traps go round TWICE: written as the trap is written first, and
+  // only then algebraically equal. Two traps can be equal to each other on an
+  // unlucky draw — "(2+2y)/(1-y)" and "-(2y+2)/(y-1)" on 61956a8d — and a
+  // student who typed the second one exactly must get its words, not the first
+  // one's because it happens to come earlier in the list.
+  for (const pass of answerType === 'expression' ? [null, formAssessed] : [formAssessed])
   for (const trap of traps) {
     const normTrap = normalise(trap.answer)
     const trapMatch = (() => {
@@ -1825,7 +1872,7 @@ export function checkAnswer(
         case 'exact':
           return exactMatch(normStudent, normTrap, requireSimplest)
         case 'expression':
-          return expressionMatch(normStudent, normTrap)
+          return expressionMatch(normStudent, normTrap, pass)
         case 'set':
           return normalisedSet(studentAnswer) === normalisedSet(trap.answer)
         case 'ratio': {
@@ -1860,7 +1907,7 @@ export function checkAnswer(
       const tStripped = normalise(stripUnits(trap.answer))
       const strippedMatch =
         answerType === 'fraction'   ? fractionMatch(sStripped, tStripped, 0.001)
-        : answerType === 'expression' ? expressionMatch(sStripped, tStripped)
+        : answerType === 'expression' ? expressionMatch(sStripped, tStripped, pass)
         :                               exactMatch(sStripped, tStripped, requireSimplest)
       if (strippedMatch) {
         return { correct: false, trap, message: trap.response }
