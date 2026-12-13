@@ -139,7 +139,7 @@ describe('section 1: through the machine', () => {
   it('never makes an answer a number already in its own machine', () => {
     const problems: string[] = []
     for (const [a, b, x] of S1) {
-      const given = [a, b, x]
+      const given: number[] = [a, b, x]
       const outs = [a * x + b, a * (x + b)]
       if (a === b || a === x || b === x) problems.push(`${[a, b, x]}: two givens the same`)
       for (const o of outs) if (given.includes(o)) problems.push(`${[a, b, x]}: output ${o} is a given`)
