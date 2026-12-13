@@ -101,7 +101,7 @@ function forwardRow(ops: readonly Op[], input: number, heading?: string, start?:
 /** [a, b, x]: A = × a, + b; B = + b, × a; x the input predicted on. a ≠ b, and no output is a number in its machine. */
 export const S1 = [[3, 4, 5], [2, 7, 6], [4, 5, 3], [5, 2, 4]] as const
 
-export const S1_DOMAIN = { min: 0, max: 100, step: 1 }
+export const S1_DOMAIN = { min: -50, max: 100, step: 1 }
 
 function stageThrough(p: Params): Stage {
   const [a, b, x] = S1[p.s1]
@@ -148,12 +148,12 @@ function stageThrough(p: Params): Stage {
       verb: 'try',
       offAxes: true,
       prompt: 'Put any number you like into both machines, and watch it go through each box.',
-      hint: `Any whole number from ${S1_DOMAIN.min} to ${S1_DOMAIN.max}.`,
+      hint: `Any whole number from ${fmt(S1_DOMAIN.min)} to ${S1_DOMAIN.max}, negatives too.`,
       domain: S1_DOMAIN,
-      suggest: [0, 10],
+      suggest: [10, -5],
       render: (drawn, current) => machineGrid(rows(drawn[current] ?? x, START)),
-      label: v => `input ${v}`,
-      row: v => [String(v), fmt(run(A, v)[2]), fmt(run(B, v)[2])],
+      label: v => `input ${fmt(v)}`,
+      row: v => [fmt(v), fmt(run(A, v)[2]), fmt(run(B, v)[2])],
       coverage: drawn => {
         const left = 3 - new Set(drawn).size
         if (left <= 0) return null
@@ -188,8 +188,9 @@ function stageThrough(p: Params): Stage {
         },
       ],
       because: `In A only the input is multiplied by ${a}, and the ${b} is added afterwards. In B the ${b} goes in `
-        + `first, so it is multiplied by ${a} along with everything else: B adds ${a} lots of ${b} where A adds one. `
-        + `That is why B came out ${b * (a - 1)} more on every row.`,
+        + `first, so it is multiplied by ${a} along with everything else: B adds ${a} lots of ${b}, which is ${a * b}, `
+        + `where A adds just ${b}. ${a * b} − ${b} = ${b * (a - 1)}: that is why B came out ${b * (a - 1)} more on every `
+        + 'row, whatever went in.',
     },
     naming: {
       term: 'an operation',
@@ -364,9 +365,10 @@ function stageBackwards(p: Params): Stage {
         + `− ${b} is undone by + ${b}, then × ${a} by ÷ ${a}.`,
     },
     naming: {
-      term: 'the inverse operation',
-      means: `The operation that undoes another: + ${b} undoes − ${b}, and ÷ ${a} undoes × ${a}. Your backwards `
-        + 'machine was the machine with every box swapped for its inverse, in reverse order.',
+      term: 'inverse',
+      means: `The inverse of an operation is the one that undoes it: + ${b} is the inverse of − ${b}, and ÷ ${a} is `
+        + `the inverse of × ${a}. Your backwards machine was the machine with every box swapped for its inverse, in `
+        + 'reverse order.',
       elsewhere: '*Inverse* is from the Latin for *turned around*, as in *invert*. A film run backwards undoes what '
         + 'happened, the last thing first.',
       onThePaper: '"Work out the input" with the output given. Draw the backwards machine beside the machine, one box '
