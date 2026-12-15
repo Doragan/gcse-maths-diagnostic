@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day.
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day. 2026-12-15: briefings taken out of first learning (reviewer). They are written for revising, so on a first visit a stop is its opening and practice, with the briefing only as a link. The briefing is the main page when a student comes back to a skill, and the Christmas writing goes on openings, not briefings (D3, §4, §6).
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -10,8 +10,9 @@ Duolingo as the example from elsewhere.
 ## The idea
 
 A student picks a course and works along a **track**: one skill, then the
-next. Each stop teaches the skill (the investigation, then the briefing) and
-then practises it until it is mastered.
+next. Each stop teaches the skill (an investigation, a worked example or a
+quickfire round) and then practises it until it is mastered. The briefing,
+written for revising, comes back when the student returns to the skill.
 
 The recommendation in one line: **a map to see where you are, a path to
 decide what to do next.** The map has the tech-tree look, at the level of
@@ -208,9 +209,8 @@ units; unlocking a whole unit is D4's checkpoint at the start of a unit.
 
 ### D3 — What happens at a stop: three kinds, matched to the skill
 
-Every stop ends the same way: the **briefing** (shaping the skill for the
-exam), then **practice** until mastered. What comes first depends on what
-kind of skill it is (reviewer, 2026-11-30):
+Every stop ends the same way: **practice** until mastered. What comes first
+depends on what kind of skill it is (reviewer, 2026-11-30):
 
 | kind of skill | the stop opens with | examples |
 |---|---|---|
@@ -225,6 +225,23 @@ A stop with only practice, before its opening exists, is still a real stop.
 It shows fewer steps and does not apologise. A skill counts as done by the
 same mastery rule used everywhere else, so the track never invents its own
 idea of "done".
+
+**The briefing is for revising, not for learning a skill the first time**
+(reviewer, 2026-12-15). A briefing is written for a student about to sit a
+paper: how to spot the skill, the steps and the traps. That suits someone
+coming back to a skill, not someone meeting it. `lib/skills/skillEntry.ts`
+already reasons this way when it sends a stuck student to the investigation
+before the briefing. So:
+
+- **On a first visit** a stop is its opening, then practice. The briefing is
+  a quiet "before the exam" link, never the stop's teaching.
+- **When a student comes back** to a skill, the briefing is the main page:
+  at review stops (D5), when a checkpoint points back (D4), and from
+  `/skills` for a student revising on their own.
+- **A skill with a briefing but no opening** is a practice-only stop until
+  its opening is written, with the briefing as that link. A practice-only
+  stop is honest about what it is. A revision page standing in for the
+  teaching is not.
 
 ### D4 — Units end in a checkpoint
 
@@ -278,8 +295,8 @@ a grant gets everything paid. **Prices do not change.**
 **The rule: a free student can start three new stops a day** (a UK day,
 Europe/London). Paid students have no limit.
 
-- **A stop** is one skill on the track (D3): its opening, its briefing, then
-  practice until mastered.
+- **A stop** is one skill on the track (D3): its opening, then practice
+  until mastered, with its briefing as a link.
 - **A stop is started by its first practice answer given from the track.**
   None of these start one, so none of them count:
   - opening its investigation or briefing: teaching stays free and
@@ -475,6 +492,14 @@ and call a skill mastered too soon. Two ways:
 
 Writing carries on alongside, in the order §6 sets out.
 
+**One opening needs building, not just writing: the worked-example stop**
+(D3). The worked example, then a faded one, uses blocks the linear-equations
+investigation already has. But nothing yet puts those blocks on a page of
+their own as a stop's opening. It is the opening every procedure skill
+needs: time calculations, simple charts, constructions, bearings, compound
+areas, frequency trees. It is days of work, done over the Christmas break
+with the first of those openings.
+
 ### The timeplan
 
 Set by the school year more than by the code: mocks in December and
@@ -486,7 +511,7 @@ investigation a week**, at the reviewer's pace of review.
 | when | what | why then |
 |---|---|---|
 | **December, weeks 1–3** | Draft the Foundation units and order, for the reviewer to edit (D2). Increments 1 and 2: "next stop" and the plain track page, with their events, and the daily pace (D7). | Live before the Christmas break, so January measures real use. |
-| **Christmas break** | Briefings for the eight top-mark skills with none (§6). | Traffic is thin and noisy: a window for writing, not for measuring. |
+| **Christmas break** | Openings for the eight top-mark skills with no teaching, and the worked-example stop they need (§6). Not briefings: those are for revising (D3). | Traffic is thin and noisy: a window for writing, not for measuring. |
 | **January** | Four weeks of measurement (increment 3). Quickfire rounds and the first recall skills' questions (increment 4). | Mocks and the start of revision bring the students. |
 | **February–March** | The Ratio and Proportion path finished (reverse percentage, growth and decay, inverse proportion), with its checkpoint (5); review stops (6); then the algebra spine. | Peak revision. Finished paths and short review rounds are what revising students use. |
 | **April–mid-May** | **No big changes to the interface.** Writing and fixes only. | Nothing should move under students in the weeks before their exams. |
@@ -565,8 +590,8 @@ proportion, linear equations.
 
 ### Borderline: 13, covering 17% of the marks
 
-Each has a real misconception, but a briefing with a spot-the-mistake block
-may serve as well. **Decide by the wrong-answer data:** a skill whose
+Each has a real misconception, but a worked example with a spot-the-mistake
+block may serve as well. **Decide by the wrong-answer data:** a skill whose
 mistakes keep recurring in practice earns an investigation.
 
 - **Fractions:** fractions of amounts, equivalent fractions, multiplying and
@@ -595,19 +620,40 @@ needs fluency, not discovery.
 
 ### The order to write in
 
-1. **Briefings for the eight top-mark skills that have none:** simple
-   arithmetic, time calculations, indices, simple charts, simplifying
-   expressions, sequences, substitution, factors and multiples. The top 19
-   skills carry half the marks, and the other 11 already have a briefing, so
-   this puts one under every skill in that half.
+1. **Openings for the eight top-mark skills that have no teaching.** The top
+   19 skills carry half the marks. These eight had nothing, and the plan was
+   once to give each a briefing. That changed on 2026-12-15: a briefing is
+   for revising (D3), so each gets the opening its kind of skill needs.
+
+   | skill | opening | note |
+   |---|---|---|
+   | simple arithmetic | quickfire round | needs fluency, not discovery |
+   | factors and multiples | quickfire round | |
+   | indices | investigation | the index laws one (§6) |
+   | sequences | investigation | already on the list (§6) |
+   | substitution | investigation or worked example | next on the algebra spine |
+   | simplifying expressions | investigation or worked example | algebra spine; like terms is borderline |
+   | time calculations | worked example | borderline (2.5 hours is not 2 h 50) |
+   | simple charts | worked example | |
+
+   The quickfire rounds wait for increment 4. The worked examples wait for
+   the worked-example stop (§4).
 2. **Then one path at a time**, each finished before the next:
-   - **Ratio and proportion first**: briefings already cover 93% of its
-     marks, and three of its eight skills are investigated. Still to do:
-     investigations for reverse percentage, growth and decay and inverse
-     proportion, and briefings for simplifying ratio and direct proportion.
-   - **Then the algebra spine**: function machines → substitution →
-     simplifying and forming expressions → linear equations. Substitution
-     also sits under compound units.
+   - **Ratio and proportion first.** Reverse percentage, growth and decay
+     and inverse proportion were all investigated by 2026-12-12. Two skills
+     still have no opening:
+     - **Simplifying ratio.** §6 groups it with the ratio investigation, but
+       that investigation leaves it out as a separate prerequisite skill
+       (`data/investigations/ratio.ts`).
+     - **Direct proportion (y = kx).** The proportion investigation leaves
+       it out too, and §6 does not sort it.
+
+     Each needs an opening (quickfire or worked example, most likely) to
+     finish the path. A briefing for either is revision material, not part
+     of the path.
+   - **Then the algebra spine**: function machines (investigation built,
+     2026-12-13) → substitution → simplifying and forming expressions →
+     linear equations (built). Substitution also sits under compound units.
 
 At about one investigation a week, with the reviewer's rounds, the 18 are
 four to five months, and a path finishes every few weeks on the way. **The
@@ -619,7 +665,7 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
 
 - Locking content behind earlier stops (D2).
 - Changing prices. D7 changes what is free, not what anything costs.
-- Writing a briefing or investigation for every skill first. The track ships
+- Writing an opening for every skill first. The track ships
   with practice-only stops and shows them honestly.
 - Leagues, gems, lives (D8).
 
