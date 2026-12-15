@@ -83,6 +83,8 @@ export const LOAD_EVENTS: ReadonlySet<string> = new Set([
   'skills_index_view',
   'investigation_start',
   'investigation_leave',   // fires on tab-hide/pagehide, so every visit that loads sends one, bots included
+  'worked_example_open',   // fires on load of a worked-example stop (docs/audit/35, §4)
+  'worked_example_leave',  // tab-hide/pagehide, like investigation_leave
   'track_view',            // fires on load of /track
   'track_pace_blocked',    // fires when /practice shows the daily limit is spent
   'next_stop_shown',       // fires when the card is half on screen, which a short page does with no action

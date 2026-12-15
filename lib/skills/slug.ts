@@ -24,3 +24,6 @@ export const skillPath = (skillId: string): string => `/skill/${skillIdToSlug(sk
 
 /** The investigation under a skill's briefing. Only authored for a few. */
 export const investigatePath = (skillId: string): string => `${skillPath(skillId)}/investigate`
+
+/** The worked-example stop for a procedure skill (docs/audit/35, §4). Only authored for a few. */
+export const examplePath = (skillId: string): string => `${skillPath(skillId)}/example`

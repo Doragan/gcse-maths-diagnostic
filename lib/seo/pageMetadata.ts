@@ -17,9 +17,10 @@
 
 import type { Metadata } from 'next'
 import { skillsById } from '../skills/skillGraph'
-import { investigatePath, skillPath, slugToSkillId } from '../skills/slug'
+import { examplePath, investigatePath, skillPath, slugToSkillId } from '../skills/slug'
 import { briefedSkillIds, getBriefing } from '../../data/skillBriefings'
 import { getInvestigation } from '../../data/investigations'
+import { getWorkedExample } from '../../data/workedExamples'
 import { TUTOR_PLAN } from '../tutorPlan'
 
 export const SITE_NAME = 'Mathsense'
@@ -150,6 +151,20 @@ export function investigationMetadata(slug: string): Metadata {
     title: `${investigation.title}: interactive investigation`,
     description: describe(investigation.outcomes.lead),
     canonical: investigatePath(skillId),
+  })
+}
+
+// ── /skill/[slug]/example ──────────────────────────────────────────────────────
+
+export function workedExampleMetadata(slug: string): Metadata {
+  const skillId = slugToSkillId(slug)
+  const skill = skillId ? skillsById[skillId] : undefined
+  const workedExample = skillId ? getWorkedExample(skillId) : null
+  if (!skillId || !skill || !workedExample) return NOT_A_PAGE
+  return buildPageMetadata({
+    title: `${workedExample.title}: worked examples`,
+    description: describe(workedExample.lead),
+    canonical: examplePath(skillId),
   })
 }
 

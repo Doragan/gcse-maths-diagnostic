@@ -1,0 +1,121 @@
+import { misconceptions } from '../../data/misconceptions'
+import type { Block, BlockChoice, SolveStep } from '../../data/investigations/types'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The rules every block keeps, wherever it is used — a section of an
+// investigation or a worked-example stop. For the tests: each pushes what it
+// finds wrong onto `problems`. Moved out of investigationBlocks.test.ts so
+// lib/skills/workedExample.test.ts holds its blocks to the same rules.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const known = new Set(misconceptions.map(m => m.id))
+export function checkChoice(c: BlockChoice, where: string, problems: string[]) {
+  if (new Set(c.options).size !== c.options.length) problems.push(`${where}: two options read the same`)
+  if (c.correct < 0 || c.correct >= c.options.length) problems.push(`${where}: no right option`)
+  if (c.wrong.length !== c.options.length) problems.push(`${where}: ${c.wrong.length} responses, ${c.options.length} options`)
+  if (c.misconception.length !== c.options.length) problems.push(`${where}: misconceptions do not line up`)
+  c.options.forEach((_, k) => {
+    if (k === c.correct) {
+      if (c.wrong[k] !== '') problems.push(`${where}: the right option has a wrong response`)
+      if (c.misconception[k] !== '') problems.push(`${where}: the right option is tagged`)
+    } else if ((c.wrong[k] ?? '').trim().length < 10) {
+      problems.push(`${where}: option ${k} has no response`)
+    }
+    const tag = c.misconception[k]
+    if (tag && !known.has(tag)) problems.push(`${where}: unknown misconception "${tag}"`)
+  })
+}
+
+function checkStep(s: SolveStep, where: string, problems: string[]) {
+  if (!s.move.trim() || !s.line.trim()) problems.push(`${where}: a line or move is empty`)
+  const ask = s.ask
+  if (ask?.kind === 'choose') {
+    const lines = [s.line, ...ask.wrong.map(w => w.line)]
+    if (ask.wrong.length === 0) problems.push(`${where}: a choice with nothing to choose between`)
+    if (new Set(lines).size !== lines.length) problems.push(`${where}: two lines offered read the same: ${lines.join(' | ')}`)
+    for (const w of ask.wrong) {
+      if (w.why.trim().length < 10) problems.push(`${where}: "${w.line}" has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+    }
+  }
+  if (ask?.kind === 'type') {
+    // The box sits where the number goes, so the line has to read the same.
+    if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
+      problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)
+    }
+    // A number a student can type exactly: no recurring decimals.
+    if (Math.abs(ask.answer * 100 - Math.round(ask.answer * 100)) > 1e-9) {
+      problems.push(`${where}: ${ask.answer} cannot be typed exactly`)
+    }
+    const values = (ask.wrong ?? []).map(w => w.value)
+    if (values.includes(ask.answer)) problems.push(`${where}: a named wrong number is the answer`)
+    if (new Set(values).size !== values.length) problems.push(`${where}: a wrong number named twice`)
+    for (const w of ask.wrong ?? []) {
+      if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+    }
+  }
+}
+
+function checkTable(b: Extract<Block, { kind: 'ratioTable' }>, where: string, problems: string[]) {
+  if (b.rows.length < 2 || b.rows.length !== b.start.length) problems.push(`${where}: rows and the given column do not line up`)
+  const [first] = b.start
+  if (!Number.isInteger(first) || first < 2) problems.push(`${where}: the given column must start at a whole number from 2`)
+  if (!Number.isInteger(b.target) || b.target === first) problems.push(`${where}: target ${b.target}`)
+  // The multiplier is typed, so it has to stop; and so does every amount it makes.
+  const k = b.target / first
+  if (Math.abs(k * 100 - Math.round(k * 100)) > 1e-9) problems.push(`${where}: the multiplier ${k} does not stop`)
+  b.start.forEach((v, r) => {
+    const made = v * k
+    if (Math.abs(made * 100 - Math.round(made * 100)) > 1e-9) problems.push(`${where}: the new ${b.rows[r].name} ${made} does not stop`)
+  })
+  if (b.after.length === 0) problems.push(`${where}: nothing shown after`)
+}
+
+/**
+ * A ladder climbs from its first row, one power at a time, then carries on
+ * down from just below it without a gap — each row is the one above ÷ the base.
+ */
+function checkLadder(b: Extract<Block, { kind: 'ladder' }>, where: string, problems: string[]) {
+  if (!Number.isInteger(b.base) || b.base < 2) problems.push(`${where}: base ${b.base}`)
+  if (b.up.length < 2) problems.push(`${where}: fewer than two rows going up, so no rule to find`)
+  if (b.up.some((n, j) => !Number.isInteger(n) || n < 2 || (j > 0 && n !== b.up[j - 1] + 1))) {
+    problems.push(`${where}: up rows ${b.up.join(', ')}`)
+  }
+  if (b.down.length === 0 || b.down[0] !== b.up[0] - 1) problems.push(`${where}: the down rows do not start just below the first`)
+  if (b.down.some((n, j) => j > 0 && n !== b.down[j - 1] - 1)) problems.push(`${where}: down rows ${b.down.join(', ')}`)
+  // Going down is what carries the ladder past b¹, so it is always asked.
+  if (b.rules && (!b.rules.includes('down') || new Set(b.rules).size !== b.rules.length)) problems.push(`${where}: rules ${b.rules.join(', ')}`)
+}
+
+export function checkBlock(b: Block, where: string, problems: string[]) {
+  if (!b.label.trim() || !b.intro.trim()) problems.push(`${where}: no label or intro`)
+  if (b.kind !== 'ratioTable' && b.kind !== 'ladder' && b.kind !== 'split' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
+  if (b.kind === 'ratioTable') checkTable(b, where, problems)
+  if (b.kind === 'ladder') checkLadder(b, where, problems)
+  if (b.kind === 'split') {
+    // Every step a whole number, so the rows in between can be typed exactly.
+    const r = Math.round(b.base ** (1 / b.parts))
+    if (r < 2 || r ** b.parts !== b.base) problems.push(`${where}: ${b.base} is not a whole number to the power ${b.parts}`)
+    if (!b.after.trim()) problems.push(`${where}: nothing said after`)
+  }
+  if (b.kind === 'solve') {
+    if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
+    b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))
+  }
+  if (b.kind === 'mistake') {
+    if (b.wrongAt < 0 || b.wrongAt >= b.lines.length) problems.push(`${where}: the slip is not one of the lines`)
+    if (b.notHere.length !== b.lines.length) problems.push(`${where}: notHere does not line up with the lines`)
+    b.notHere.forEach((t, k) => {
+      if (k === b.wrongAt ? t !== '' : t.trim().length < 10) problems.push(`${where}: line ${k + 1}'s response`)
+    })
+    checkChoice(b.reason, `${where} reason`, problems)
+    if (b.fix.length === 0) problems.push(`${where}: the slip is never put right`)
+  }
+  if (b.kind === 'compare') {
+    if (b.methods.length < 2) problems.push(`${where}: nothing to compare`)
+    for (const m of b.methods) if (m.lines.length === 0) problems.push(`${where}: ${m.name} has no lines`)
+    checkChoice(b.question, `${where} question`, problems)
+    if (b.explain.length === 0) problems.push(`${where}: no explanation`)
+  }
+}

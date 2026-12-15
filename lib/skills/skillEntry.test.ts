@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { entryForSkills, hasTeaching } from './skillEntry'
+import { entryForSkills, hasTeaching, openingFor } from './skillEntry'
+import { workedExamples } from '../../data/workedExamples'
+import { examplePath, investigatePath } from './slug'
 import { briefedSkillIds } from '../../data/skillBriefings'
 import { investigatedSkillIds, getInvestigation } from '../../data/investigations'
 import { allDraws, sectionForQuestion } from './investigation'
 
 const INVESTIGATED = investigatedSkillIds()[0]
-const BRIEFED_ONLY = briefedSkillIds().find(id => !investigatedSkillIds().includes(id))!
+const WORKED = Object.keys(workedExamples)
+/** A skill with a briefing and no opening at all: no investigation, no worked example. */
+const BRIEFED_ONLY = briefedSkillIds().find(id => !investigatedSkillIds().includes(id) && !WORKED.includes(id))!
+const WORKED_EXAMPLE = WORKED[0]
 
 describe('entryForSkills', () => {
   it('offers nothing for a skill with neither', () => {
@@ -51,7 +56,7 @@ describe('entryForSkills', () => {
     // skill_ids is authored in order, so its head is what the question is
     // mainly about — not whichever registry happens to list a skill first.
     const two = briefedSkillIds()
-      .filter(id => !investigatedSkillIds().includes(id))
+      .filter(id => !investigatedSkillIds().includes(id) && !WORKED.includes(id))
       .slice(0, 2)
     if (two.length < 2) return
     expect(entryForSkills(two)).toEqual({ kind: 'briefing', skillId: two[0] })
@@ -61,6 +66,28 @@ describe('entryForSkills', () => {
   it('ignores skills that have nothing when choosing', () => {
     expect(entryForSkills(['simple_arithmetic', BRIEFED_ONLY]))
       .toEqual({ kind: 'briefing', skillId: BRIEFED_ONLY })
+  })
+})
+
+describe('a worked example (docs/audit/35, D3)', () => {
+  it('is offered after a wrong answer, before the briefing', () => {
+    // fractions of amounts has both: the briefing is for revising.
+    expect(briefedSkillIds()).toContain(WORKED_EXAMPLE)
+    expect(entryForSkills([WORKED_EXAMPLE])).toEqual({ kind: 'workedExample', skillId: WORKED_EXAMPLE })
+    expect(entryForSkills([BRIEFED_ONLY, WORKED_EXAMPLE])).toEqual({ kind: 'workedExample', skillId: WORKED_EXAMPLE })
+  })
+
+  it('takes the question order against an investigated skill', () => {
+    expect(entryForSkills([WORKED_EXAMPLE, INVESTIGATED])).toEqual({ kind: 'workedExample', skillId: WORKED_EXAMPLE })
+    expect(entryForSkills([INVESTIGATED, WORKED_EXAMPLE]))
+      .toEqual({ kind: 'investigation', skillId: INVESTIGATED, section: null })
+  })
+
+  it('is the opening the track and \'next stop\' link, after an investigation and never the briefing', () => {
+    expect(openingFor(INVESTIGATED)).toEqual({ kind: 'investigation', href: investigatePath(INVESTIGATED) })
+    expect(openingFor(WORKED_EXAMPLE)).toEqual({ kind: 'workedExample', href: examplePath(WORKED_EXAMPLE) })
+    expect(openingFor(BRIEFED_ONLY)).toBeNull()
+    expect(openingFor('simple_arithmetic')).toBeNull()
   })
 })
 
@@ -125,11 +152,12 @@ describe('hasTeaching', () => {
   it('is true for either layer and false for neither', () => {
     expect(hasTeaching(INVESTIGATED)).toBe(true)
     expect(hasTeaching(BRIEFED_ONLY)).toBe(true)
+    expect(hasTeaching(WORKED_EXAMPLE)).toBe(true)
     expect(hasTeaching('simple_arithmetic')).toBe(false)
   })
 
   it('agrees with entryForSkills on every authored skill', () => {
-    for (const id of [...briefedSkillIds(), ...investigatedSkillIds()]) {
+    for (const id of [...briefedSkillIds(), ...investigatedSkillIds(), ...WORKED]) {
       expect(hasTeaching(id), id).toBe(true)
       expect(entryForSkills([id]), id).not.toBeNull()
     }

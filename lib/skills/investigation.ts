@@ -132,19 +132,27 @@ export function shuffleChoices(stage: Stage, seed: string): Stage {
       }
     }),
   }
-  // Blocks are authored right-answer-first too: a reason or a question's
-  // options move here, and a choose step's lines when the page asks for them.
-  const blocks = stage.blocks?.map((b, k): Block => {
-    if (b.kind === 'mistake') return { ...b, reason: shuffleChoice(b.reason, `${seed}|block${k}`) }
-    if (b.kind === 'compare') return { ...b, question: shuffleChoice(b.question, `${seed}|block${k}`) }
-    return b
-  })
+  const blocks = stage.blocks && shuffleBlocks(stage.blocks, seed)
   return {
     ...stage,
     ...(predict ? { predict } : {}),
     ...(conclude ? { conclude } : {}),
     ...(blocks ? { blocks } : {}),
   }
+}
+
+/**
+ * Blocks as a student sees them. They are authored right-answer-first too: a
+ * reason or a question's options move here, and a choose step's lines when the
+ * page asks for them. Shared with the worked-example stop
+ * (lib/skills/workedExample.ts), whose blocks are the same blocks.
+ */
+export function shuffleBlocks<B extends Block>(blocks: readonly B[], seed: string): B[] {
+  return blocks.map((b, k): B => {
+    if (b.kind === 'mistake') return { ...b, reason: shuffleChoice(b.reason, `${seed}|block${k}`) }
+    if (b.kind === 'compare') return { ...b, question: shuffleChoice(b.question, `${seed}|block${k}`) }
+    return b
+  })
 }
 
 /** A block's choice in a fixed shuffle, with its responses moved alongside. */

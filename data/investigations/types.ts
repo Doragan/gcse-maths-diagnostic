@@ -640,6 +640,20 @@ export type Block =
        * 2026-12-01). A line that cannot be a bar says why instead.
        */
       bars?: { letter: string }
+      /**
+       * The paper's picture of the working, moving on with it: the figure
+       * when `at` lines are in, from 0 (only the question) to steps.length.
+       * Drawn above the working, where `bars` would be, for the same reason:
+       * the choices under the newest line stay put (worked-example stop,
+       * 2026-12-15 — a bar model cut into a fraction's parts).
+       */
+      figure?: (at: number) => RenderedGrid
+      /**
+       * After two wrong tries at a typed step, offer to show the line. A
+       * worked-example stop teaches by example: a student stuck on one line
+       * is shown it and carries on, as the ladder does (doc 35, §4).
+       */
+      showMe?: boolean
     }
   /**
    * Someone's solution with one slip in it. The student finds the FIRST wrong
