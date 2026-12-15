@@ -583,7 +583,12 @@ so they differ from the 3,753 used in the groups below.
 | worked example | 27 | 545 (11%) |
 
 **Borderline skills are worked examples by default.** A skill becomes a
-lesson only if its wrong answers show a mistake that keeps recurring.
+lesson only if its wrong answers show a mistake that keeps recurring. The
+first read, on 2026-12-15, was too thin to move any. No borderline skill had
+more than 7 students who answered again after a wrong answer, and the attempts
+almost never carried a misconception tag. The highest wrong-answer rates
+were standard form (64% of 45 answers, 20 students) and volume of a prism
+(47% of 60, 42 students). Read it again once the track brings more students.
 
 | # | unit | interactive lesson | worked example | quickfire | borderline |
 |---|---|---|---|---|---|
