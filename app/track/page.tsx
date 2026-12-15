@@ -14,9 +14,10 @@ import { getTier, setTier as persistTier } from '../../lib/skills/tierPreference
 import type { Tier } from '../../lib/skills/examProfile'
 import { colors, font, radius, primaryButton, SITE_NAV_HEIGHT } from '../../lib/styles'
 import {
-  missingPrerequisites, nextStop, placeOf, readyUnits, stopStatus, type StopStatus,
+  missingPrerequisites, nextStop, placeOf, readyUnits, stopStatus, unitStrand, type StopStatus,
 } from '../../lib/track/track'
 import { peekToday } from '../../lib/track/paceClient'
+import type { TrackUnit } from '../../data/tracks'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The track page (docs/audit/35, §4 increment 2): a course's units and their
@@ -37,6 +38,7 @@ import { peekToday } from '../../lib/track/paceClient'
 const stopHref = (id: string) => (hasInvestigation(id) ? investigatePath(id) : skillPath(id))
 const nameOf = (id: string) => skillsById[id]?.name ?? id
 const prerequisitesOf = (id: string) => skillsById[id]?.prerequisites ?? []
+const strandOf = (unit: TrackUnit) => unitStrand(unit, id => skillsById[id]?.topic)
 
 type StartFrom = 'next' | 'ready' | 'list' | 'prerequisite'
 
@@ -109,7 +111,7 @@ function Track({ track }: { track: TrackState }) {
   const courseSkills = useMemo(() => track.units.flatMap(u => u.skills), [track])
   const glowing = nextStop(track.units, { mastered, practisable: track.practisable })
   const ready = readyUnits(track.units, {
-    mastered, glowing, courseSkills, prerequisitesOf, practisable: track.practisable,
+    mastered, glowing, courseSkills, prerequisitesOf, practisable: track.practisable, strandOf,
   })
   const total = courseSkills.length
   const done = courseSkills.filter(s => mastered.has(s)).length
@@ -176,7 +178,7 @@ function Track({ track }: { track: TrackState }) {
               <li key={r.unit.id}>
                 <a href={stopHref(r.stop)} onClick={() => start(r.stop, 'ready')} style={styles.readyItem}>
                   <span style={styles.readyName}>{nameOf(r.stop)}</span>
-                  <span style={styles.readyUnit}>Unit {r.unitIndex + 1}: {r.unit.name}</span>
+                  <span style={styles.readyUnit}>{`${strandOf(r.unit) ? `${strandOf(r.unit)} · ` : ''}Unit ${r.unitIndex + 1}: ${r.unit.name}`}</span>
                 </a>
               </li>
             ))}

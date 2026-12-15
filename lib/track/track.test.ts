@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { trackForCourse, trackSequence, placeOf, nextStop, stopStatus, missingPrerequisites, readyUnits } from './track'
+import { trackForCourse, trackSequence, placeOf, nextStop, stopStatus, missingPrerequisites, readyUnits, unitStrand } from './track'
 import type { TrackUnit } from '../../data/tracks'
 
 const units: TrackUnit[] = [
@@ -110,5 +110,52 @@ describe('stops with no published question', () => {
     expect(missingPrerequisites('c', pool, none, of)).toEqual(['b'])
     expect(readyUnits(units, { mastered: none, glowing: 'a', courseSkills: pool, prerequisitesOf: of, practisable: noQuestions })
       .map(x => x.stop)).toEqual(['e'])
+  })
+})
+
+describe('unitStrand', () => {
+  const topic = (id: string) => ({ a: 'Number', b: 'Algebra', c: 'Algebra', d: 'Number' } as Record<string, string>)[id]
+
+  it('is the topic most of the unit has', () => {
+    expect(unitStrand({ id: 'u', name: 'U', skills: ['a', 'b', 'c'] }, topic)).toBe('Algebra')
+  })
+
+  it('breaks a tie towards the topic met first', () => {
+    expect(unitStrand({ id: 'u', name: 'U', skills: ['a', 'b', 'c', 'd'] }, topic)).toBe('Number')
+    expect(unitStrand({ id: 'u', name: 'U', skills: ['b', 'a', 'd', 'c'] }, topic)).toBe('Algebra')
+  })
+
+  it('is null when no skill has a topic', () => {
+    expect(unitStrand({ id: 'u', name: 'U', skills: ['zz'] }, topic)).toBeNull()
+  })
+})
+
+describe('readyUnits, one per strand', () => {
+  // Five units, nothing depending on anything: every unit is ready.
+  const five: TrackUnit[] = [
+    { id: 'n1', name: 'N1', skills: ['n1'] },
+    { id: 'n2', name: 'N2', skills: ['n2'] },
+    { id: 'a1', name: 'A1', skills: ['a1'] },
+    { id: 'a2', name: 'A2', skills: ['a2'] },
+    { id: 's1', name: 'S1', skills: ['s1'] },
+  ]
+  const strandOf = (u: TrackUnit) => u.id[0]
+  const pool = five.flatMap(u => u.skills)
+  const free = () => []
+
+  it('takes the first ready unit of each strand, and none from the glowing stop’s strand', () => {
+    const r = readyUnits(five, { mastered: none, glowing: 'n1', courseSkills: pool, prerequisitesOf: free, strandOf })
+    expect(r.map(x => x.unit.id)).toEqual(['a1', 's1'])
+  })
+
+  it('passes over a strand’s unready unit to its next ready one', () => {
+    const of = (id: string) => (id === 'a1' ? ['s1'] : [])
+    const r = readyUnits(five, { mastered: none, glowing: 'n1', courseSkills: pool, prerequisitesOf: of, strandOf })
+    expect(r.map(x => x.unit.id)).toEqual(['a2', 's1'])
+  })
+
+  it('without strands, keeps to track order', () => {
+    const r = readyUnits(five, { mastered: none, glowing: 'n1', courseSkills: pool, prerequisitesOf: free })
+    expect(r.map(x => x.unit.id)).toEqual(['n2', 'a1', 'a2', 's1'])
   })
 })
