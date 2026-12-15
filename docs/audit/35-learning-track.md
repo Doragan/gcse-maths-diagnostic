@@ -192,8 +192,14 @@ prerequisite inside the course mastered (a prerequisite with no published
 question yet cannot be mastered, so it does not block). Unit-level readiness would hide
 whole units behind one unmastered skill they never use. The glowing stop's
 own unit is left out, and so is any stop with no published question yet,
-which is never glowed or offered (`readyUnits` in `lib/track/track.ts`, three
-at most). Many units do not depend on each other (in the Foundation
+which is never glowed or offered (`readyUnits` in `lib/track/track.ts`).
+**One unit per strand** (reviewer, 2026-12-15): the offer is the first ready
+unit in each strand, and none from the glowing stop's own strand, so at most
+four. A unit's strand is the topic most of its skills have in
+`data/skills.ts` (Number, Algebra, Ratio and Proportion, Shape and Space,
+Probability and Data). The rule before it took the next three ready units in
+track order. It offered only the units just ahead, though after the first
+unit thirteen were open. Many units do not depend on each other (in the Foundation
 draft, five of the fourteen units after the first seven rest only on
 Calculating or Expressions, and any of them can come next), so the single line in the data is a recommendation, not the
 only way through. This answers Duolingo's criticism (§1) without a second

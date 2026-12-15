@@ -101,32 +101,63 @@ export function missingPrerequisites(
 }
 
 /**
+ * A unit's strand: the topic most of its skills have (Number, Algebra, Ratio
+ * and Proportion, Shape and Space, Probability and Data, from data/skills.ts).
+ * A tie goes to the topic met first in the unit. Derived, not written in the
+ * track, so moving a skill between units can never leave a strand stale.
+ */
+export function unitStrand(unit: TrackUnit, topicOf: (skillId: string) => string | undefined): string | null {
+  const count = new Map<string, number>()
+  for (const s of unit.skills) {
+    const t = topicOf(s)
+    if (t) count.set(t, (count.get(t) ?? 0) + 1)
+  }
+  let best: string | null = null
+  // Map keeps first-met order, and only a strictly larger count replaces, so a tie keeps the earlier topic.
+  for (const [t, n] of count) if (best === null || n > count.get(best)!) best = t
+  return best
+}
+
+/**
  * Units a student could start instead of the glowing stop ("or start one of
  * these", doc 35, D2): each unit's first stop not mastered, where that stop
  * has no prerequisites left to master. In track order, leaving out the
  * glowing stop's unit and units already mastered.
+ *
+ * With `strandOf`, the offer is **one unit per strand** (reviewer,
+ * 2026-12-15): the first ready unit of each strand, and none from the glowing
+ * stop's own strand, which the glow already stands for. Taking the next few
+ * in track order instead offered only the units just ahead, though a dozen
+ * others were open.
  */
 export function readyUnits(
   units: readonly TrackUnit[],
   {
-    mastered, glowing, courseSkills, prerequisitesOf, practisable = always, limit = 3,
+    mastered, glowing, courseSkills, prerequisitesOf, practisable = always, strandOf, limit = 4,
   }: {
     mastered: ReadonlySet<string>
     glowing: string | null
     courseSkills: Iterable<string>
     prerequisitesOf: (skillId: string) => readonly string[]
     practisable?: (skillId: string) => boolean
+    strandOf?: (unit: TrackUnit) => string | null
     limit?: number
   },
 ): { unit: TrackUnit; unitIndex: number; stop: string }[] {
   const pool = [...courseSkills]
   const out: { unit: TrackUnit; unitIndex: number; stop: string }[] = []
+  const glowUnit = glowing ? units.find(u => u.skills.includes(glowing)) : undefined
+  const taken = new Set<string | null>()
+  if (strandOf && glowUnit) taken.add(strandOf(glowUnit))
   units.forEach((unit, unitIndex) => {
-    if (out.length >= limit || (glowing && unit.skills.includes(glowing))) return
+    if (out.length >= limit || unit === glowUnit) return
+    const strand = strandOf ? strandOf(unit) : null
+    if (strandOf && taken.has(strand)) return
     const stop = unit.skills.find(s => !mastered.has(s) && practisable(s))
     if (!stop) return
     if (missingPrerequisites(stop, pool, mastered, prerequisitesOf, practisable).length === 0) {
       out.push({ unit, unitIndex, stop })
+      if (strandOf) taken.add(strand)
     }
   })
   return out
