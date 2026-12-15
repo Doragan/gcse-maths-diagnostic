@@ -1,7 +1,10 @@
 import type { TrackUnit } from './types'
 
 /**
- * GCSE Foundation, as a track. DRAFT for the reviewer to edit (doc 35, D2).
+ * GCSE Foundation, as a track (doc 35, D2). Reviewed 2026-12-15: the order
+ * below stands, Ratio and Proportion before algebra, in 21 units. The track
+ * page offers one ready unit per strand beside the next stop, so this order
+ * is the default, not the only way through.
  *
  * Every Foundation skill appears exactly once, and every skill comes after
  * its prerequisites (lib/track/tracks.test.ts fails otherwise). Everything

@@ -2,7 +2,7 @@ import { extendTrack } from './extend'
 import { gcseFoundationTrack } from './gcseFoundation'
 
 /**
- * GCSE Higher, as a track. DRAFT for the reviewer to edit (doc 35, D2).
+ * GCSE Higher, as a track (doc 35, D2). Reviewed 2026-12-15 with Foundation.
  *
  * Higher is every Foundation skill plus 41 of its own, so this is the
  * Foundation track with Higher's skills added: a few at the end of the
@@ -10,11 +10,11 @@ import { gcseFoundationTrack } from './gcseFoundation'
  * after the Foundation unit its skills rest on. Edit the Foundation order and
  * Higher follows.
  *
- * NOT DECIDED: where a Higher student starts. A student aiming for a 7 who
- * has not sat placement would find the next stop on Simple Arithmetic.
- * Placement ticks off what they know; for the rest, Higher may want the early
- * number units shortened or reordered. That is the reviewer's call, and it
- * would mean giving Higher its own copy of those units instead of reusing them.
+ * WHERE A HIGHER STUDENT STARTS, decided 2026-12-15 (reviewer): the
+ * placement test sets it. Placement ticks off what they know, so the next
+ * stop starts after it. Higher keeps the Foundation order and gets no copy of
+ * the early number units of its own. A student aiming for a 7 who skips
+ * placement still finds the next stop on Simple Arithmetic.
  */
 export const gcseHigherTrack = extendTrack(gcseFoundationTrack, {
   append: {
