@@ -93,9 +93,10 @@ function forwardRow(ops: readonly Op[], input: number, heading?: string, start?:
 // ─── Stage 1: through the machine ────────────────────────────────────────────
 //
 // Two machines with the same two boxes, swapped: × a then + b, and + b then
-// × a. The student puts in whatever they like, and B comes out b(a − 1) more
-// every time, because B's add happens before the multiply and is multiplied
-// too. That is the whole of what order does here — and why the rule says
+// × a. The student puts in whatever they like, and B comes out bigger every
+// time, because B's add happens before the multiply and is multiplied too.
+// (By a fixed b(a − 1), which the stage deliberately does not mention: it is
+// beside the point, which is only that the order changes the output.) That is the whole of what order does here — and why the rule says
 // "a multiply and an add": two adds, or a × and a ÷, may swap freely.
 
 /** [a, b, x]: A = × a, + b; B = + b, × a; x the input predicted on. a ≠ b, and no output is a number in its machine. */
@@ -158,10 +159,10 @@ function stageThrough(p: Params): Stage {
         const left = 3 - new Set(drawn).size
         if (left <= 0) return null
         return left === 1
-          ? 'Try one more input: does A ever give the bigger output?'
-          : `Try ${left} more inputs: does A ever give the bigger output?`
+          ? 'Try one more input: do A and B ever give the same output?'
+          : `Try ${left} more inputs: do A and B ever give the same output?`
       },
-      found: () => `On every input you tried, B gave more than A — ${b * (a - 1)} more each time.`,
+      found: () => 'On every input you tried, A and B gave different outputs.',
     },
     observe: { headers: ['input', `A: ${machineName(A)}`, `B: ${machineName(B)}`] },
     conclude: {
@@ -188,9 +189,7 @@ function stageThrough(p: Params): Stage {
         },
       ],
       because: `In A only the input is multiplied by ${a}, and the ${b} is added afterwards. In B the ${b} goes in `
-        + `first, so it is multiplied by ${a} along with everything else: B adds ${a} lots of ${b}, which is ${a * b}, `
-        + `where A adds just ${b}. ${a * b} − ${b} = ${b * (a - 1)}: that is why B came out ${b * (a - 1)} more on every `
-        + 'row, whatever went in.',
+        + `first, so it is multiplied by ${a} along with everything else. Same boxes, different order, different output.`,
     },
     naming: {
       term: 'an operation',

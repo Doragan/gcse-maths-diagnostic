@@ -147,11 +147,10 @@ describe('section 1: through the machine', () => {
     expectNone(problems)
   })
 
-  it('states the outputs the machines really give, and the gap between them', () => {
+  it('states the outputs the machines really give', () => {
     for (const [k, s] of stages(0).entries()) {
       const [a, b, x] = S1[k]
       expect(s.predict!.right).toBe(`B gives ${a * (x + b)} and A gives ${a * x + b}.`)
-      expect(s.control!.found!([1, 2, 3])).toContain(`${b * (a - 1)} more each time`)
     }
   })
 
@@ -164,12 +163,17 @@ describe('section 1: through the machine', () => {
     expect(c.row!(-5)[0]).toBe('−5')
   })
 
-  it('closes the gap it states: a lots of b, take away one b', () => {
+  it('says only that the order changes the output, never by how much', () => {
     for (const [k, s] of stages(0).entries()) {
       const [a, b] = S1[k]
-      const because = s.conclude!.because!
-      expect(because).toContain(`${a} lots of ${b}, which is ${a * b}`)
-      expect(because).toContain(`${a * b} − ${b} = ${b * (a - 1)}`)
+      const c = s.control!
+      expect(c.found!([1, 2, 3])).toContain('gave different outputs')
+      expect(c.coverage([1])).toContain('ever give the same output')
+      expect(c.coverage([1, 2])).toContain('ever give the same output')
+      const said = [c.found!([1, 2, 3]), s.conclude!.because!, c.coverage([1])!, c.coverage([1, 2])!].join(' ')
+      expect(said).not.toContain(`${b * (a - 1)} more`)
+      expect(said).not.toContain('lots of')
+      expect(said).not.toContain('bigger')
     }
   })
 
