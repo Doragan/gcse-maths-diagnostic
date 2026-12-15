@@ -4,7 +4,9 @@ import type { WorkedBlock } from '../../data/workedExamples'
 import { hasInvestigation } from '../../data/investigations'
 import { skillsById } from './skillGraph'
 import { allDraws, blockDone } from './investigation'
-import { fadingProblems, openSteps, resolveWorkedExample, resolveWorkedExampleAt, shareAsked } from './workedExample'
+import {
+  fadingProblems, openSteps, partPlan, resolveWorkedExample, resolveWorkedExampleAt, shareAsked, unscaffolded,
+} from './workedExample'
 import { checkBlock } from './blockRules'
 import { examplePath } from './slug'
 import { workedExampleMetadata } from '../seo/pageMetadata'
@@ -42,6 +44,11 @@ const theirs = (label: string): WorkedBlock => ({
     { move: 'm', line: 'b1', ask: { kind: 'type', before: 'b', answer: 1, after: '' } },
   ],
 })
+/** The question on its own: one answer to type, nothing else. */
+const alone = (label: string): WorkedBlock => ({
+  kind: 'solve', label, intro: 'i', start: 's',
+  steps: [{ move: 'm', line: 'a1', ask: { kind: 'type', before: 'a', answer: 1, after: '' } }],
+})
 const slip: WorkedBlock = {
   kind: 'mistake', label: 'slip', intro: 'i', start: 's', lines: [{ move: 'm', line: 'a' }],
   wrongAt: 0, notHere: [''], reason: { prompt: 'p', options: ['a', 'b'], correct: 0, wrong: ['', 'no'], misconception: ['', ''] },
@@ -50,12 +57,12 @@ const slip: WorkedBlock = {
 
 describe('the examples fade', () => {
   it('passes worked, faded, a slip, then the student\'s own', () => {
-    expect(fadingProblems([shown('w'), faded('f'), slip, theirs('o')])).toEqual([])
+    expect(fadingProblems([shown('w'), faded('f'), slip, theirs('o'), alone('a')])).toEqual([])
   })
 
   it('needs a worked example first, with every line shown', () => {
-    expect(fadingProblems([faded('f'), theirs('o')])).toContain('the first step is not a worked example with every line shown')
-    expect(fadingProblems([slip, shown('w'), faded('f'), theirs('o')]))
+    expect(fadingProblems([faded('f'), alone('o')])).toContain('the first step is not a worked example with every line shown')
+    expect(fadingProblems([slip, shown('w'), faded('f'), alone('o')]))
       .toContain('the first step is not a worked example with every line shown')
   })
 
@@ -63,13 +70,29 @@ describe('the examples fade', () => {
     expect(fadingProblems([shown('w'), faded('f')])).toContain('the last step is not a solution that is all the student\'s')
   })
 
+  it('ends on the question on its own: no line given, no choices, no picture (review, 2026-12-15)', () => {
+    const help = 'the last step still has help: it should be the question on its own'
+    expect(fadingProblems([shown('w'), faded('f'), theirs('o')])).toContain(help)
+    const chosen: WorkedBlock = {
+      kind: 'solve', label: 'c', intro: 'i', start: 's',
+      steps: [{ move: 'm', line: 'a', ask: { kind: 'choose', wrong: [{ line: 'b', why: 'b is not it', misconception: '' }] } }],
+    }
+    expect(fadingProblems([shown('w'), faded('f'), chosen])).toContain(help)
+    const pictured = { ...alone('p'), figure: () => ({ background: '', labels: [] }) } as unknown as WorkedBlock
+    expect(fadingProblems([shown('w'), faded('f'), pictured])).toContain(help)
+    expect(fadingProblems([shown('w'), faded('f'), alone('a')])).toEqual([])
+    expect(unscaffolded(alone('a'))).toBe(true)
+    expect(unscaffolded(theirs('o'))).toBe(false)
+    expect(unscaffolded(slip)).toBe(false)
+  })
+
   it('needs a faded example in between', () => {
-    expect(fadingProblems([shown('w'), theirs('o')]))
+    expect(fadingProblems([shown('w'), alone('o')]))
       .toContain('no faded example: none asks for some of the lines and shows the rest')
   })
 
   it('never asks for less than the solution before', () => {
-    expect(fadingProblems([shown('w'), theirs('a'), faded('f'), theirs('o')]))
+    expect(fadingProblems([shown('w'), theirs('a'), faded('f'), alone('o')]))
       .toContain('"f" asks for less than "a" before it')
   })
 
@@ -78,6 +101,16 @@ describe('the examples fade', () => {
     expect(shareAsked(faded('f'))).toBe(0.5)
     expect(shareAsked(theirs('o'))).toBe(1)
     expect(shareAsked(slip)).toBe(1)
+  })
+
+  it('says what each part asks of the student, for the page\'s opening', () => {
+    expect(partPlan([shown('w'), faded('f'), slip, theirs('o'), alone('a')])).toEqual([
+      { label: 'w', what: 'read it through, a step at a time' },
+      { label: 'f', what: 'some of it is done: you finish it' },
+      { label: 'slip', what: 'find the mistake and say what went wrong' },
+      { label: 'o', what: 'you do every step, with some help' },
+      { label: 'a', what: 'just the question: you work it out' },
+    ])
   })
 
   it('holds every worked example to it, on every draw', () => {
@@ -124,14 +157,30 @@ describe('every worked example', () => {
   })
 
   it('has a figure for every line of a solution that draws one', () => {
+    // A block's figure is drawn from its own numbers, which are all in its
+    // question: the same question twice is the same figure, so each is drawn once.
+    const seen = new Set<string>()
     for (const { where, blocks } of draws()) {
       for (const b of blocks) {
-        if (b.kind !== 'solve' || !b.figure) continue
+        if (b.kind !== 'solve' || !b.figure || seen.has(`${b.label}|${b.start}`)) continue
+        seen.add(`${b.label}|${b.start}`)
         for (let at = 0; at <= b.steps.length; at++) {
           expect(() => b.figure!(at), `${where} ${b.label} at ${at}`).not.toThrow()
         }
       }
     }
+  })
+
+  it('answers a wrong number on the question alone without its working', () => {
+    // Any wrong answer nobody named gets the move, so on the question alone a
+    // move with numbers in it is the working, and the answer (review, 2026-12-15).
+    const problems: string[] = []
+    for (const { where, blocks } of draws()) {
+      for (const b of blocks) {
+        if (b.kind === 'solve' && unscaffolded(b) && /\d/.test(b.steps[0].move)) problems.push(`${where}: "${b.steps[0].move}"`)
+      }
+    }
+    expect(problems.slice(0, 20)).toEqual([])
   })
 
   it('says what the student will do, as a sentence finishing the wrong-answer card', () => {

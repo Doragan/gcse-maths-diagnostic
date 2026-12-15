@@ -35,12 +35,23 @@ export function shareAsked(block: WorkedBlock): number {
 }
 
 /**
+ * The question on its own: one answer to type, and no line given, no choices
+ * and no picture to lean on. What the student does in the exam.
+ */
+export function unscaffolded(block: WorkedBlock): boolean {
+  return block.kind === 'solve' && block.steps.length === 1 && block.steps[0].ask?.kind === 'type'
+    && !block.figure
+}
+
+/**
  * What is wrong with the order of the steps, or [] when the examples fade as
  * a worked example should (§4): a worked example first, with every line
  * shown; then each solution asking at least as much of the student as the
  * one before it, with at least one in between that asks for SOME of it — the
- * faded one; and last, one that is all theirs. A slip to find or two methods
- * to compare may sit anywhere after the first.
+ * faded one; and last, the question on its own, with nothing to lean on
+ * (review, 2026-12-15: the pilot ended on a solution that was all the
+ * student's but still had its choices and its picture). A slip to find or two
+ * methods to compare may sit anywhere after the first.
  */
 export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
   const problems: string[] = []
@@ -51,6 +62,8 @@ export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
   }
   if (!last || last.kind !== 'solve' || shareAsked(last) !== 1) {
     problems.push('the last step is not a solution that is all the student\'s')
+  } else if (!unscaffolded(last)) {
+    problems.push('the last step still has help: it should be the question on its own')
   }
   const solves = blocks.filter(b => b.kind === 'solve')
   if (!solves.some(b => shareAsked(b) > 0 && shareAsked(b) < 1)) {
@@ -62,6 +75,23 @@ export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
     }
   }
   return problems
+}
+
+/**
+ * What the student does in each part, for the page's opening: what is coming,
+ * before it starts (review, 2026-12-15: the page began straight on the first
+ * example, with nothing to say what the page was for).
+ */
+export function partPlan(blocks: readonly WorkedBlock[]): { label: string; what: string }[] {
+  return blocks.map(b => {
+    if (b.kind === 'mistake') return { label: b.label, what: 'find the mistake and say what went wrong' }
+    if (b.kind === 'compare') return { label: b.label, what: 'compare two ways of doing it' }
+    if (unscaffolded(b)) return { label: b.label, what: 'just the question: you work it out' }
+    const share = shareAsked(b)
+    if (share === 0) return { label: b.label, what: 'read it through, a step at a time' }
+    if (share < 1) return { label: b.label, what: 'some of it is done: you finish it' }
+    return { label: b.label, what: 'you do every step, with some help' }
+  })
 }
 
 /** Which step is open: every step up to the first not yet done, and none after it. */
