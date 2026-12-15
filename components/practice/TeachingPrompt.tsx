@@ -3,9 +3,10 @@
 import { useEffect, type ReactNode } from 'react'
 import { colors, font, radius } from '../../lib/styles'
 import { skillsById } from '../../lib/skills/skillGraph'
-import { skillPath, investigatePath } from '../../lib/skills/slug'
+import { skillPath, investigatePath, examplePath } from '../../lib/skills/slug'
 import { trackEvent } from '../../lib/analytics'
 import { getInvestigation } from '../../data/investigations'
+import { getWorkedExample } from '../../data/workedExamples'
 import { sectionTitles } from '../../lib/skills/investigation'
 import type { SkillEntry } from '../../lib/skills/skillEntry'
 
@@ -24,11 +25,20 @@ import type { SkillEntry } from '../../lib/skills/skillEntry'
  *
  * Once per question shown, not per render: `questionId` keys the effect.
  */
+/** The event each kind of card logs when it is shown. */
+const PROMPT_EVENT: Record<SkillEntry['kind'], { shown: string }> = {
+  investigation: { shown: 'investigation_prompt_shown' },
+  revisit: { shown: 'investigation_prompt_shown' },
+  workedExample: { shown: 'worked_example_prompt_shown' },
+  briefing: { shown: 'skill_briefing_prompt_shown' },
+}
+
 export default function TeachingPrompt({ entry, questionId }: { entry: SkillEntry; questionId: string }) {
   const skillId = entry.skillId
-  const investigation = entry.kind === 'briefing' ? null : getInvestigation(skillId)
+  const investigation = entry.kind === 'briefing' || entry.kind === 'workedExample' ? null : getInvestigation(skillId)
+  const workedExample = entry.kind === 'workedExample' ? getWorkedExample(skillId) : null
   const skillName = skillsById[skillId]?.name ?? 'this skill'
-  const section = entry.kind === 'briefing' ? null : entry.section
+  const section = entry.kind === 'briefing' || entry.kind === 'workedExample' ? null : entry.section
   const sectionTitle = investigation && section !== null ? sectionTitles(investigation)[section] : null
   /** The section's own page, which sends the student back to this question when it is done. */
   const sectionHref = section !== null
@@ -36,18 +46,19 @@ export default function TeachingPrompt({ entry, questionId }: { entry: SkillEntr
     : investigatePath(skillId)
 
   useEffect(() => {
-    trackEvent(entry.kind === 'briefing' ? 'skill_briefing_prompt_shown' : 'investigation_prompt_shown', {
+    trackEvent(PROMPT_EVENT[entry.kind].shown, {
       skill: skillId, from: 'question_feedback', question: questionId,
       kind: entry.kind, ...(section !== null ? { section: section + 1 } : {}),
     })
   }, [entry.kind, skillId, questionId, section])
 
   /** One link on the card, logged with which of the card's offers it was. */
-  const link = (href: string, text: string, choice: 'section' | 'investigation' | 'briefing') => (
+  const link = (href: string, text: string, choice: 'section' | 'investigation' | 'workedExample' | 'briefing') => (
     <a
       href={href}
       onClick={() => trackEvent(
-        choice === 'briefing' ? 'skill_briefing_prompt_click' : 'investigation_prompt_click',
+        choice === 'briefing' ? 'skill_briefing_prompt_click'
+          : choice === 'workedExample' ? 'worked_example_prompt_click' : 'investigation_prompt_click',
         {
           skill: skillId, from: 'question_feedback', question: questionId, kind: entry.kind, choice,
           ...(section !== null ? { section: section + 1 } : {}),
@@ -82,6 +93,9 @@ export default function TeachingPrompt({ entry, questionId }: { entry: SkillEntr
     // and read badly lowercased mid-sentence, and the title says what the
     // student will actually do.
     links = link(investigatePath(skillId), `Start “${investigation.title}” →`, 'investigation')
+  } else if (workedExample) {
+    body = `There's a worked example for this one: ${workedExample.invite}`
+    links = link(examplePath(skillId), 'See the worked example →', 'workedExample')
   } else {
     body = `We've written an exam briefing on ${skillName.toLowerCase()} — how to spot the question, `
       + 'what it gets confused with, and how to check yourself.'

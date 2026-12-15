@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
 import { skillsById } from '../../../lib/skills/skillGraph'
-import { slugToSkillId, investigatePath } from '../../../lib/skills/slug'
+import { slugToSkillId, investigatePath, examplePath } from '../../../lib/skills/slug'
 import { getBriefing, resolveBriefing } from '../../../data/skillBriefings'
 import type { MethodStep } from '../../../data/skillBriefings'
 import { hasInvestigation } from '../../../data/investigations'
+import { hasWorkedExample } from '../../../data/workedExamples'
 import {
   getExamProfile, dressedFramings, bareClaim, chainClaim, calcClaim,
   sliceProvenance, codedBoards, answerFormClaim, kindClaim, type Tier,
@@ -426,6 +427,22 @@ export default function SkillBriefingPage() {
             </a>
           </p>
         )}
+        {/* A worked example is a procedure skill's opening (docs/audit/35, D3):
+            the same quiet line, for a student meeting it the first time. */}
+        {!hasInvestigation(skillId) && hasWorkedExample(skillId) && (
+          <p style={{ ...styles.muted, marginBottom: '14px' }}>
+            New to {skill.name.toLowerCase()}?{' '}
+            <a
+              href={examplePath(skillId)}
+              onClick={() => trackEvent('worked_example_prompt_click', {
+                skill: skillId, from: 'no_briefing',
+              })}
+              style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+            >
+              See it worked through first →
+            </a>
+          </p>
+        )}
         <button
           onClick={() => router.push(`/practice?skillId=${skillId}`)}
           style={{ ...primaryButton, width: 'auto' }}
@@ -574,6 +591,20 @@ export default function SkillBriefingPage() {
               style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
             >
               Work it out for yourself first →
+            </a>
+          </p>
+        )}
+        {!hasInvestigation(skillId) && hasWorkedExample(skillId) && (
+          <p style={{ ...styles.muted, marginBottom: '14px' }}>
+            New to {lowerName}?{' '}
+            <a
+              href={examplePath(skillId)}
+              onClick={() => trackEvent('worked_example_prompt_click', {
+                skill: skillId, from: 'briefing',
+              })}
+              style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+            >
+              See it worked through first →
             </a>
           </p>
         )}

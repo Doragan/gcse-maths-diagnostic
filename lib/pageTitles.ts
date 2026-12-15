@@ -95,6 +95,7 @@ const RULES: [RegExp, string, string?][] = [
   // $-anchored, so it could not have swallowed this one anyway. The third
   // element is not optional: without it the skill slug reaches GA4.
   [/^\/skill\/[^/]+\/investigate$/, 'Investigation', '/skill/[slug]/investigate'],
+  [/^\/skill\/[^/]+\/example$/, 'Worked example', '/skill/[slug]/example'],
   [/^\/skill\/[^/]+$/, 'Exam briefing', '/skill/[slug]'],
 
   // Parent-pay (public, token link)
@@ -211,6 +212,7 @@ const ROUTE_TITLED: RegExp[] = [
   /^\/skills$/,
   /^\/skill\/[^/]+$/,
   /^\/skill\/[^/]+\/investigate$/,
+  /^\/skill\/[^/]+\/example$/,
   /^\/about$/,
   /^\/for-teachers$/,
 ]

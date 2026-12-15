@@ -6,9 +6,11 @@ import { masteredSet, useTrack, type TrackState } from '../../components/track/u
 import { courseFor } from '../../data/courses'
 import { hasBriefing } from '../../data/skillBriefings'
 import { hasInvestigation } from '../../data/investigations'
+import { hasWorkedExample } from '../../data/workedExamples'
 import { trackEvent } from '../../lib/analytics'
 import { skillsById } from '../../lib/skills/skillGraph'
-import { investigatePath, skillPath } from '../../lib/skills/slug'
+import { skillPath } from '../../lib/skills/slug'
+import { openingFor } from '../../lib/skills/skillEntry'
 import { getQualification } from '../../lib/skills/qualificationPreference'
 import { getTier, setTier as persistTier } from '../../lib/skills/tierPreference'
 import type { Tier } from '../../lib/skills/examProfile'
@@ -28,14 +30,18 @@ import type { TrackUnit } from '../../data/tracks'
 //   ticks off what the student already knows and the glow starts after it.
 // - Soft gates (D2): every stop is open. A stop whose prerequisites are not
 //   mastered names them, and offers them first, when the student opens it.
-// - Stops link to their investigation where there is one, else the skill
+// - Stops link to their opening (an investigation, else a worked example:
+//   openingFor in lib/skills/skillEntry.ts) where there is one, else the skill
 //   page; whatever those pages allow free and paid students is unchanged.
 //
 // Events: track_view (on load, so a LOAD event), track_stop_open (a stop
 // expanded) and track_stop_start (a stop followed, with where from).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const stopHref = (id: string) => (hasInvestigation(id) ? investigatePath(id) : skillPath(id))
+const stopHref = (id: string) => openingFor(id)?.href ?? skillPath(id)
+/** What the glowing stop's button says it starts with. */
+const START_WITH = { investigation: 'Start with the investigation', workedExample: 'Start with the worked example' } as const
+const startLabel = (id: string) => { const o = openingFor(id); return o ? START_WITH[o.kind] : 'Start' }
 const nameOf = (id: string) => skillsById[id]?.name ?? id
 const prerequisitesOf = (id: string) => skillsById[id]?.prerequisites ?? []
 const strandOf = (unit: TrackUnit) => unitStrand(unit, id => skillsById[id]?.topic)
@@ -153,7 +159,7 @@ function Track({ track }: { track: TrackState }) {
           <p style={styles.glowName}>{nameOf(glowing)}</p>
           <p style={styles.glowWhere}>Unit {glowPlace.unitIndex + 1}: {glowPlace.unit.name}</p>
           <a href={stopHref(glowing)} onClick={() => start(glowing, 'next')} style={styles.glowButton}>
-            {hasInvestigation(glowing) ? 'Start with the investigation' : 'Start'} →
+            {startLabel(glowing)} →
           </a>
         </section>
       ) : (
@@ -265,7 +271,7 @@ function Stop({
   onStart: (skill: string, from: StartFrom) => void
 }) {
   const mark = MARK[status]
-  const teaching = [hasInvestigation(skill) && 'investigation', hasBriefing(skill) && 'briefing']
+  const teaching = [hasInvestigation(skill) && 'investigation', hasWorkedExample(skill) && 'worked example', hasBriefing(skill) && 'briefing']
     .filter(Boolean).join(' · ')
   return (
     <li>

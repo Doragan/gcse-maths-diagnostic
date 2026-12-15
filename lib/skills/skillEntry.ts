@@ -1,5 +1,7 @@
 import { hasBriefing } from '../../data/skillBriefings'
 import { getInvestigation, hasInvestigation } from '../../data/investigations'
+import { hasWorkedExample } from '../../data/workedExamples'
+import { examplePath, investigatePath } from './slug'
 import { sectionForQuestion } from './investigation'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,6 +22,12 @@ export type SkillEntry =
    * one, and the student chooses (docs/audit/33, D4).
    */
   | { kind: 'revisit'; skillId: string; section: number; briefing: boolean }
+  /**
+   * The worked-example stop, for a procedure skill with no investigation
+   * (docs/audit/35, D3). Not tracked as finished: it is short, and a student
+   * who has slipped on the procedure is well served by seeing it again.
+   */
+  | { kind: 'workedExample'; skillId: string }
   | { kind: 'briefing'; skillId: string }
 
 /** What is known about the wrong answer: the question, and the misconception its trap named. */
@@ -31,8 +39,9 @@ export type WrongAnswer = { questionId: string; misconception?: string | null }
  * **Investigation first.** A wrong answer is the moment a missing concept
  * shows, and sending a student who has not got the idea to a page that assumes
  * it is how the briefing fails them — the briefing is written for someone
- * about to sit a paper. The briefing stays the offer when there is no
- * investigation.
+ * about to sit a paper. A worked example comes before the briefing for the
+ * same reason (docs/audit/35, D3); the briefing stays the offer when there is
+ * neither.
  *
  * **At the section that teaches the mistake**, when the wrong answer is known
  * and one does (docs/audit/33) — not four sections from the start.
@@ -56,7 +65,10 @@ export function entryForSkills(
 ): SkillEntry | null {
   for (const id of skillIds) {
     const inv = hasInvestigation(id) ? getInvestigation(id) : null
-    if (!inv) continue
+    if (!inv) {
+      if (hasWorkedExample(id)) return { kind: 'workedExample', skillId: id }
+      continue
+    }
     const section = wrong ? sectionForQuestion(inv, wrong.questionId, wrong.misconception) : null
     if (!finished.has(id)) return { kind: 'investigation', skillId: id, section }
     if (section !== null) return { kind: 'revisit', skillId: id, section, briefing: hasBriefing(id) }
@@ -68,5 +80,20 @@ export function entryForSkills(
 
 /** Does this skill have anything beyond practice to send a student to? */
 export function hasTeaching(skillId: string): boolean {
-  return hasInvestigation(skillId) || hasBriefing(skillId)
+  return hasInvestigation(skillId) || hasWorkedExample(skillId) || hasBriefing(skillId)
+}
+
+/**
+ * A skill's OPENING on the learning track (docs/audit/35, D3): what a stop
+ * starts with on a first visit, or null for a stop that is practice only.
+ *
+ * An investigation where there is one, else a worked example. Never the
+ * briefing: that is written for revising, so on a first visit it is only a
+ * quiet link (2026-12-15). The track page, "next stop" and the briefing
+ * page's "new to this?" line all read this, so they cannot disagree.
+ */
+export function openingFor(skillId: string): { kind: 'investigation' | 'workedExample'; href: string } | null {
+  if (hasInvestigation(skillId)) return { kind: 'investigation', href: investigatePath(skillId) }
+  if (hasWorkedExample(skillId)) return { kind: 'workedExample', href: examplePath(skillId) }
+  return null
 }

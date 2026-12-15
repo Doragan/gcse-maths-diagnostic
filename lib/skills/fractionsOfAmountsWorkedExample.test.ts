@@ -1,0 +1,245 @@
+import { describe, it, expect } from 'vitest'
+import {
+  fractionsOfAmountsWorkedExample as we, FRACTION_SETS, fractionBar, parts,
+} from '../../data/workedExamples/fractionsOfAmounts'
+import type { WorkedBlock } from '../../data/workedExamples'
+import type { SolveStep } from '../../data/investigations/types'
+import { allDraws, typedResponse } from './investigation'
+import { fmt } from './investigationFigures'
+import { CELL, labelExtent } from '../questions/gridSvg'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The pilot worked example's numbers, on every draw: every sum true, every
+// fraction in its simplest form, no number standing for two things, and every
+// wrong answer named by its own value without giving the right one away.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const draws = allDraws(we.parameters)
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+
+/** Every string a student can read in a block. */
+function texts(b: WorkedBlock): string[] {
+  const out = [b.intro, b.start]
+  if (b.kind === 'solve') {
+    for (const s of b.steps) {
+      out.push(s.move, s.line)
+      if (s.ask?.kind === 'choose') for (const w of s.ask.wrong) out.push(w.line, w.why)
+      if (s.ask?.kind === 'type') for (const w of s.ask.wrong ?? []) out.push(w.why)
+    }
+    if (b.after) out.push(b.after)
+  }
+  if (b.kind === 'mistake') {
+    for (const l of b.lines) out.push(l.move, l.line)
+    out.push(...b.notHere, b.reason.prompt, ...b.reason.options, ...b.reason.wrong, ...b.fix)
+  }
+  return out
+}
+
+const OPS: Record<string, (a: number, b: number) => number> = {
+  '÷': (a, b) => a / b, '×': (a, b) => a * b, '−': (a, b) => a - b, '+': (a, b) => a + b,
+}
+
+/** Typed numbers with what they stand for, from a typed step. */
+const typedSteps = (b: WorkedBlock): SolveStep[] =>
+  b.kind === 'solve' ? b.steps.filter(s => s.ask?.kind === 'type') : []
+
+/** A number on its own in a text: not part of a longer one. */
+const mentions = (text: string, v: number) => new RegExp(`(?<![\\d.])${fmt(v).replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(text)
+
+describe('fractions of amounts: the numbers', () => {
+  it('works every sum it writes out correctly, on every draw', () => {
+    // Jo's lines too: the slip is the method, never the arithmetic.
+    const problems: string[] = []
+    let sums = 0
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        for (const t of texts(b)) {
+          for (const m of t.matchAll(/(\d+(?:\.\d+)?) ([÷×−+]) (\d+(?:\.\d+)?) = (\d+(?:\.\d+)?)/g)) {
+            sums++
+            const got = OPS[m[2]](Number(m[1]), Number(m[3]))
+            if (Math.abs(got - Number(m[4])) > 1e-9) problems.push(`${JSON.stringify(p)} "${m[0]}" in "${t}"`)
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+    // Every line of working in every step, at the least: a check that reads nothing passes anything.
+    expect(sums).toBeGreaterThan(draws.length * 10)
+  })
+
+  it('asks for the right fraction of the amount wherever the answer is typed', () => {
+    let checked = 0
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        const frac = /\{(\d+)\/(\d+)\}/.exec(b.start)
+        // The amount is the first number in the question once the fraction is out of it.
+        const amount = /\d+/.exec(b.start.replace(/\{\d+\/\d+\}/, ''))
+        if (!frac || !amount) continue
+        const [n, d, a] = [Number(frac[1]), Number(frac[2]), Number(amount[0])]
+        for (const s of typedSteps(b)) {
+          if (s.ask?.kind === 'type') {
+            expect(s.ask.answer, `${b.label} ${JSON.stringify(p)}`).toBe((a * n) / d)
+            checked++
+          }
+        }
+      }
+    }
+    // Two typed answers a draw: the faded example's and the student's own.
+    expect(checked).toBe(draws.length * 2)
+  })
+
+  it('writes every fraction in its simplest form, with one part a whole number', () => {
+    for (const [name, sets] of Object.entries(FRACTION_SETS)) {
+      for (const [n, d, a] of sets) {
+        expect(gcd(n, d), `${name} ${n}/${d}`).toBe(1)
+        expect(n < d, `${name} ${n}/${d}`).toBe(true)
+        expect(Number.isInteger(a / d), `${name} ${a} ÷ ${d}`).toBe(true)
+      }
+    }
+  })
+
+  it('never lets one number stand for two different things (lesson 6)', () => {
+    // A part worth 5 when 5 parts are left reads as one number, not two.
+    const sameTwice = (label: string, values: number[]) => {
+      const seen = new Map<number, number>()
+      values.forEach((v, k) => {
+        const before = seen.get(v)
+        if (before !== undefined) throw new Error(`${label}: ${v} is both item ${before} and item ${k}`)
+        seen.set(v, k)
+      })
+    }
+    const { S1, S2, S3, S4, S5 } = FRACTION_SETS
+    for (const [n, d, a] of [...S1, ...S3, ...S5]) sameTwice(`${n}/${d} of ${a}`, [n, d, a, a / d, (a / d) * n])
+    for (const [n, d, a] of S2) {
+      const one = a / d
+      sameTwice(`${n}/${d} of ${a} walk`, [n, d, a, one, one * n, a - one * n, d - n])
+    }
+    for (const [n, d, a] of S4) sameTwice(`Jo, ${n}/${d} of ${a}`, [n, d, a, a / n, (a / n) * d, a / d, (a / d) * n])
+  })
+
+  it('makes Jo\'s answer more than the amount, so the check at the end is true', () => {
+    for (const [n, d, a] of FRACTION_SETS.S4) expect((a / n) * d).toBeGreaterThan(a)
+  })
+})
+
+describe('fractions of amounts: the wrong answers', () => {
+  it('names the three misreadings on every typed answer: one part, added, the rest (lesson 12)', () => {
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        for (const s of typedSteps(b)) {
+          if (s.ask?.kind !== 'type') continue
+          const tags = (s.ask.wrong ?? []).map(w => w.misconception)
+          expect(tags, `${b.label} ${JSON.stringify(p)}`).toEqual(expect.arrayContaining([
+            'stopped_at_an_intermediate', 'added_instead_of_operating', 'answered_a_different_quantity',
+          ]))
+        }
+      }
+    }
+  })
+
+  it('opens every response with the wrong answer\'s own value (lesson 11)', () => {
+    const problems: string[] = []
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        if (b.kind !== 'solve') continue
+        for (const s of b.steps) {
+          if (s.ask?.kind === 'type') {
+            for (const w of s.ask.wrong ?? []) {
+              if (!w.why.startsWith(`${fmt(w.value)} `)) problems.push(`${b.label}: "${w.why}" for ${w.value}`)
+            }
+          }
+          if (s.ask?.kind === 'choose') {
+            for (const w of s.ask.wrong) {
+              const value = w.line.split(' = ')[1]
+              if (!w.why.startsWith(`${value} `)) problems.push(`${b.label}: "${w.why}" for "${w.line}"`)
+            }
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
+  it('never gives the answer away in a response, or in the move a wrong number gets', () => {
+    const problems: string[] = []
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        if (b.kind !== 'solve') continue
+        for (const s of b.steps) {
+          if (s.ask?.kind === 'type') {
+            const answer = s.ask.answer
+            for (const w of s.ask.wrong ?? []) if (mentions(w.why, answer)) problems.push(`${b.label}: "${w.why}"`)
+            // An answer nobody named gets the move instead.
+            const other = typedResponse(s, answer + 1000).why
+            if (mentions(other, answer)) problems.push(`${b.label}: "${other}"`)
+          }
+          if (s.ask?.kind === 'choose') {
+            const answer = Number(s.line.split(' = ')[1])
+            for (const w of s.ask.wrong) if (mentions(w.why, answer)) problems.push(`${b.label}: "${w.why}"`)
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+  })
+
+  it('marks the right answer right and a named one with its own response', () => {
+    const b = we.build(draws[0]).find(x => x.label === 'Now finish one')!
+    const s = typedSteps(b)[0]
+    if (s.ask?.kind !== 'type') throw new Error('no typed step')
+    expect(typedResponse(s, s.ask.answer).right).toBe(true)
+    const one = s.ask.wrong!.find(w => w.misconception === 'stopped_at_an_intermediate')!
+    expect(typedResponse(s, one.value)).toEqual({ right: false, why: one.why, misconception: one.misconception })
+  })
+})
+
+describe('fractions of amounts: the bar model', () => {
+  const k = 6 / CELL  // axis units per viewBox unit: the bar's x step is 6
+
+  it('fits one part\'s value inside its part, however many parts', () => {
+    for (const [name, sets] of Object.entries(FRACTION_SETS)) {
+      for (const [n, d, a] of sets) {
+        const grid = fractionBar({ total: a, n, d, stage: 1 })
+        const width = 72 / d
+        const inParts = (grid.labels ?? []).filter(l => l.text === fmt(a / d))
+        expect(inParts, `${name}: one part's value in each of the ${d} parts`).toHaveLength(d)
+        for (const l of inParts) {
+          expect(labelExtent(l.text).width * k, `${name} ${l.text} in a ${d}th`).toBeLessThan(width)
+        }
+      }
+    }
+  })
+
+  it('shows only the whole until one part is found, then the parts, then the shading and its value', () => {
+    const at = (stage: 0 | 1 | 2 | 3) => fractionBar({
+      total: 35, n: 2, d: 5, stage, unit: 'students', shadedName: 'walk', restName: 'do not',
+    })
+    const words = (stage: 0 | 1 | 2 | 3) => (at(stage).labels ?? []).map(l => l.text)
+    expect(words(0)).toEqual(['35 students'])
+    expect(at(0).background).not.toContain('<line')
+    expect(words(1).filter(t => t === '7')).toHaveLength(5)
+    expect(at(1).background).toContain('<line')
+    expect(words(2)).toContain('two fifths walk = 14')
+    expect(words(2)).not.toContain('three fifths do not = 21')
+    expect(words(3)).toContain('three fifths do not = 21')
+  })
+
+  it('draws the answer on the last line of every solution that has a figure', () => {
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        if (b.kind !== 'solve' || !b.figure) continue
+        const last = b.steps[b.steps.length - 1]
+        const answer = last.ask?.kind === 'type' ? last.ask.answer : Number(last.line.split(' = ').pop())
+        const labels = (b.figure(b.steps.length).labels ?? []).map(l => l.text)
+        expect(labels.some(t => t.endsWith(`= ${fmt(answer)}`)), `${b.label} ${JSON.stringify(p)}: ${labels.join(' | ')}`)
+          .toBe(true)
+      }
+    }
+  })
+
+  it('names the parts in words', () => {
+    expect(parts(1, 9)).toBe('one ninth')
+    expect(parts(5, 12)).toBe('five twelfths')
+    expect(() => parts(1, 11)).toThrow()
+  })
+})

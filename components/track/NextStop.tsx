@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useRef } from 'react'
-import { hasInvestigation } from '../../data/investigations'
 import { trackEvent } from '../../lib/analytics'
 import { skillsById } from '../../lib/skills/skillGraph'
-import { investigatePath, skillPath } from '../../lib/skills/slug'
+import { skillPath } from '../../lib/skills/slug'
+import { openingFor } from '../../lib/skills/skillEntry'
 import { colors, font, radius } from '../../lib/styles'
 import { nextStop, placeOf } from '../../lib/track/track'
 import { masteredSet, useTrack } from './useTrack'
@@ -64,7 +64,8 @@ export default function NextStop({
 
   if (!track || !next || !place || !props) return null
   const name = skillsById[next]?.name ?? next
-  const href = hasInvestigation(next) ? investigatePath(next) : skillPath(next)
+  // The stop's opening, as the track page links it.
+  const href = openingFor(next)?.href ?? skillPath(next)
 
   return (
     <section ref={ref} style={styles.card} aria-label="Next on your track">

@@ -811,7 +811,7 @@ function NotThat({ text, prose, styles }: { text: string; prose: Props['prose'];
 function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props, 'n'> & { block: Extract<Block, { kind: 'solve' }> }) {
   const step = block.steps[state.at]
   const done = state.at >= block.steps.length
-  const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '' })
+  const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0 })
 
   function submitTyped() {
     if (!step || step.ask?.kind !== 'type' || state.typed.trim() === '') return
@@ -831,7 +831,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
     const r = typedResponse(step, v)
     onMove({ step: state.at + 1, correct: r.right, misconception: r.misconception || null })
     if (r.right) advance()
-    else update({ said: r.why })
+    else update({ said: r.why, misses: state.misses + 1 })
   }
 
   return (
@@ -847,6 +847,11 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
         const latest = state.at > 0 ? block.steps[state.at - 1].line : block.start
         return <LineBars line={latest} {...b} prose={prose} styles={styles} />
       })()}
+      {block.figure && (
+        <figure style={own.figure}>
+          <GridCanvas grid={block.figure(Math.min(state.at, block.steps.length))} value={[]} readOnly />
+        </figure>
+      )}
 
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
@@ -913,6 +918,9 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
           <button style={{ ...primaryButton, width: 'auto' }} disabled={state.typed.trim() === ''} onClick={submitTyped}>
             Check
           </button>
+          {block.showMe && state.misses >= 2 && (
+            <button style={{ ...secondaryButton, width: 'auto' }} onClick={advance}>Show me</button>
+          )}
         </div>
       )}
 
@@ -1151,6 +1159,8 @@ const own: Record<string, CSSProperties> = {
   },
   times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
   bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },
+  /** A solve block's own figure: a bar model is wide, so wider than the equation bars. */
+  figure: { margin: 0, width: '100%', maxWidth: '560px', alignSelf: 'center' },
   /**
    * Tall enough for a stacked fraction whatever the line: a caption that grew
    * for x/4 and shrank back changed the figure's height between steps, and
