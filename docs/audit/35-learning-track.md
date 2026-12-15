@@ -565,6 +565,52 @@ judgement, not measurement**: a draft for the reviewer to argue with.
 Investigations are grouped by the idea they teach, so one can cover several
 skills.
 
+### Every Foundation skill, by unit (decided 2026-12-15)
+
+The reviewer approved this sort on 2026-12-15. It names every skill, where
+the groups below gave only examples. It settles the 29 skills they never
+named and three that two groups both claimed (converting measurements, mode
+and range all go to their lesson). Simplifying ratio becomes quickfire: the
+ratio investigation leaves it out. ✓ marks a lesson already built. Marks are
+from the coded Foundation papers as they stood on 2026-12-15 (4,966 marks),
+so they differ from the 3,753 used in the groups below.
+
+| kind | skills | marks |
+|---|---|---|
+| interactive lesson | 49 (10 built) | 2,522 (51%) |
+| quickfire | 25 | 1,069 (22%) |
+| borderline | 17 | 830 (17%) |
+| worked example | 27 | 545 (11%) |
+
+**Borderline skills are worked examples by default.** A skill becomes a
+lesson only if its wrong answers show a mistake that keeps recurring.
+
+| # | unit | interactive lesson | worked example | quickfire | borderline |
+|---|---|---|---|---|---|
+| 1 | Calculating | Indices | — | Simple Arithmetic, Decimals, Rounding, Significant Figures, Estimating | Time Calculations |
+| 2 | Fractions | Adding and Subtracting Fractions | — | Irregular and Improper Fractions | Fractions of Amounts, Simplifying Fractions, Multiplying Fractions, Dividing Fractions |
+| 3 | Fractions, decimals and percentages | — | Exact Calculations | Converting Fractions to Decimals, Converting Decimals to Fractions, Fractions Decimals and Percentages, Reciprocals | — |
+| 4 | Ratio, proportion and percentages | Proportion ✓, Ratio ✓, Percentage Change ✓, Reverse Percentage ✓ | — | Simplifying Ratio | — |
+| 5 | Expressions | Function Machines ✓, Substitution, Forming Expressions and Formulae, Expanding Brackets, Factorising | — | Equations and Identities | Simplifying Expressions |
+| 6 | Rates and growth | Converting Measurements, Compound Units ✓, Inverse Proportion ✓, Growth and Decay ✓ | Direct Proportion | — | — |
+| 7 | Equations and sequences | Solving Linear Equations ✓, Sequences, Finding the nth Term, Simultaneous Equations | Rearranging Formulae (Changing the Subject) | — | Inequalities |
+| 8 | Angles and shapes | Angles in Polygons, Exterior Angles | — | Properties of 2D Shapes, Angles on Lines and Circles, Alternate and Corresponding Angles | — |
+| 9 | Collecting data and charts | — | Gathering and Organising Data, Simple Charts, Pie Charts, Frequency Diagrams, Time Series | Sampling | — |
+| 10 | Factors and powers | Simplifying Indices | — | Factors and Multiples | Prime Factor Decomposition, Highest Common Factor, Lowest Common Multiple, Standard Form |
+| 11 | Perimeter and area | Areas of Triangles, Area of Parallelograms, Area of a Trapezium | — | — | Lengths and Perimeters, Areas of Squares and Rectangles |
+| 12 | Averages and spread | Mode, Median, Mean, Range | Grouped Frequency Tables | — | Scatter Graphs |
+| 13 | Straight-line graphs | Plotting Straight Line Graphs, Understanding Straight Line Graphs ✓, Kinematic Graphs | — | Coordinates, Sketching Functions | — |
+| 14 | Probability | Calculating Simple Probability, Expected Outcomes, Relative Frequency | Frequency Trees | Mutually Exclusive Events | — |
+| 15 | Pythagoras, similarity and trigonometry | Pythagoras' Theorem, Congruence and Similarity, Area and Volume Scale Factors, Trigonometry (Missing Sides), Trigonometry (Missing Angles) | — | Exact Trigonometric Values | — |
+| 16 | Combined events | Combined Events, Probability Spaces, Tree Diagrams | Systematic Listing | — | — |
+| 17 | Circles and compound shapes | Circumference of a Circle, Area of a Circle, Sector Calculations | Areas of Compound Shapes | Parts of a Circle | — |
+| 18 | Quadratics | Expanding Double Brackets, Factorising Quadratics, Difference of Two Squares | Solving Quadratic Equations (Factorising), Solving Quadratic Equations (Quadratic Equation) | — | Quadratic Functions |
+| 19 | Transformations | — | Reflections, Rotations, Translations | Symmetry (Line and Rotational), Vectors | Enlargements |
+| 20 | 3D shapes, volume and surface area | — | Volume of a Pyramid and Cone, Volume of a Sphere, Surface Area of a Cylinder, Surface Area of a Sphere, Surface Area of a Cone | Properties of 3D Solids | Volume of a Prism |
+| 21 | Drawing and measuring | — | Measuring Lines and Angles, Bearings, Constructions, Loci, Plans and Elevations | — | — |
+
+The groups below are the first sort, kept for their reasoning.
+
 ### An idea to discover: 24 investigations, 48 skills, 48% of the marks
 
 **Built (6):** straight lines (with plotting), percentage change, compound
@@ -688,8 +734,9 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
    2026-12-15:** the 21 in the draft (27 for Higher).
 4. **D9:** does a quickfire round count as one piece of evidence towards
    mastery (recommended), or build a separate fluency score?
-5. **§6:** the sort of every skill into the three kinds of stop is my
-   judgement. Which would you move?
+5. ~~**§6:** the sort of every skill: which would you move?~~ **Decided
+   2026-12-15:** approved as proposed, every skill listed by unit in §6.
+   Borderline skills are worked examples by default.
 6. **D1, the drawn map on phones:** the unit view and the list on a phone,
    and the full course map only on wider screens (proposed), or the full
    map scrolling sideways?
