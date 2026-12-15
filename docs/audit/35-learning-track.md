@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day. 2026-12-15: briefings taken out of first learning (reviewer). They are written for revising, so on a first visit a stop is its opening and practice, with the briefing only as a link. The briefing is the main page when a student comes back to a skill, and the Christmas writing goes on openings, not briefings (D3, §4, §6).
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day. 2026-12-15: briefings taken out of first learning (reviewer). They are written for revising, so on a first visit a stop is its opening and practice, with the briefing only as a link. The briefing is the main page when a student comes back to a skill, and the Christmas writing goes on openings, not briefings (D3, §4, §6). The same day the order was reviewed: it stands as drafted, in 21 units, with one ready unit per strand offered beside the next stop, and placement setting where a Higher student starts (D2).
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -679,10 +679,13 @@ Higher adds its own (circle theorems, vectors, functions), not counted here.
 
 1. ~~**D7:** sign off the split.~~ **Decided 2026-12-05:** three new stops a
    day for free students, from the first day; paid has no limit (D7).
-2. **D2:** who settles the choices the graph leaves open: the order of
-   skills that do not depend on each other, and the grouping into units? I
-   can draft them from the graph for you to edit, Foundation first.
-3. **D1:** around 25 units across a course, or fewer and larger ones?
+2. ~~**D2:** who settles the choices the graph leaves open?~~ **Decided
+   2026-12-15:** the drafted order stands, Ratio and Proportion before
+   algebra. Beside the next stop, the track offers one ready unit per strand
+   (D2). The placement test sets where a Higher student starts, and Higher
+   has no early units of its own.
+3. ~~**D1:** around 25 units, or fewer and larger ones?~~ **Decided
+   2026-12-15:** the 21 in the draft (27 for Higher).
 4. **D9:** does a quickfire round count as one piece of evidence towards
    mastery (recommended), or build a separate fluency score?
 5. **§6:** the sort of every skill into the three kinds of stop is my
