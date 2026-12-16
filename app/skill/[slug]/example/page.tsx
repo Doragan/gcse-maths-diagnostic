@@ -10,7 +10,7 @@ import { slugToSkillId, skillPath } from '../../../../lib/skills/slug'
 import { getWorkedExample, type ResolvedWorkedExample } from '../../../../data/workedExamples'
 import { hasBriefing } from '../../../../data/skillBriefings'
 import { blockDone } from '../../../../lib/skills/investigation'
-import { openSteps, partPlan, resolveWorkedExample } from '../../../../lib/skills/workedExample'
+import { openSteps, resolveWorkedExample } from '../../../../lib/skills/workedExample'
 import { trackEvent } from '../../../../lib/analytics'
 import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
 import { colors, font, radius, primaryButton, SITE_NAV_HEIGHT } from '../../../../lib/styles'
@@ -122,24 +122,13 @@ export default function WorkedExamplePage() {
           </header>
 
           {/* What the page is for, before it starts (review, 2026-12-15: it
-              began straight on the first example). The parts come from the
-              blocks themselves, so the list can't drift from the page. */}
-          {resolved && (
-            <section style={styles.plan} aria-label="How this page works">
-              <p style={styles.planHead}>How this page works</p>
-              <p style={styles.prompt}>
-                {'You see the method worked through, then do more of it yourself each time. By the '
-                  + 'last part it is just the question, as it would be in the exam. Nothing here is marked.'}
-              </p>
-              <ol style={styles.planList}>
-                {partPlan(resolved.blocks).map((part, i) => (
-                  <li key={i} style={styles.planItem}>
-                    <strong>{part.label}</strong>{`: ${part.what}`}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
+              began straight on the first example). One sentence: a list of
+              the parts was too long to read before starting (review,
+              2026-12-16). */}
+          <p style={styles.plan}>
+            {'First you watch the method worked through, then you do a little more of it yourself '
+              + 'in each part, until the last question is all yours.'}
+          </p>
 
           {resolved && resolved.blocks.slice(0, open).map((block, i) => (
             <section key={i} style={styles.card} aria-label={`Part ${i + 1}: ${block.label}`}>
@@ -229,15 +218,8 @@ const styles: Record<string, React.CSSProperties> = {
   end: { borderColor: colors.primary },
   plan: {
     border: `1px solid ${colors.border}`, background: colors.cardAlt, borderRadius: radius.lg,
-    padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '8px',
+    padding: '14px 20px', margin: 0, fontSize: font.base, color: colors.textPrimary, lineHeight: 1.55,
   },
-  planHead: { fontSize: font.base, fontWeight: '700', margin: 0, color: colors.textPrimary },
-  planList: {
-    // The site's reset strips list markers; the order is the point here.
-    margin: 0, paddingLeft: '22px', listStyle: 'decimal', display: 'flex', flexDirection: 'column', gap: '3px',
-    fontSize: font.base, color: colors.textSecondary, lineHeight: 1.5,
-  },
-  planItem: { paddingLeft: '2px' },
   endHead: { fontSize: font.xl, fontWeight: '700', margin: 0, color: colors.textPrimary },
   link: { color: colors.primary, fontWeight: '600', textDecoration: 'none' },
   phase: {

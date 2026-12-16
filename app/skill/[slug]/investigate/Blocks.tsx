@@ -126,7 +126,7 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {/* pre-line: an intro may set out steps a line each (the ratio table's). */}
       <p style={{ ...styles.prompt, whiteSpace: 'pre-line' }}>{prose(block.intro)}</p>
       {block.kind === 'solve' && <Solve {...{ block, state, seed, update, onMove, prose, styles, stepWord }} />}
-      {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles, stepWord }} />}
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ladder' && <LadderBlock {...{ block, state, update, onMove, prose, styles }} />}
@@ -746,10 +746,12 @@ const lad: Record<string, CSSProperties> = {
 }
 
 /** A line of working with its move beside it — or, for the equation given, no move. */
-function Line({ line, move, prose, emphasis }: {
+function Line({ line, move, prose, emphasis, explained }: {
   line: string
   move?: string
   prose: Props['prose']
+  /** The move is a teacher's explanation: under the line, at reading size. */
+  explained?: boolean
   /** given: the question. slip: Jo's wrong line. drawn: the line the picture has just drawn. */
   emphasis?: 'slip' | 'given' | 'drawn'
 }) {
@@ -760,7 +762,7 @@ function Line({ line, move, prose, emphasis }: {
       ...(emphasis === 'drawn' ? own.drawn : {}),
     }}>
       <span style={{ ...own.equation, fontWeight: emphasis === 'given' ? 700 : 600 }}>{prose(line)}</span>
-      {move && <span style={own.move}>{prose(move)}</span>}
+      {move && <span style={explained ? own.explained : own.move}>{prose(move)}</span>}
     </div>
   )
 }
@@ -874,6 +876,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
             move={s.move}
             prose={prose}
             emphasis={block.figure && k === state.at - 1 ? 'drawn' : undefined}
+            explained={block.explained}
           />
         ))}
         {step?.ask?.kind === 'type' && (
@@ -957,7 +960,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   )
 }
 
-function Mistake({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'mistake' }> }) {
+function Mistake({ block, state, update, onMove, prose, styles, stepWord = 'line' }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'mistake' }> }) {
   const r = block.reason
   return (
     <>
@@ -991,7 +994,7 @@ function Mistake({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
         if (!b) return null
         return <LineBars line={state.found ? block.lines[block.wrongAt].line : block.start} {...b} prose={prose} styles={styles} />
       })()}
-      {!state.found && <p style={styles.hint}>Tap the line.</p>}
+      {!state.found && <p style={styles.hint}>{`Tap the ${stepWord}.`}</p>}
       {!state.found && state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
 
       {state.found && (
@@ -1167,6 +1170,8 @@ const own: Record<string, CSSProperties> = {
   pickable: { borderColor: colors.border, background: colors.cardAlt, cursor: 'pointer', width: '100%' },
   equation: { fontSize: font.lg, color: colors.textPrimary, fontVariantNumeric: 'tabular-nums' },
   move: { fontSize: font.sm, color: colors.textSecondary },
+  /** A move that explains its line: the whole width under it, at reading size. */
+  explained: { flexBasis: '100%', fontSize: font.base, color: colors.textSecondary, lineHeight: 1.55 },
   methods: { display: 'flex', gap: '10px', flexWrap: 'wrap' },
   method: {
     flex: '1 1 240px', display: 'flex', flexDirection: 'column', gap: '4px',
