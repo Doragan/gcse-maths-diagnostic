@@ -21,9 +21,9 @@ import {
 //   2. Backwards — find the input from the output: undo each box with its
 //      inverse, the last box first. The paper's part (b), and the move that
 //      solving an equation is made of.
-//   3. The missing box — one input and its output fit more than one box
-//      (6 → 18 is × 3 or + 12); a second input tells them apart. The papers
-//      accept either for a box marked only "?".
+//   3. The missing box — x → [× ?] → [+ b] → y: work back from the output
+//      as far as the gap, then find what turns the input into that number.
+//      Section 2 put to use, and an equation in all but name.
 //   4. Letters in — n through + 2 then × 3 is 3(n + 2), not 3n + 2: an
 //      expression is the machine on one line, and a bracket keeps an add done
 //      before a multiply. Set equal to a number, it is an equation, and
@@ -40,21 +40,21 @@ import {
 /** "Work out the output of the function machine" (d1, published): × a, then + b, forwards. */
 const Q_FORWARDS = 'fbac24d0-03dd-429a-ac6a-28e820e94017'
 /**
- * "x → [× a] → [− b] → y. Work out the input." (d2, DRAFT —
+ * "x → [× a] → [− b] → y. Work out the input." (d2, published —
  * scripts/draft-function-machines.ts). Its traps run the machine forwards,
  * undo the boxes in the machine's own order, undo with the same operations,
  * or undo one box only.
  */
 const Q_INPUT = 'f3a1c6e2-4b7d-4e9a-8c15-2d6b9e0a7f31'
 /**
- * "x → [× ?] → [+ b] → y. Work out the missing number." (d2, DRAFT). Its traps
+ * "x → [× ?] → [+ b] → y. Work out the missing number." (d2, published). Its traps
  * leave the + b in, undo it the wrong way, stop before the divide, or divide
  * the wrong way round.
  */
 const Q_MISSING = 'a7c4e1b9-2f6d-4a83-9e52-6b1d8f3c0e47'
 /**
  * "n → [+ b] → [× a]. Which expression is the output?" (d2, multiple choice,
- * DRAFT). Multiple choice because the expression grader marks 3n + 6 wrong
+ * published). Multiple choice because the expression grader marks 3n + 6 wrong
  * against 3(n + 2), and the paper accepts both. Its wrong options leave out
  * the bracket, multiply only the number, or add where the box multiplies.
  */
@@ -93,9 +93,10 @@ function forwardRow(ops: readonly Op[], input: number, heading?: string, start?:
 // ─── Stage 1: through the machine ────────────────────────────────────────────
 //
 // Two machines with the same two boxes, swapped: × a then + b, and + b then
-// × a. The student puts in whatever they like, and B comes out b(a − 1) more
-// every time, because B's add happens before the multiply and is multiplied
-// too. That is the whole of what order does here — and why the rule says
+// × a. The student puts in whatever they like, and B comes out bigger every
+// time, because B's add happens before the multiply and is multiplied too.
+// (By a fixed b(a − 1), which the stage deliberately does not mention: it is
+// beside the point, which is only that the order changes the output.) That is the whole of what order does here — and why the rule says
 // "a multiply and an add": two adds, or a × and a ÷, may swap freely.
 
 /** [a, b, x]: A = × a, + b; B = + b, × a; x the input predicted on. a ≠ b, and no output is a number in its machine. */
@@ -158,10 +159,10 @@ function stageThrough(p: Params): Stage {
         const left = 3 - new Set(drawn).size
         if (left <= 0) return null
         return left === 1
-          ? 'Try one more input: does A ever give the bigger output?'
-          : `Try ${left} more inputs: does A ever give the bigger output?`
+          ? 'Try one more input: do A and B ever give the same output?'
+          : `Try ${left} more inputs: do A and B ever give the same output?`
       },
-      found: () => `On every input you tried, B gave more than A — ${b * (a - 1)} more each time.`,
+      found: () => 'On every input you tried, A and B gave different outputs.',
     },
     observe: { headers: ['input', `A: ${machineName(A)}`, `B: ${machineName(B)}`] },
     conclude: {
@@ -188,9 +189,7 @@ function stageThrough(p: Params): Stage {
         },
       ],
       because: `In A only the input is multiplied by ${a}, and the ${b} is added afterwards. In B the ${b} goes in `
-        + `first, so it is multiplied by ${a} along with everything else: B adds ${a} lots of ${b}, which is ${a * b}, `
-        + `where A adds just ${b}. ${a * b} − ${b} = ${b * (a - 1)}: that is why B came out ${b * (a - 1)} more on every `
-        + 'row, whatever went in.',
+        + `first, so it is multiplied by ${a} along with everything else. Same boxes, different order, different output.`,
     },
     naming: {
       term: 'an operation',
@@ -384,101 +383,169 @@ function stageBackwards(p: Params): Stage {
 
 // ─── Stage 3: the missing box ────────────────────────────────────────────────
 //
-// 6 goes in and 18 comes out: × 3 fits, and so does + 12. The papers accept
-// either for a box marked only "?". The student puts other inputs through both
-// one-box machines, and they split everywhere but the one input the question
-// gave — × k and + d agree only where kx = x + d, which is that input.
+// The paper's missing-box question: x → [× ?] → [+ b] → y. It is section 2
+// put to use. Everything after the gap can be undone from the output, so the
+// student works back from y through the + b box to y − b — the number the
+// missing box has to make — and then asks what turns x into it. Written on one
+// line it is an equation, x × ? + b = y, which is where section 4 ends.
+//
+// The student puts numbers of their own in the missing box and watches what
+// each does to x, against the target. Under the gap, the output works back
+// through − b, so the number the box has to make is always on the page.
 
-/** [x, k]: x → [?] → kx, so the box is × k or + (k − 1)x. k ≠ (k − 1)x, and x is neither. */
-export const S3 = [[6, 3], [4, 5], [5, 4], [3, 6]] as const
+/** [x, k, b]: x → × k → + b → y. Three different numbers; every trap is a different terminating number. */
+export const S3 = [[4, 5, 3], [2, 5, 9], [8, 2, 6], [2, 4, 7]] as const
 
-export const S3_DOMAIN = { min: -50, max: 100, step: 1 }
+export const S3_DOMAIN = { min: -20, max: 20, step: 1 }
+
+/** The wrong missing numbers section 3 names, for x → × ? → + b → y. */
+export function missingTraps(x: number, b: number, y: number) {
+  return {
+    /** The output divided by the input, the + b still in it. */
+    keptAdd: y / x,
+    /** The b added on again before dividing. */
+    addedAgain: (y + b) / x,
+    /** Stopped at the gap: the number out of the missing box, not the box. */
+    atTheGap: y - b,
+    /** The gap's number and the input divided the wrong way round. */
+    upsideDown: x / (y - b),
+    /** What would be added to the input to make the gap's number. */
+    added: y - b - x,
+    /** Undone in the machine's own order: divide first, then take b off. */
+    machineOrder: y / x - b,
+  }
+}
 
 function stageMissing(p: Params): Stage {
-  const [x, k] = S3[p.s3]
-  const y = k * x
-  const d = y - x
-  const mul = [times(k)]
-  const add = [plus(d)]
-  const rows = (v: number, start?: number): MachineRow[] => [
-    forwardRow(mul, v, `Box ${opText(mul[0])}`, start),
-    forwardRow(add, v, `Box ${opText(add[0])}`, start),
+  const [x, k, b] = S3[p.s3]
+  const ops = [times(k), plus(b)]
+  const y = run(ops, x)[2]
+  const gap = y - b
+  const t = missingTraps(x, b, y)
+  /** The student's box on top, run forwards; under it, the output worked back to the gap. */
+  const rows = (m: number | null, animate: boolean): MachineRow[] => [
+    m === null
+      ? { heading: 'The machine', boxes: ['× ?', opText(plus(b))], values: [String(x), '', '?'], unknown: [0] }
+      : {
+        ...forwardRow([times(m), plus(b)], x, `With × ${fmt(m)} in the box`),
+        ...(animate ? { start: START } : {}),
+      },
+    {
+      heading: `Back from ${y}`,
+      boxes: ['', opText(minus(b))],
+      hidden: [0],
+      values: ['', fmt(gap), fmt(y)],
+      back: true,
+      ...(animate ? { start: START + 3 * 0.6 + 0.4 } : {}),
+    },
   ]
-  const question: MachineRow = { boxes: ['?'], values: [String(x), String(y)], unknown: [0] }
   return {
     title: 'The missing box',
-    ask: `${x} goes into a machine with one box, and ${y} comes out. What is in the box?`,
-    figure: machineGrid([question]),
-    axes: axesFor(rows(x)),
+    ask: `${x} goes into this machine and ${y} comes out. The first box multiplies by a number, but the number is `
+      + 'missing. What is it?',
+    figure: machineGrid([{ boxes: ['× ?', opText(plus(b))], values: [String(x), '', String(y)], unknown: [0] }]),
+    axes: axesFor(rows(null, false)),
     predict: {
-      prompt: 'The box is…',
+      prompt: 'The missing number is…',
       on: {
-        kind: 'choice',
-        options: ['It could be either', opText(mul[0]), opText(add[0])],
-        correct: 0,
-        wrong: [
-          '',
-          `${opText(mul[0])} is one box that fits, but not the only one: ${opText(add[0])} turns ${x} into ${y} as well.`,
-          `${opText(add[0])} is one box that fits, but not the only one: ${opText(mul[0])} turns ${x} into ${y} as well.`,
-        ],
+        kind: 'numbers',
+        parts: [{
+          label: 'missing number =',
+          answer: k,
+          right: `${k} is right.`,
+          traps: [
+            {
+              value: t.keptAdd,
+              response: `${fmt(t.keptAdd)} divides ${y} by ${x} with the + ${b} still in it. The + ${b} box comes `
+                + 'after the missing one, so it is undone first.',
+            },
+            {
+              value: t.addedAgain,
+              response: `${fmt(t.addedAgain)} puts the ${b} on again before dividing. The machine added ${b}, so `
+                + 'going back, it is taken off.',
+            },
+            {
+              value: t.atTheGap,
+              response: `${fmt(t.atTheGap)} is the number that comes out of the missing box. The box multiplies ${x} `
+                + 'by something to make it.',
+            },
+            {
+              value: t.upsideDown,
+              response: `${fmt(t.upsideDown)} is ${x} divided by ${gap}: the wrong way round. ${x} times the missing `
+                + `number makes ${gap}.`,
+            },
+            {
+              value: t.added,
+              response: `${fmt(t.added)} is what would be added to ${x} to make ${gap}. This box multiplies.`,
+            },
+            {
+              value: t.machineOrder,
+              response: `${fmt(t.machineOrder)} undoes the boxes in the machine's own order: the divide first. The `
+                + `+ ${b} was done last, so it is the first thing undone.`,
+            },
+          ],
+          other: typed => `${typed} isn't it: put ${x} through × ${typed}, then + ${b}, and ${y} does not come out.`,
+        }],
       },
-      right: `Either: both turn ${x} into ${y}.`,
+      right: `× ${k}: ${x} × ${k} + ${b} makes ${y}.`,
       explain: [
-        `${x} × ${k} = ${y}, so ${opText(mul[0])} fits.`,
-        `${x} + ${d} = ${y}, so ${opText(add[0])} fits too.`,
+        `The + ${b} box comes after the missing one, so undo it first: ${y} − ${b} = ${gap}.`,
+        `So the missing box turns ${x} into ${gap}: ${gap} ÷ ${x} = ${k}.`,
+        `Check it forwards: ${x} × ${k} = ${gap}, then ${gap} + ${b} = ${y}.`,
       ],
     },
     control: {
-      name: 'input',
+      name: 'missing number',
       verb: 'try',
       offAxes: true,
-      prompt: `Put other inputs into both boxes. Do ${opText(mul[0])} and ${opText(add[0])} still agree?`,
+      prompt: `Put a number of your own in the missing box, and watch what it does to ${x}. Underneath, ${y} works `
+        + `back through the + ${b} box.`,
       hint: `Any whole number from ${fmt(S3_DOMAIN.min)} to ${S3_DOMAIN.max}, negatives too.`,
       domain: S3_DOMAIN,
-      suggest: [1, -10],
-      render: (drawn, current) => machineGrid(rows(drawn[current] ?? x, START)),
-      label: v => `input ${fmt(v)}`,
-      row: v => [fmt(v), fmt(k * v), fmt(v + d), k * v === v + d ? 'yes' : 'no'],
+      suggest: [10, 1],
+      render: (drawn, current) => machineGrid(rows(drawn[current] ?? null, true)),
+      label: v => `× ${fmt(v)}`,
+      row: v => [`× ${fmt(v)}`, fmt(x * v), fmt(x * v + b), x * v + b === y ? 'yes' : 'no'],
       coverage: drawn => {
-        const other = drawn.filter(v => v !== x)
-        if (other.length === 0) return 'Now try an input other than ' + x + ': do the two boxes still agree?'
-        return new Set(other).size < 2 ? 'Try one more input.' : null
+        if (!drawn.includes(k)) return `Keep trying: which number in the box makes ${y} come out?`
+        return new Set(drawn).size < 2 ? 'Now try a number that does not work, to compare.' : null
       },
-      found: () => `${x} is the only input the two boxes agree on: any other input tells them apart.`,
+      found: () => `Only × ${k} made ${y}: it turns ${x} into ${gap}, the number ${y} works back to.`,
     },
-    observe: { headers: ['input', `${opText(mul[0])}`, `${opText(add[0])}`, 'the same?'] },
+    observe: { headers: ['the box', `${x} becomes`, 'output', `makes ${y}?`] },
     conclude: {
-      sentence: ['One input and its output can fit ', '. To tell the boxes apart, you need ', '.'],
+      sentence: ['To find a missing box, work back from ', ' as far as the gap. The missing box turns ',
+        ' into the number you reach.'],
       slots: [
         {
-          options: ['more than one box', 'only one box'],
+          options: ['the output', 'the input'],
           correct: 0,
           diagnosis: [
             '',
-            `${x} going in and ${y} coming out fits ${opText(mul[0])} and ${opText(add[0])} alike.`,
+            `${x} goes straight into the missing box, so nothing between them can be undone. The + ${b} box is `
+              + `between the gap and ${y}.`,
           ],
-          misconception: ['', ''],
+          misconception: ['', 'steps_in_wrong_order'],
         },
         {
-          options: ['a second input and its output', 'to work backwards from the output'],
+          options: ['what arrives at it', 'the output'],
           correct: 0,
           diagnosis: [
             '',
-            `Back from ${y} through ${opText(mul[0])} gives ${x}, and back through ${opText(add[0])} gives ${x} too: `
-              + 'working backwards cannot choose between them.',
+            `${y} has been through the + ${b} box as well. The missing box only does the first part: it turns ${x} `
+              + `into ${gap}.`,
           ],
           misconception: ['', ''],
         },
       ],
-      because: `${opText(mul[0])} and ${opText(add[0])} both turn ${x} into ${y}, but nowhere else agree: every other `
-        + 'row of your table split them. So one input and its output leave the box open, and a second pair settles '
-        + 'it. On the paper, a box marked only "?" scores with any operation that works.',
+      because: `Everything after the gap can be undone, so working back from ${y} through the + ${b} box reaches `
+        + `${gap}: the number the missing box has to make. What is left is one box on its own, ${x} in and ${gap} `
+        + `out, and × ${k} is what does that.`,
     },
     check: [{
       questionId: Q_MISSING,
-      note: 'This machine has two boxes, and only one of them is missing.',
-      because: 'A missing multiplier in × ? then + b: back from the output through the + b box, then the multiply. '
-        + 'The section shows one box fitting; the note says this one has two.',
+      because: 'The section exactly: × ? then + b, with new numbers. Its traps leave the + b in, undo it the wrong '
+        + 'way, stop at the gap, or divide the wrong way round.',
     }],
   }
 }
@@ -627,7 +694,7 @@ export const functionMachinesInvestigation: Investigation = {
     points: [
       'calculate the output of a machine, going through its boxes in order',
       'find the input from the output, using inverse operations in reverse order',
-      'explain why one input and its output can fit more than one missing box',
+      'find a missing number in a machine, working back from the output to the gap',
       'write the output as an expression when a letter goes in',
     ],
   },

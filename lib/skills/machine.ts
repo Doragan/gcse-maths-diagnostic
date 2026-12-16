@@ -114,6 +114,12 @@ export type MachineRow = {
   /** A box the student is looking for: drawn dashed. */
   unknown?: readonly number[]
   /**
+   * Boxes left out: no box, no label, and no arrow on its far side. A row that
+   * works back only part of the way — through the last box, to the gap under a
+   * missing first box — hides the box it does not reach.
+   */
+  hidden?: readonly number[]
+  /**
    * Seconds before this row's number sets off. Absent: no animation, the
    * finished row — which is what a still figure, a print or reduced motion sees.
    */
@@ -188,6 +194,9 @@ export function machineGrid(rows: readonly MachineRow[]): RenderedGrid {
     const segments: [number, number][] = [[valueAt[0] - END / 2 + 0.15, boxAt[0] - 0.1]]
     for (let k = 0; k < last; k++) segments.push([boxAt[k] + BOX + 0.1, boxAt[k + 1] - 0.1])
     segments.push([boxAt[last] + BOX + 0.1, valueAt[last + 1] + END / 2 - 0.15])
+    // A hidden end box takes its outer arrow with it; the arrow between boxes stays, ending at the gap.
+    if (row.hidden?.includes(last) && last > 0) segments.pop()
+    if (row.hidden?.includes(0)) segments.shift()
     for (const [a, b] of segments) {
       const [from, to] = row.back ? [b, a] : [a, b]
       const head = row.back ? 0.32 : -0.32
@@ -198,6 +207,7 @@ export function machineGrid(rows: readonly MachineRow[]): RenderedGrid {
 
     // The boxes. A box lights as the number reaches it.
     row.boxes.forEach((text, k) => {
+      if (row.hidden?.includes(k)) return
       const dashed = row.unknown?.includes(k)
       const reach = row.back ? times[k + 1] : times[k]
       const fill = row.back ? colors.warning : colors.primary
