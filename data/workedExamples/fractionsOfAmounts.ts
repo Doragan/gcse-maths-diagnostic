@@ -594,7 +594,6 @@ export const fractionsOfAmountsWorkedExample: WorkedExample = {
     + 'often as the first step of a longer question: a share, the part of a class left over, '
     + 'how full a tank is.',
   invite: 'you see the method done twice, then do more of it yourself each time, until the last one is all yours.',
-  underConstruction: 'This page is new and still being reviewed, so it may change.',
   parameters: {
     values: {
       s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3], s5: [0, 1, 2, 3],
