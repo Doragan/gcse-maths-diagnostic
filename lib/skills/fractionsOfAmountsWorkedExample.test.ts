@@ -46,6 +46,12 @@ const typedSteps = (b: WorkedBlock): SolveStep[] =>
 /** A number on its own in a text: not part of a longer one. */
 const mentions = (text: string, v: number) => new RegExp(`(?<![\\d.])${fmt(v).replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(text)
 
+describe('fractions of amounts: finished', () => {
+  it('has no under-construction notice: reviewed in three rounds (#404, #406, #407)', () => {
+    expect(we.underConstruction).toBeUndefined()
+  })
+})
+
 describe('fractions of amounts: the numbers', () => {
   it('works every sum it writes out correctly, on every draw', () => {
     // Jo's lines too: the slip is the method, never the arithmetic.
