@@ -178,11 +178,12 @@ describe('fractions of amounts: the wrong answers', () => {
       const first = we.build(p).find(b => b.label === 'Worked example')!
       if (first.kind !== 'solve') throw new Error('not a solve')
       expect(first.explained).toBe(true)
-      expect(first.intro).toMatch(/bottom number/)
-      expect(first.intro).toMatch(/top number/)
-      expect(first.steps[0].move).toMatch(/^The bottom number is \d+, so split/)
-      expect(first.steps[1].move).toMatch(/^The top number is \d+, so we want/)
-      expect(first.after).toMatch(/divide by the bottom number .* multiply by the top number/)
+      // Named with their words where they are first met (review, 2026-12-16).
+      expect(first.intro).toMatch(/bottom number \(denominator\)/)
+      expect(first.intro).toMatch(/top number \(numerator\)/)
+      expect(first.steps[0].move).toMatch(/^The bottom number \(denominator\) is \d+, so split/)
+      expect(first.steps[1].move).toMatch(/^The top number \(numerator\) is \d+, so we want/)
+      expect(first.after).toMatch(/divide by the bottom number \(denominator\) .* multiply by the top number \(numerator\)/)
     }
   })
 
@@ -273,15 +274,15 @@ describe('fractions of amounts: the bar model', () => {
     expect(at(0).background).not.toContain('<line')
     expect(words(1).filter(t => t === '7')).toHaveLength(5)
     expect(at(1).background).toContain('<line')
-    expect(words(2)).toContain('two fifths walk = 14')
-    expect(words(2)).not.toContain('three fifths do not = 21')
-    expect(words(3)).toContain('three fifths do not = 21')
+    expect(words(2)).toContain('2/5 walk = 14')
+    expect(words(2)).not.toContain('3/5 do not = 21')
+    expect(words(3)).toContain('3/5 do not = 21')
   })
 
   it('knows the parts and not the whole, run backwards, until the last line', () => {
     const at = (stage: 0 | 1 | 2) => backwardsBar({ part: 20, n: 2, d: 5, stage, unit: 'people', shadedName: 'children' })
     const words = (stage: 0 | 1 | 2) => (at(stage).labels ?? []).map(l => l.text)
-    expect(words(0)).toEqual(['? people', 'two fifths children = 20'])
+    expect(words(0)).toEqual(['? people', '2/5 children = 20'])
     expect(at(0).background).toContain('<line')
     expect(words(1).filter(t => t === '10')).toHaveLength(5)
     expect(words(1)).toContain('? people')
@@ -297,16 +298,50 @@ describe('fractions of amounts: the bar model', () => {
         const last = b.steps[b.steps.length - 1]
         const answer = last.ask?.kind === 'type' ? last.ask.answer : Number(last.line.split(' = ').pop())
         const labels = (b.figure(b.steps.length).labels ?? []).map(l => l.text)
-        // "three fifths = 24", or the whole found: "50 people".
+        // "3/5 = 24", or the whole found: "50 people".
         expect(labels.some(t => t.endsWith(`= ${fmt(answer)}`) || t.startsWith(`${fmt(answer)} `)), `${b.label} ${JSON.stringify(p)}: ${labels.join(' | ')}`)
           .toBe(true)
       }
     }
   })
 
-  it('names the parts in words', () => {
-    expect(parts(1, 9)).toBe('one ninth')
-    expect(parts(5, 12)).toBe('five twelfths')
-    expect(() => parts(1, 11)).toThrow()
+  it('says the tank\'s size as what it holds when full, not what is in it', () => {
+    // "A tank holds 72 litres. It is 5/12 full." read as 72 litres in it now
+    // (review, 2026-12-16).
+    for (const p of draws) {
+      const tank = we.build(p).find(b => b.label === 'Your turn')!
+      if (tank.kind !== 'solve' || !tank.figure) throw new Error('no tank')
+      expect(tank.start).toMatch(/^When it is full, a tank holds \d+ litres\. It is \{\d+\/\d+\} full now\./)
+      expect((tank.figure(0).labels ?? []).map(l => l.text)).toContainEqual(expect.stringMatching(/^\d+ litres when full$/))
+    }
+  })
+
+  it('writes a fraction as a fraction, never in words', () => {
+    // "three fifths" beside "3 lots of 8" mixed words and symbols (review,
+    // 2026-12-16): every fraction a student reads is a symbol.
+    expect(parts(1, 9)).toBe('{1/9}')
+    expect(parts(5, 12)).toBe('{5/12}')
+    const words = /\b(halfs?|halves|thirds?|quarters?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|twelfths?)\b/i
+    const problems: string[] = []
+    const drawn = new Set<string>()
+    let read = 0
+    for (const p of draws) {
+      for (const b of we.build(p)) {
+        for (const t of [...texts(b), b.label]) {
+          read++
+          if (words.test(t)) problems.push(`${b.label}: "${t}"`)
+        }
+        // A figure comes from its question's numbers: each question's once.
+        if (b.kind === 'solve' && b.figure && !drawn.has(`${b.label}|${b.start}`)) {
+          drawn.add(`${b.label}|${b.start}`)
+          for (let at = 0; at <= b.steps.length; at++) {
+            for (const l of b.figure(at).labels ?? []) if (words.test(l.text)) problems.push(`${b.label} figure: "${l.text}"`)
+          }
+        }
+      }
+      if (problems.length > 20) break
+    }
+    expect(problems.slice(0, 20)).toEqual([])
+    expect(read).toBeGreaterThan(draws.length * 30)
   })
 })
