@@ -131,17 +131,58 @@ describe('fractions of amounts: the numbers', () => {
 })
 
 describe('fractions of amounts: the wrong answers', () => {
-  it('names the three misreadings on every typed answer: one part, added, the rest (lesson 12)', () => {
+  it('names the misreadings on every typed answer: one part, added, and the rest where the question is answered (lesson 12)', () => {
+    let sums = 0
     for (const p of draws) {
       for (const b of we.build(p)) {
         for (const s of typedSteps(b)) {
           if (s.ask?.kind !== 'type') continue
           const tags = (s.ask.wrong ?? []).map(w => w.misconception)
+          // A box after "7 × 3 =" is a multiplication: the part left over is
+          // not a way to misread it. A box that answers the question is.
+          const isSum = / × \d+ = $/.test(s.ask.before)
+          if (isSum) sums++
           expect(tags, `${b.label} ${JSON.stringify(p)}`).toEqual(expect.arrayContaining([
-            'stopped_at_an_intermediate', 'added_instead_of_operating', 'answered_a_different_quantity',
+            'stopped_at_an_intermediate', 'added_instead_of_operating',
+            ...(isSum ? [] : ['answered_a_different_quantity']),
           ]))
         }
       }
+    }
+    expect(sums).toBe(draws.length)
+  })
+
+  it('finishes the faded example the way the worked ones go: the multiplication, not the answer straight off', () => {
+    // Review, 2026-12-16: the faded example asked for "n/d of a = ?", a step
+    // the worked examples never take.
+    for (const p of draws) {
+      const blocks = we.build(p)
+      const first = blocks.find(b => b.label === 'Worked example')!
+      const faded = blocks.find(b => b.label === 'Now finish one')!
+      if (first.kind !== 'solve' || faded.kind !== 'solve') throw new Error('not solves')
+      expect(faded.steps).toHaveLength(first.steps.length)
+      const typed = faded.steps[1]
+      if (typed.ask?.kind !== 'type') throw new Error('the second step is not typed')
+      // One part from the given line; the answer is n of them.
+      const one = Number(faded.steps[0].line.split(' = ')[1])
+      const n = typed.ask.answer / one
+      expect(Number.isInteger(n) && n > 1).toBe(true)
+      expect(typed.ask.before).toBe(`${one} × ${n} = `)
+      expect(typed.line).toBe(`${one} × ${n} = ${typed.ask.answer}`)
+    }
+  })
+
+  it('explains the first example the way a teacher would: what the bottom and top numbers do', () => {
+    // Review, 2026-12-16: the first example is where the idea is met.
+    for (const p of draws) {
+      const first = we.build(p).find(b => b.label === 'Worked example')!
+      if (first.kind !== 'solve') throw new Error('not a solve')
+      expect(first.explained).toBe(true)
+      expect(first.intro).toMatch(/bottom number/)
+      expect(first.intro).toMatch(/top number/)
+      expect(first.steps[0].move).toMatch(/^The bottom number is \d+, so split/)
+      expect(first.steps[1].move).toMatch(/^The top number is \d+, so we want/)
+      expect(first.after).toMatch(/divide by the bottom number .* multiply by the top number/)
     }
   })
 

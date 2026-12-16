@@ -228,14 +228,29 @@ function worked(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Worked example',
-    intro: 'Read each step and the move beside it, then show the next.',
+    // Said the way a teacher at the front of the class would say it: this is
+    // where the idea is first met, so the words carry it (review, 2026-12-16:
+    // the bare moves only made sense once the next example had been seen).
+    intro: 'A fraction tells you two things. The bottom number says how many equal parts to split '
+      + 'the amount into. The top number says how many of those parts you want. Read each step, '
+      + 'then show the next.',
     start: `Find {${n}/${d}} of ${a}`,
     figure: twoLineBar(a, n, d),
+    explained: true,
     steps: [
-      { move: `Divide by ${d} to find ${parts(1, d)}`, line: `${a} ÷ ${d} = ${one}` },
-      { move: `Multiply by ${n} for ${parts(n, d)}`, line: `${one} × ${n} = ${one * n}` },
+      {
+        move: `The bottom number is ${d}, so split the ${a} into ${d} equal parts. Each part is `
+          + `${parts(1, d)} of ${a}, and ${a} shared into ${d} is ${one}.`,
+        line: `${a} ÷ ${d} = ${one}`,
+      },
+      {
+        move: `The top number is ${n}, so we want ${n} of those parts. `
+          + `${WORD[n].replace(/^./, c => c.toUpperCase())} lots of ${one} is ${parts(n, d)} of ${a}.`,
+        line: `${one} × ${n} = ${one * n}`,
+      },
     ],
-    after: `So {${n}/${d}} of ${a} is ${one * n}.`,
+    after: `So {${n}/${d}} of ${a} is ${one * n}. Every fraction of an amount works this way: divide by `
+      + 'the bottom number to find one part, then multiply by the top number.',
   }
 }
 
@@ -269,48 +284,35 @@ function finish(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Now finish one',
-    intro: 'The first step is done for you. Type the answer.',
+    // The same two steps as the worked examples, with the second one's answer
+    // to type: the multiplication, not the question's answer straight off
+    // (review, 2026-12-16: asking for "n/d of a = ?" skipped the structure the
+    // examples had just set up). Scaffolding comes off in later parts.
+    intro: 'The first step is done for you. Work out the second.',
     start: `Find {${n}/${d}} of ${a}`,
     figure: twoLineBar(a, n, d),
     showMe: true,
     steps: [
       { move: `Divide by ${d} to find ${parts(1, d)}`, line: `${a} ÷ ${d} = ${one}` },
       {
-        move: `${parts(n, d)} is ${n} lots of ${parts(1, d)}: ${one} × ${n}`.replace(/^./, c => c.toUpperCase()),
-        line: `{${n}/${d}} of ${a} = ${answer}`,
+        move: `Multiply by ${n} for ${parts(n, d)}`,
+        line: `${one} × ${n} = ${answer}`,
         ask: {
           kind: 'type',
-          before: `{${n}/${d}} of ${a} = `,
+          before: `${one} × ${n} = `,
           answer,
           after: '',
           wrong: named(answer, [
             {
               value: one,
-              why: `${one} is ${parts(1, d)} of ${a}. The question asks for ${parts(n, d)}.`,
+              why: `${one} is ${parts(1, d)}, from the line before. ${parts(n, d).replace(/^./, c => c.toUpperCase())} `
+                + `is ${n} lots of it.`,
               misconception: 'stopped_at_an_intermediate',
             },
             {
               value: one + n,
-              why: `${one + n} is ${one} + ${n}. ${parts(n, d).replace(/^./, c => c.toUpperCase())} is `
-                + `${n} lots of ${parts(1, d)}, so multiply.`,
+              why: `${one + n} is ${one} + ${n}. The line says ${one} × ${n}: ${n} lots of ${one}.`,
               misconception: 'added_instead_of_operating',
-            },
-            {
-              value: a - answer,
-              why: `${a - answer} is the ${parts(d - n, d)} left over, not the ${parts(n, d)} asked for.`,
-              misconception: 'answered_a_different_quantity',
-            },
-            {
-              value: a * n,
-              why: `${a * n} is ${a} × ${n}: ${n} lots of the whole ${a}. Divide by ${d} too, to make `
-                + `it ${parts(n, d)}.`,
-              misconception: 'stopped_one_step_early',
-            },
-            {
-              value: a / n,
-              why: `${num(a / n)} is ${a} ÷ ${n}. The ${n} counts ${PART[d][1]}: `
-                + `${parts(1, d)} comes from dividing by ${d}.`,
-              misconception: 'fraction_operation_confused',
             },
           ]),
         },

@@ -654,6 +654,12 @@ export type Block =
        * is shown it and carries on, as the ladder does (doc 35, §4).
        */
       showMe?: boolean
+      /**
+       * Each move is the teacher's explanation of its line, a sentence or two,
+       * so it sits under the line at reading size rather than beside it as a
+       * short grey note (review, 2026-12-16: the first worked example).
+       */
+      explained?: boolean
     }
   /**
    * Someone's solution with one slip in it. The student finds the FIRST wrong

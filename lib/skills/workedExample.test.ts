@@ -5,7 +5,7 @@ import { hasInvestigation } from '../../data/investigations'
 import { skillsById } from './skillGraph'
 import { allDraws, blockDone } from './investigation'
 import {
-  fadingProblems, openSteps, partPlan, resolveWorkedExample, resolveWorkedExampleAt, shareAsked, unscaffolded,
+  fadingProblems, openSteps, resolveWorkedExample, resolveWorkedExampleAt, shareAsked, unscaffolded,
 } from './workedExample'
 import { checkBlock } from './blockRules'
 import { examplePath } from './slug'
@@ -101,16 +101,6 @@ describe('the examples fade', () => {
     expect(shareAsked(faded('f'))).toBe(0.5)
     expect(shareAsked(theirs('o'))).toBe(1)
     expect(shareAsked(slip)).toBe(1)
-  })
-
-  it('says what each part asks of the student, for the page\'s opening', () => {
-    expect(partPlan([shown('w'), faded('f'), slip, theirs('o'), alone('a')])).toEqual([
-      { label: 'w', what: 'read it through, a step at a time' },
-      { label: 'f', what: 'some of it is done: you finish it' },
-      { label: 'slip', what: 'find the mistake and say what went wrong' },
-      { label: 'o', what: 'you do every step, with some help' },
-      { label: 'a', what: 'just the question: you work it out' },
-    ])
   })
 
   it('holds every worked example to it, on every draw', () => {

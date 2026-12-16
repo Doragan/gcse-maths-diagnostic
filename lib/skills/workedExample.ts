@@ -77,23 +77,6 @@ export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
   return problems
 }
 
-/**
- * What the student does in each part, for the page's opening: what is coming,
- * before it starts (review, 2026-12-15: the page began straight on the first
- * example, with nothing to say what the page was for).
- */
-export function partPlan(blocks: readonly WorkedBlock[]): { label: string; what: string }[] {
-  return blocks.map(b => {
-    if (b.kind === 'mistake') return { label: b.label, what: 'find the mistake and say what went wrong' }
-    if (b.kind === 'compare') return { label: b.label, what: 'compare two ways of doing it' }
-    if (unscaffolded(b)) return { label: b.label, what: 'just the question: you work it out' }
-    const share = shareAsked(b)
-    if (share === 0) return { label: b.label, what: 'read it through, a step at a time' }
-    if (share < 1) return { label: b.label, what: 'some of it is done: you finish it' }
-    return { label: b.label, what: 'you do every step, with some help' }
-  })
-}
-
 /** Which step is open: every step up to the first not yet done, and none after it. */
 export function openSteps(done: readonly boolean[]): number {
   const k = done.indexOf(false)
