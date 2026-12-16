@@ -10,7 +10,7 @@ import { slugToSkillId, skillPath } from '../../../../lib/skills/slug'
 import { getWorkedExample, type ResolvedWorkedExample } from '../../../../data/workedExamples'
 import { hasBriefing } from '../../../../data/skillBriefings'
 import { blockDone } from '../../../../lib/skills/investigation'
-import { openSteps, resolveWorkedExample } from '../../../../lib/skills/workedExample'
+import { openSteps, partPlan, resolveWorkedExample } from '../../../../lib/skills/workedExample'
 import { trackEvent } from '../../../../lib/analytics'
 import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
 import { colors, font, radius, primaryButton, SITE_NAV_HEIGHT } from '../../../../lib/styles'
@@ -19,9 +19,10 @@ import { colors, font, radius, primaryButton, SITE_NAV_HEIGHT } from '../../../.
 // A worked-example stop (docs/audit/35, D3 and §4): the opening for a
 // procedure skill on the learning track.
 //
-// One page, no sections: worked examples, then a faded one, then one that is
-// all the student's, each opening once the one before it is done. Then
-// practice, where the skill is mastered by the same rule as everywhere else.
+// One page, no sections: what is coming first, then worked examples, a faded
+// one, and last the question on its own, each part opening once the one
+// before it is done. Then practice, where the skill is mastered by the same
+// rule as everywhere else.
 // Nothing here counts towards mastery and nothing is written to the database.
 //
 // The briefing is for revising (D3), so it is a quiet "before the exam" link at
@@ -120,8 +121,28 @@ export default function WorkedExamplePage() {
             <p style={styles.lead}>{prose(workedExample.lead)}</p>
           </header>
 
+          {/* What the page is for, before it starts (review, 2026-12-15: it
+              began straight on the first example). The parts come from the
+              blocks themselves, so the list can't drift from the page. */}
+          {resolved && (
+            <section style={styles.plan} aria-label="How this page works">
+              <p style={styles.planHead}>How this page works</p>
+              <p style={styles.prompt}>
+                {'You see the method worked through, then do more of it yourself each time. By the '
+                  + 'last part it is just the question, as it would be in the exam. Nothing here is marked.'}
+              </p>
+              <ol style={styles.planList}>
+                {partPlan(resolved.blocks).map((part, i) => (
+                  <li key={i} style={styles.planItem}>
+                    <strong>{part.label}</strong>{`: ${part.what}`}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           {resolved && resolved.blocks.slice(0, open).map((block, i) => (
-            <section key={i} style={styles.card} aria-label={`Step ${i + 1}: ${block.label}`}>
+            <section key={i} style={styles.card} aria-label={`Part ${i + 1}: ${block.label}`}>
               {states[i] && (
                 <BlockStep
                   block={block}
@@ -132,6 +153,7 @@ export default function WorkedExamplePage() {
                   onMove={move => onMove(i, move)}
                   prose={prose}
                   styles={styles}
+                  stepWord="step"
                 />
               )}
             </section>
@@ -139,7 +161,7 @@ export default function WorkedExamplePage() {
 
           {resolved && !allDone && open < resolved.blocks.length && (
             <p style={styles.hint}>
-              {`Step ${open} of ${resolved.blocks.length}. The next one opens when this one is done.`}
+              {`Part ${open} of ${resolved.blocks.length}. The next part opens when this one is done.`}
             </p>
           )}
 
@@ -205,6 +227,17 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px',
   },
   end: { borderColor: colors.primary },
+  plan: {
+    border: `1px solid ${colors.border}`, background: colors.cardAlt, borderRadius: radius.lg,
+    padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '8px',
+  },
+  planHead: { fontSize: font.base, fontWeight: '700', margin: 0, color: colors.textPrimary },
+  planList: {
+    // The site's reset strips list markers; the order is the point here.
+    margin: 0, paddingLeft: '22px', listStyle: 'decimal', display: 'flex', flexDirection: 'column', gap: '3px',
+    fontSize: font.base, color: colors.textSecondary, lineHeight: 1.5,
+  },
+  planItem: { paddingLeft: '2px' },
   endHead: { fontSize: font.xl, fontWeight: '700', margin: 0, color: colors.textPrimary },
   link: { color: colors.primary, fontWeight: '600', textDecoration: 'none' },
   phase: {

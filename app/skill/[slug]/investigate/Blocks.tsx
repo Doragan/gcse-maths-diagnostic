@@ -111,15 +111,21 @@ type Props = {
   onMove: (move: BlockMove) => void
   prose: (text: string) => ReactNode
   styles: Record<string, CSSProperties>
+  /**
+   * What a line of a solution is called: "Show the next step", "Which step
+   * comes next?" on the worked-example page (review, 2026-12-15); the
+   * investigations keep "line".
+   */
+  stepWord?: 'line' | 'step'
 }
 
-export default function BlockStep({ block, state, n, seed, update, onMove, prose, styles }: Props) {
+export default function BlockStep({ block, state, n, seed, update, onMove, prose, styles, stepWord }: Props) {
   return (
     <>
       <p style={styles.phase}>{n} · {block.label}</p>
       {/* pre-line: an intro may set out steps a line each (the ratio table's). */}
       <p style={{ ...styles.prompt, whiteSpace: 'pre-line' }}>{prose(block.intro)}</p>
-      {block.kind === 'solve' && <Solve {...{ block, state, seed, update, onMove, prose, styles }} />}
+      {block.kind === 'solve' && <Solve {...{ block, state, seed, update, onMove, prose, styles, stepWord }} />}
       {block.kind === 'mistake' && <Mistake {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'compare' && <Compare {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
@@ -744,12 +750,14 @@ function Line({ line, move, prose, emphasis }: {
   line: string
   move?: string
   prose: Props['prose']
-  emphasis?: 'slip' | 'given'
+  /** given: the question. slip: Jo's wrong line. drawn: the line the picture has just drawn. */
+  emphasis?: 'slip' | 'given' | 'drawn'
 }) {
   return (
     <div style={{
       ...own.line,
       ...(emphasis === 'slip' ? { background: colors.warningLight, borderColor: colors.warningBorder } : {}),
+      ...(emphasis === 'drawn' ? own.drawn : {}),
     }}>
       <span style={{ ...own.equation, fontWeight: emphasis === 'given' ? 700 : 600 }}>{prose(line)}</span>
       {move && <span style={own.move}>{prose(move)}</span>}
@@ -808,7 +816,7 @@ function NotThat({ text, prose, styles }: { text: string; prose: Props['prose'];
   )
 }
 
-function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props, 'n'> & { block: Extract<Block, { kind: 'solve' }> }) {
+function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = 'line' }: Omit<Props, 'n'> & { block: Extract<Block, { kind: 'solve' }> }) {
   const step = block.steps[state.at]
   const done = state.at >= block.steps.length
   const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0 })
@@ -847,15 +855,27 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
         const latest = state.at > 0 ? block.steps[state.at - 1].line : block.start
         return <LineBars line={latest} {...b} prose={prose} styles={styles} />
       })()}
-      {block.figure && (
-        <figure style={own.figure}>
-          <GridCanvas grid={block.figure(Math.min(state.at, block.steps.length))} value={[]} readOnly />
-        </figure>
-      )}
-
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
-        {block.steps.slice(0, state.at).map((s, k) => <Line key={k} line={s.line} move={s.move} prose={prose} />)}
+        {/* The picture INSIDE the working, between the question and its lines,
+            and the line it has just drawn marked in the shading's blue: above
+            the card, the picture and the working read as two things, and it
+            took a moment to see they were one process (review, 2026-12-15).
+            Under the question it stays put while the lines grow below it. */}
+        {block.figure && (
+          <figure style={own.figure}>
+            <GridCanvas grid={block.figure(Math.min(state.at, block.steps.length))} value={[]} readOnly />
+          </figure>
+        )}
+        {block.steps.slice(0, state.at).map((s, k) => (
+          <Line
+            key={k}
+            line={s.line}
+            move={s.move}
+            prose={prose}
+            emphasis={block.figure && k === state.at - 1 ? 'drawn' : undefined}
+          />
+        ))}
         {step?.ask?.kind === 'type' && (
           <div style={own.line}>
             <span style={{ ...own.equation, fontWeight: 600 }}>
@@ -877,13 +897,13 @@ function Solve({ block, state, seed, update, onMove, prose, styles }: Omit<Props
 
       {step && !step.ask && (
         <div style={styles.row}>
-          <button style={{ ...primaryButton, width: 'auto' }} onClick={advance}>Show the next line</button>
+          <button style={{ ...primaryButton, width: 'auto' }} onClick={advance}>{`Show the next ${stepWord}`}</button>
         </div>
       )}
 
       {step?.ask?.kind === 'choose' && (
         <>
-          <p style={styles.prompt}>Which line comes next?</p>
+          <p style={styles.prompt}>{`Which ${stepWord} comes next?`}</p>
           <div style={styles.choices}>
             {lineOptions(step, `${seed}|${state.at}`).map((o, k) => {
               const tried = state.tried.includes(k)
@@ -1159,8 +1179,10 @@ const own: Record<string, CSSProperties> = {
   },
   times: { display: 'inline-flex', gap: '4px', alignItems: 'center', whiteSpace: 'nowrap' },
   bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },
-  /** A solve block's own figure: a bar model is wide, so wider than the equation bars. */
-  figure: { margin: 0, width: '100%', maxWidth: '560px', alignSelf: 'center' },
+  /** A solve block's own figure, inside the working card. */
+  figure: { margin: '2px 0 4px', width: '100%', maxWidth: '400px', alignSelf: 'center' },
+  /** The line the figure has just drawn: the bar model's shaded blue, lightly. */
+  drawn: { background: '#eff6ff', borderColor: '#bfdbfe' },
   /**
    * Tall enough for a stacked fraction whatever the line: a caption that grew
    * for x/4 and shrank back changed the figure's height between steps, and

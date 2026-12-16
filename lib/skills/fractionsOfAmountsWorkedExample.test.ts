@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  fractionsOfAmountsWorkedExample as we, FRACTION_SETS, fractionBar, parts,
+  fractionsOfAmountsWorkedExample as we, AX, FRACTION_SETS, backwardsBar, fractionBar, parts,
 } from '../../data/workedExamples/fractionsOfAmounts'
 import type { WorkedBlock } from '../../data/workedExamples'
 import type { SolveStep } from '../../data/investigations/types'
@@ -76,16 +76,19 @@ describe('fractions of amounts: the numbers', () => {
         const amount = /\d+/.exec(b.start.replace(/\{\d+\/\d+\}/, ''))
         if (!frac || !amount) continue
         const [n, d, a] = [Number(frac[1]), Number(frac[2]), Number(amount[0])]
+        // Run backwards, the number given is the n parts and the whole is asked for.
+        const expected = b.label === 'Working backwards' ? (a / n) * d : (a * n) / d
         for (const s of typedSteps(b)) {
           if (s.ask?.kind === 'type') {
-            expect(s.ask.answer, `${b.label} ${JSON.stringify(p)}`).toBe((a * n) / d)
+            expect(s.ask.answer, `${b.label} ${JSON.stringify(p)}`).toBe(expected)
             checked++
           }
         }
       }
     }
-    // Two typed answers a draw: the faded example's and the student's own.
-    expect(checked).toBe(draws.length * 2)
+    // Four typed answers a draw: the faded example's, the student's own, the
+    // one run backwards and the question alone.
+    expect(checked).toBe(draws.length * 4)
   })
 
   it('writes every fraction in its simplest form, with one part a whole number', () => {
@@ -108,8 +111,13 @@ describe('fractions of amounts: the numbers', () => {
         seen.set(v, k)
       })
     }
-    const { S1, S2, S3, S4, S5 } = FRACTION_SETS
-    for (const [n, d, a] of [...S1, ...S3, ...S5]) sameTwice(`${n}/${d} of ${a}`, [n, d, a, a / d, (a / d) * n])
+    const { S1, S2, S3, S4, S5, S6, S7 } = FRACTION_SETS
+    for (const [n, d, a] of [...S6]) {
+      // Children, one part, everyone, the adults, and the two wrong ways round.
+      const one = a / n
+      sameTwice(`${n}/${d} are ${a} children`, [n, d, a, one, one * d, one * (d - n), a / d, (a * n) / d])
+    }
+    for (const [n, d, a] of [...S1, ...S3, ...S5, ...S7]) sameTwice(`${n}/${d} of ${a}`, [n, d, a, a / d, (a / d) * n])
     for (const [n, d, a] of S2) {
       const one = a / d
       sameTwice(`${n}/${d} of ${a} walk`, [n, d, a, one, one * n, a - one * n, d - n])
@@ -145,7 +153,8 @@ describe('fractions of amounts: the wrong answers', () => {
         for (const s of b.steps) {
           if (s.ask?.kind === 'type') {
             for (const w of s.ask.wrong ?? []) {
-              if (!w.why.startsWith(`${fmt(w.value)} `)) problems.push(`${b.label}: "${w.why}" for ${w.value}`)
+              // Money keeps its pound sign: "£9 is one eighth…".
+              if (!w.why.startsWith(`${fmt(w.value)} `) && !w.why.startsWith(`£${fmt(w.value)} `)) problems.push(`${b.label}: "${w.why}" for ${w.value}`)
             }
           }
           if (s.ask?.kind === 'choose') {
@@ -199,9 +208,13 @@ describe('fractions of amounts: the bar model', () => {
   it('fits one part\'s value inside its part, however many parts', () => {
     for (const [name, sets] of Object.entries(FRACTION_SETS)) {
       for (const [n, d, a] of sets) {
-        const grid = fractionBar({ total: a, n, d, stage: 1 })
-        const width = 72 / d
-        const inParts = (grid.labels ?? []).filter(l => l.text === fmt(a / d))
+        // Run backwards, the number in the set is the n parts, not the whole.
+        const grid = name === 'S6'
+          ? backwardsBar({ part: a, n, d, stage: 1, unit: 'people', shadedName: 'children' })
+          : fractionBar({ total: a, n, d, stage: 1 })
+        const one = name === 'S6' ? a / n : a / d
+        const width = AX.max / d
+        const inParts = (grid.labels ?? []).filter(l => l.text === fmt(one))
         expect(inParts, `${name}: one part's value in each of the ${d} parts`).toHaveLength(d)
         for (const l of inParts) {
           expect(labelExtent(l.text).width * k, `${name} ${l.text} in a ${d}th`).toBeLessThan(width)
@@ -224,14 +237,27 @@ describe('fractions of amounts: the bar model', () => {
     expect(words(3)).toContain('three fifths do not = 21')
   })
 
+  it('knows the parts and not the whole, run backwards, until the last line', () => {
+    const at = (stage: 0 | 1 | 2) => backwardsBar({ part: 20, n: 2, d: 5, stage, unit: 'people', shadedName: 'children' })
+    const words = (stage: 0 | 1 | 2) => (at(stage).labels ?? []).map(l => l.text)
+    expect(words(0)).toEqual(['? people', 'two fifths children = 20'])
+    expect(at(0).background).toContain('<line')
+    expect(words(1).filter(t => t === '10')).toHaveLength(5)
+    expect(words(1)).toContain('? people')
+    expect(words(2)).toContain('50 people')
+  })
+
   it('draws the answer on the last line of every solution that has a figure', () => {
+    const seen = new Set<string>()
     for (const p of draws) {
       for (const b of we.build(p)) {
-        if (b.kind !== 'solve' || !b.figure) continue
+        if (b.kind !== 'solve' || !b.figure || seen.has(`${b.label}|${b.start}`)) continue
+        seen.add(`${b.label}|${b.start}`)
         const last = b.steps[b.steps.length - 1]
         const answer = last.ask?.kind === 'type' ? last.ask.answer : Number(last.line.split(' = ').pop())
         const labels = (b.figure(b.steps.length).labels ?? []).map(l => l.text)
-        expect(labels.some(t => t.endsWith(`= ${fmt(answer)}`)), `${b.label} ${JSON.stringify(p)}: ${labels.join(' | ')}`)
+        // "three fifths = 24", or the whole found: "50 people".
+        expect(labels.some(t => t.endsWith(`= ${fmt(answer)}`) || t.startsWith(`${fmt(answer)} `)), `${b.label} ${JSON.stringify(p)}: ${labels.join(' | ')}`)
           .toBe(true)
       }
     }

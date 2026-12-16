@@ -15,9 +15,12 @@ import type { WorkedBlock, WorkedExample } from './types'
 // The picture is the paper's: a bar model, the whole cut into the fraction's
 // equal parts with one part's value in every part, moving on with the working.
 //
-// Five steps, fading: two worked, one where the student finishes, Jo's slip
-// to find, then one that is all theirs. The numbers are drawn per visit, and
-// lib/skills/workedExample.test.ts walks every draw: every line's sum true, and
+// Seven parts, fading: two worked, one where the student finishes, Jo's slip
+// to find, one that is all theirs with choices to help, the same idea run
+// backwards (the part is given, the whole is asked for), and last the question
+// alone with nothing but an answer box (review, 2026-12-15: every question had
+// some scaffolding, and they were all built the same way). The numbers are
+// drawn per visit, and the tests walk every draw: every line's sum true, and
 // no number standing for two different things (lesson 6 — a part worth 5 when
 // 5 parts are left reads as one number, not two).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -49,7 +52,11 @@ const num = (v: number) => fmt(v)
 
 // ─── The bar model ───────────────────────────────────────────────────────────
 
-const AX: RenderedAxis = { min: 0, max: 72, step: 6, label: '' }
+// Eight cells wide: the bar sits inside the working card, and on a phone a
+// wider axis drew its numbers at under 8px (review, 2026-12-15). At eight
+// cells they are about 11px there, and the figure's 400px cap keeps them the
+// size they were on a desktop.
+export const AX: RenderedAxis = { min: 0, max: 48, step: 6, label: '' }
 const AY: RenderedAxis = { min: 0, max: 24, step: 6, label: '' }
 const BAR_Y = 10
 const BAR_H = 6
@@ -121,6 +128,50 @@ export function fractionBar(opts: {
   })
 }
 
+/**
+ * The bar for a question run backwards: the parts known from the start, cut
+ * and shaded, with the whole a question mark. Then one part's value in every
+ * part (1), then the whole (2).
+ */
+export function backwardsBar(opts: {
+  part: number
+  n: number
+  d: number
+  stage: 0 | 1 | 2
+  unit: string
+  shadedName: string
+}): RenderedGrid {
+  const { part, n, d, stage } = opts
+  const w = AX.max / d
+  const one = part / n
+  const appear = (s: 0 | 1 | 2) => (s > 0 && stage === s ? NEW_AT : undefined)
+  const shaded = `${parts(n, d)} ${opts.shadedName} = ${num(part)}`
+  const labels: GridLabel[] = [
+    {
+      x: AX.max / 2, y: BAR_Y + BAR_H, dy: -6,
+      text: stage >= 2 ? `${num(one * d)} ${opts.unit}` : `? ${opts.unit}`,
+      appear: appear(2),
+    },
+    { x: fitLabel((n * w) / 2, shaded, AX), y: BAR_Y, text: shaded, dy: 16 },
+  ]
+  if (stage >= 1) {
+    for (let k = 0; k < d; k++) {
+      labels.push({ x: (k + 0.5) * w, y: BAR_Y + BAR_H / 2, text: num(one), dy: 4, appear: appear(1) })
+    }
+  }
+  return barModelGrid({
+    x: AX,
+    y: AY,
+    bars: [{
+      y: BAR_Y,
+      height: BAR_H,
+      pieces: [{ from: 0, to: AX.max, fill: 'empty' }, { from: 0, to: n * w, fill: 'shaded' }],
+      dividers: Array.from({ length: d + 1 }, (_, k) => k * w),
+    }],
+    labels,
+  })
+}
+
 /** The bar for a two-line block: the whole, cut, then shaded. */
 const twoLineBar = (total: number, n: number, d: number, unit?: string) => (at: number) => {
   const stage = Math.min(at, 2) as BarStage
@@ -147,6 +198,16 @@ const S4 = [[2, 3, 45], [3, 4, 60], [2, 5, 30], [3, 5, 45]] as const
 /** [n, d, litres]: a tank n/d full. */
 const S5 = [[5, 12, 72], [3, 8, 72], [5, 9, 63], [3, 10, 90]] as const
 
+/**
+ * [n, d, children]: n/d of the people at a concert are children; how many
+ * people? The children a multiple of d as well as n, so the fraction applied
+ * the wrong way (children × n/d) is a whole number to name.
+ */
+const S6 = [[2, 5, 20], [3, 5, 30], [3, 7, 42], [2, 7, 28]] as const
+
+/** [n, d, pounds]: Sam saves n/d of what he earns. */
+const S7 = [[5, 8, 72], [4, 7, 84], [3, 5, 85], [2, 9, 72]] as const
+
 /** A wrong number worth naming, when it can be typed exactly and is not the answer or named already. */
 type Named = { value: number; why: string; misconception: string }
 function named(answer: number, list: readonly Named[]): Named[] {
@@ -167,7 +228,7 @@ function worked(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Worked example',
-    intro: 'Read each line and the move beside it, then show the next.',
+    intro: 'Read each step and the move beside it, then show the next.',
     start: `Find {${n}/${d}} of ${a}`,
     figure: twoLineBar(a, n, d),
     steps: [
@@ -185,7 +246,7 @@ function theRest(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Worked example: the rest',
-    intro: 'Questions often ask for the part that is left. Read each line, then show the next.',
+    intro: 'Questions often ask for the part that is left. Read each step, then show the next.',
     start: `${a} students. {${n}/${d}} of them walk to school. How many do not walk?`,
     figure: at => fractionBar({
       total: a, n, d, stage: Math.min(at, 3) as BarStage, fresh: Math.min(at, 3) as BarStage,
@@ -208,7 +269,7 @@ function finish(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Now finish one',
-    intro: 'The first line is done for you. Type the answer.',
+    intro: 'The first step is done for you. Type the answer.',
     start: `Find {${n}/${d}} of ${a}`,
     figure: twoLineBar(a, n, d),
     showMe: true,
@@ -267,7 +328,7 @@ function jo(p: Params): WorkedBlock {
   return {
     kind: 'mistake',
     label: 'Spot the mistake',
-    intro: `Jo was asked to find {${n}/${d}} of ${a}. Which is the first line that is wrong?`,
+    intro: `Jo was asked to find {${n}/${d}} of ${a}. Which is the first step that is wrong?`,
     start: `Find {${n}/${d}} of ${a}`,
     lines: [
       { move: `Divide by ${n}`, line: `${a} ÷ ${n} = ${num(jo1)}` },
@@ -310,7 +371,7 @@ function own(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'All of it this time: choose the first line, then type the answer.',
+    intro: 'All of it this time: choose the first step, then type the answer.',
     start: `A tank holds ${a} litres. It is {${n}/${d}} full. How many litres are in the tank?`,
     figure: twoLineBar(a, n, d, 'litres'),
     showMe: true,
@@ -382,6 +443,152 @@ function own(p: Params): WorkedBlock {
   }
 }
 
+function backwards(p: Params): WorkedBlock {
+  const [n, d, part] = S6[p.s6]
+  const one = part / n
+  const whole = one * d
+  const Whole = parts(d, d).replace(/^./, c => c.toUpperCase())
+  return {
+    kind: 'solve',
+    label: 'Working backwards',
+    intro: 'This time the question gives the part and asks for the whole. Choose the first step, '
+      + 'then type the answer.',
+    start: `{${n}/${d}} of the people at a concert are children. There are ${part} children. `
+      + 'How many people are at the concert?',
+    figure: at => backwardsBar({
+      part, n, d, stage: Math.min(at, 2) as 0 | 1 | 2, unit: 'people', shadedName: 'children',
+    }),
+    showMe: true,
+    steps: [
+      {
+        move: `${parts(n, d).replace(/^./, c => c.toUpperCase())} are ${part}, so divide by ${n} for `
+          + parts(1, d),
+        line: `${part} ÷ ${n} = ${one}`,
+        ask: {
+          kind: 'choose',
+          wrong: [
+            {
+              line: `${part} ÷ ${d} = ${num(part / d)}`,
+              why: `${num(part / d)} is ${part} ÷ ${d}: ${parts(1, d)} of ${part}. But ${part} isn't the `
+                + `whole. It is ${parts(n, d)} already.`,
+              misconception: 'part_used_as_whole',
+            },
+            {
+              line: `${part} × ${n} = ${part * n}`,
+              why: `${part * n} is ${part} × ${n}. ${parts(1, d).replace(/^./, c => c.toUpperCase())} is `
+                + `less than ${parts(n, d)}, so divide.`,
+              misconception: 'divided_the_wrong_way_round',
+            },
+          ],
+        },
+      },
+      {
+        move: `${Whole} make the whole: ${one} × ${d}`,
+        line: `People at the concert = ${whole}`,
+        ask: {
+          kind: 'type',
+          before: 'People at the concert = ',
+          answer: whole,
+          after: '',
+          wrong: named(whole, [
+            {
+              value: one,
+              why: `${one} is ${parts(1, d)} of the people. The whole is ${parts(d, d)}.`,
+              misconception: 'stopped_at_an_intermediate',
+            },
+            {
+              value: one + d,
+              why: `${one + d} is ${one} + ${d}. ${Whole} is ${d} lots of ${parts(1, d)}, so multiply.`,
+              misconception: 'added_instead_of_operating',
+            },
+            {
+              value: whole - part,
+              why: `${whole - part} is the ${parts(d - n, d)} who are not children. The question asks `
+                + 'for everyone.',
+              misconception: 'answered_a_different_quantity',
+            },
+            {
+              value: (part * n) / d,
+              why: `${num((part * n) / d)} is ${parts(n, d)} of ${part}. The ${part} children are `
+                + `${parts(n, d)} already: work back to the whole.`,
+              misconception: 'part_used_as_whole',
+            },
+            {
+              value: part * d,
+              why: `${part * d} is ${part} × ${d}: that takes ${part} as ${parts(1, d)}. It is `
+                + `${parts(n, d)}, so divide by ${n} first.`,
+              misconception: 'stopped_one_step_early',
+            },
+          ]),
+        },
+      },
+    ],
+    after: `There are ${whole} people at the concert. Check: ${parts(1, d)} of ${whole} is ${one}, `
+      + `so ${parts(n, d)} is ${part}.`,
+  }
+}
+
+function alone(p: Params): WorkedBlock {
+  // s6 draws this set too: the tests walk every draw, and a seventh parameter
+  // made that 16,384 of them, too slow to walk. Each block reads only its own set.
+  const [n, d, a] = S7[p.s6]
+  const one = a / d
+  const answer = one * n
+  return {
+    kind: 'solve',
+    label: 'On your own',
+    intro: 'Just the question this time. Work it out, on paper if it helps, and type the answer.',
+    start: `Sam earns £${a}. He saves {${n}/${d}} of it. How much does he save?`,
+    showMe: true,
+    steps: [
+      {
+        // The method without its numbers: any wrong answer nobody named is
+        // answered with the move, so the working itself would give the answer
+        // away. The working is in `after`, once the answer is in.
+        move: `Find ${parts(1, d)} of what he earns first, then ${parts(n, d)}`,
+        line: `Sam saves £${answer}`,
+        ask: {
+          kind: 'type',
+          before: 'Sam saves £',
+          answer,
+          after: '',
+          wrong: named(answer, [
+            {
+              value: one,
+              why: `£${one} is ${parts(1, d)} of £${a}. He saves ${parts(n, d)}.`,
+              misconception: 'stopped_at_an_intermediate',
+            },
+            {
+              value: one + n,
+              why: `£${one + n} is ${one} + ${n}. ${parts(n, d).replace(/^./, c => c.toUpperCase())} is `
+                + `${n} lots of ${parts(1, d)}, so multiply.`,
+              misconception: 'added_instead_of_operating',
+            },
+            {
+              value: a - answer,
+              why: `£${a - answer} is the ${parts(d - n, d)} he doesn't save. The question asks what he saves.`,
+              misconception: 'answered_a_different_quantity',
+            },
+            {
+              value: a * n,
+              why: `£${a * n} is ${a} × ${n}: ${n} lots of everything he earns. Divide by ${d} too, to `
+                + `make it ${parts(n, d)}.`,
+              misconception: 'stopped_one_step_early',
+            },
+            {
+              value: a / n,
+              why: `£${num(a / n)} is ${a} ÷ ${n}. The ${n} counts ${PART[d][1]}: `
+                + `${parts(1, d)} comes from dividing by ${d}.`,
+              misconception: 'fraction_operation_confused',
+            },
+          ]),
+        },
+      },
+    ],
+    after: `Sam saves £${answer}: ${a} ÷ ${d} = ${one} for ${parts(1, d)}, and ${one} × ${n} = ${answer}.`,
+  }
+}
+
 // ─── The worked example ──────────────────────────────────────────────────────
 
 export const fractionsOfAmountsWorkedExample: WorkedExample = {
@@ -390,13 +597,16 @@ export const fractionsOfAmountsWorkedExample: WorkedExample = {
   lead: 'A fraction of an amount is a number of its equal parts. It is on almost every paper, '
     + 'often as the first step of a longer question: a share, the part of a class left over, '
     + 'how full a tank is.',
-  invite: 'you see the method done twice, then do more of it yourself each time.',
+  invite: 'you see the method done twice, then do more of it yourself each time, until the last one is all yours.',
   underConstruction: 'This page is new and still being reviewed, so it may change.',
   parameters: {
-    values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3], s5: [0, 1, 2, 3] },
+    values: {
+      s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3], s4: [0, 1, 2, 3], s5: [0, 1, 2, 3],
+      s6: [0, 1, 2, 3],
+    },
   },
-  build: p => [worked(p), theRest(p), finish(p), jo(p), own(p)],
+  build: p => [worked(p), theRest(p), finish(p), jo(p), own(p), backwards(p), alone(p)],
 }
 
 /** For the tests: the number sets, so every one can be checked for coincidences. */
-export const FRACTION_SETS = { S1, S2, S3, S4, S5 } as const
+export const FRACTION_SETS = { S1, S2, S3, S4, S5, S6, S7 } as const
