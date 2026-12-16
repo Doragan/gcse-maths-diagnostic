@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-  functionMachinesInvestigation as inv, S1, S2, S3, S4, S1_DOMAIN, S2_DOMAIN, S3_DOMAIN, backwardsTraps, missingTraps,
+  functionMachinesInvestigation as inv, S1, S2, S3, S4, S1_DOMAIN, S2_DOMAIN, backwardsTraps, missingTraps,
 } from '../../data/investigations/functionMachines'
-import { allDraws, controlValues, markTyped } from './investigation'
+import { allDraws, markTyped } from './investigation'
 import {
   apply, arrivals, expressions, fmt, inputFor, inverse, machineGrid, machineLayout, MACHINE_WIDTH, run, runBack,
   type Op,
@@ -271,13 +271,10 @@ describe('section 2: backwards', () => {
 
 
 describe('section 3: the missing box', () => {
-  it('has only the missing number make the output, of every number a student can put in the box', () => {
+  it('uses three different numbers, and never puts the answer on the page', () => {
     const problems: string[] = []
     for (const [x, k, b] of S3) {
       const y = x * k + b
-      for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
-        if ((x * v + b === y) !== (v === k)) problems.push(`${[x, k, b]}: × ${v}`)
-      }
       if (new Set([x, k, b]).size !== 3) problems.push(`${[x, k, b]}: two givens the same`)
       if (k === y || k === y - b) problems.push(`${[x, k, b]}: the answer is a number on the page`)
     }
@@ -314,62 +311,22 @@ describe('section 3: the missing box', () => {
     expectNone(problems)
   })
 
-  it('keeps the rule shut until the box that works has been tried, and one that does not', () => {
-    for (const [i, s] of stages(2).entries()) {
-      const [, k] = S3[i]
-      const c = s.control!
-      expect(c.coverage([10, 1])).not.toBeNull()
-      expect(c.coverage([k])).not.toBeNull()
-      expect(c.coverage([k, k])).not.toBeNull()
-      expect(c.coverage([10, k])).toBeNull()
-    }
-  })
-
-  it('tables every number a student can put in the box, and says yes only for the missing one', () => {
+  it('has no try-it: the working goes back from the output to the gap, then to the box', () => {
     const problems: string[] = []
     for (const [i, s] of stages(2).entries()) {
       const [x, k, b] = S3[i]
-      const c = s.control!
-      for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
-        const row = c.row!(v)
-        const want = [`× ${fmt(v)}`, fmt(x * v), fmt(x * v + b), v === k ? 'yes' : 'no']
-        if (row.join('|') !== want.join('|')) problems.push(`${s.ask}: ${row.join('|')}`)
-      }
-      if (c.label!(-5) !== '× −5') problems.push(`${s.ask}: label ${c.label!(-5)}`)
-      if (!c.hint.includes(fmt(S3_DOMAIN.min)) || S3_DOMAIN.min >= 0) problems.push(`${s.ask}: no negatives`)
-      if (c.suggest!.includes(k)) problems.push(`${s.ask}: a suggestion is the answer`)
-      if (c.found!([10, k]).indexOf(`× ${k}`) < 0) problems.push(`${s.ask}: found does not name × ${k}`)
-    }
-    expectNone(problems)
-  })
-
-  it('works the output back to the gap, under the missing box, with no box of its own there', () => {
-    const problems: string[] = []
-    for (const [i, s] of stages(2).entries()) {
-      const [x, , b] = S3[i]
-      const y = run([times(S3[i][1]), plus(b)], x)[2]
-      const g = s.control!.render!([10], 0)
-      const labels = g.labels ?? []
-      const at = (text: string) => labels.filter(l => l.text === text).map(l => l.x)
-      // The number out of the student's box, and the number the output works back to, one over the other.
-      const [over] = at(fmt(10 * x))
-      const [under] = at(fmt(y - b))
-      if (over === undefined || under === undefined || Math.abs(over - under) > 1e-6) {
-        problems.push(`${s.ask}: gap ${under} not under ${over}`)
-      }
-      // Three boxes (the student's two, and − b), five arrows: the hidden box draws nothing.
-      const rects = (g.background ?? '').match(/<rect/g)?.length
-      const heads = (g.background ?? '').match(/<polygon/g)?.length
-      if (rects !== 3 || heads !== 5) problems.push(`${s.ask}: ${rects} boxes, ${heads} arrows`)
-      if (!labels.some(l => l.text === `− ${b}`)) problems.push(`${s.ask}: no − ${b} box`)
-      if (labels.some(l => l.text === '')) problems.push(`${s.ask}: an empty label`)
+      const y = x * k + b
+      if (s.control || s.observe) problems.push(`${s.ask}: still has a try-it`)
+      const [back, box] = s.predict!.explain
+      if (!back.includes(`${y} − ${b} = ${y - b}`)) problems.push(`${s.ask}: "${back}" does not reach the gap`)
+      if (!box.includes(`${y - b} ÷ ${x} = ${k}`)) problems.push(`${s.ask}: "${box}" does not find the box`)
     }
     expectNone(problems)
   })
 })
 
 describe('section 4: letters in', () => {
-  it('offers the bracket as the answer, and two wrong expressions that really differ from it', () => {
+  it('offers the expression as the answer, and two wrong expressions that really differ from it', () => {
     const problems: string[] = []
     for (const s of stages(3)) {
       const on = s.predict!.on
@@ -395,20 +352,29 @@ describe('section 4: letters in', () => {
     }
   })
 
-  it('draws both orders for every pair of boxes a student can set, and refuses multiplying by 1', () => {
+  it('has no try-it: the working builds the expression box by box', () => {
     const problems: string[] = []
-    for (const s of stages(3).slice(0, 1)) {
-      const c = s.control!
-      const values = controlValues(c)
-      for (const v of values) {
-        const [, mf, pf] = c.row!(v)
-        if (mf.includes('(') || !pf.includes('(')) problems.push(`${v}: ${mf} / ${pf}`)
-      }
-      expect(c.valid!(100 + 5)).toMatch(/Multiplying by 1/)
-      expect(c.valid!(300 + 5)).toBeNull()
-      expect(values.length).toBe(11 * 12)
+    for (const [k, s] of stages(3).entries()) {
+      const [a, b] = S4[k]
+      if (s.control || s.observe) problems.push(`${s.ask}: still has a try-it`)
+      const [first, second] = s.predict!.explain
+      if (!first.includes(`n + ${b}`) || !second.includes(`${a}(n + ${b})`)) problems.push(`${s.ask}: ${first} / ${second}`)
     }
     expectNone(problems)
+  })
+
+  it('states a rule about what the expression gives, not about brackets', () => {
+    for (const s of stages(3)) {
+      const c = s.conclude!
+      expect(c.slots).toHaveLength(1)
+      expect(c.slots[0].options[c.slots[0].correct]).toBe('the same output as the machine')
+      expect([...c.sentence, ...c.slots[0].options].join(' ')).not.toMatch(/bracket/)
+    }
+  })
+
+  it('checks with the typed question whose machine order varies, not the one that was always + then ×', () => {
+    const ids = stages(3).map(s => s.check?.[0]?.questionId)
+    expect(new Set(ids)).toEqual(new Set(['7f1e08a3-24aa-4915-99a9-e6b82a60277e']))
   })
 })
 
