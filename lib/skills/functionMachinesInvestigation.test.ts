@@ -367,7 +367,7 @@ describe('section 4: letters in', () => {
     for (const s of stages(3)) {
       const c = s.conclude!
       expect(c.slots).toHaveLength(1)
-      expect(c.slots[0].options[c.slots[0].correct]).toBe('the same output as the machine')
+      expect(c.slots[0].options[c.slots[0].correct]).toBe('the same answer')
       expect([...c.sentence, ...c.slots[0].options].join(' ')).not.toMatch(/bracket/)
     }
   })

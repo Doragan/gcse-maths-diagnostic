@@ -566,10 +566,10 @@ function stageLetters(p: Params): Stage {
     figure: machineGrid([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
     axes: axesFor([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
     conclude: {
-      sentence: ['Put a number in place of n, and the expression gives ', '.'],
+      sentence: ['Whatever number n stands for, the expression and the machine give ', '.'],
       slots: [
         {
-          options: ['the same output as the machine', 'a different output from the machine'],
+          options: ['the same answer', 'different answers'],
           correct: 0,
           diagnosis: [
             '',
@@ -579,9 +579,9 @@ function stageLetters(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: `${e} is the machine on one line: add ${b} to n, then multiply all of it by ${a}. Whatever number `
-        + 'replaces n, working the expression out does those boxes in that order, so it lands where the machine '
-        + 'would.',
+      because: `${e} is the machine on one line: add ${b} to n, then multiply all of it by ${a}. Working out the `
+        + 'expression does the same boxes in the same order, so whatever n stands for, it comes to the same answer as '
+        + 'the machine.',
     },
     naming: {
       term: 'an expression',
