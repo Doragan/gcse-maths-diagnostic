@@ -22,7 +22,7 @@ import { writeFileSync } from 'fs'
 // INSERT only — a row that already exists is the reviewer's, edits and all.
 //
 //   npx tsx scripts/draft-function-machines.ts            write JSON only
-//   npx tsx scripts/draft-function-machines.ts --insert   also insert A–C as drafts
+//   npx tsx scripts/draft-function-machines.ts --insert   also insert A–D as drafts (any that exist are skipped)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const base = {
@@ -235,7 +235,124 @@ const QC = {
   ],
 }
 
-const QUESTIONS = [QA, QB, QC]
+// ─── D: the expression, typed, in any order ──────────────────────────────────
+// Replaces C as section 4's check. C always added first, so its answer was
+// always the one with the bracket, and a retry could be answered by its shape
+// (review, 2026-12-16). Here the parameter o picks the machine's order, so the
+// answer is sometimes a(n + b), sometimes an + b, and with − as well; and it is
+// typed, which the equivalence grader (#398) now marks: a(n + b) also takes
+// an + ab. [a, b]: a ≥ 2, a ≠ b.
+const SD = [[3, 4], [5, 2], [4, 7], [2, 9], [6, 5]] as const
+const dd = pickFrom(SD)
+const DA = dd(0)
+const DB = dd(1)
+/** A JavaScript string expression from literal text and template values. */
+const js = (...parts: (string | { v: string })[]) =>
+  parts.map(p => (typeof p === 'string' ? JSON.stringify(p) : `(${p.v})`)).join(' + ')
+const V = (e: string) => ({ v: e })
+/** One of four, by the machine's order o: + then ×, × then +, − then ×, × then −. */
+const byO = (xs: readonly string[]) => `{{[${xs.join(', ')}][o]}}`
+const A_ = V(DA)
+const B_ = V(DB)
+const AB_ = V(`${DA}*${DB}`)
+/** The four orders' expressions, with the minus as typed (-) or as printed (−). */
+const forms = (m: string) => ({
+  answer: [js(A_, '(n + ', B_, ')'), js(A_, 'n + ', B_), js(A_, `(n ${m} `, B_, ')'), js(A_, `n ${m} `, B_)],
+  /** The boxes the other way round. */
+  swapped: [js(A_, 'n + ', B_), js(A_, '(n + ', B_, ')'), js(A_, `n ${m} `, B_), js(A_, `(n ${m} `, B_, ')')],
+  /** Only the first box done. */
+  firstOnly: [js('n + ', B_), js(A_, 'n'), js(`n ${m} `, B_), js(A_, 'n')],
+  /** Adding where a box multiplies. */
+  added: [js('n + ', B_, ' + ', A_), js('n + ', A_, ' + ', B_), js(`n ${m} `, B_, ' + ', A_), js('n + ', A_, ` ${m} `, B_)],
+})
+const TYPED = forms('-')
+const SHOWN = forms('−')
+/** The trap's own expression as printed, opening its response. */
+const shown = (k: 'swapped' | 'firstOnly' | 'added') => V(`[${SHOWN[k].join(', ')}][o]`)
+
+const QD = {
+  ...base,
+  id: '7f1e08a3-24aa-4915-99a9-e6b82a60277e',
+  parameters: {
+    s: { type: 'integer', min: 0, max: SD.length - 1 },
+    o: { type: 'integer', min: 0, max: 3 },
+  },
+  difficulty: 2,
+  question_type: 'numeric',
+  answer_type: 'expression',
+  tolerance: null,
+  question_template: machineSvg(
+    '<tspan font-style="italic">n</tspan>',
+    byO([js('+ ', B_), js('× ', A_), js('− ', B_), js('× ', A_)]),
+    byO([js('× ', A_), js('+ ', B_), js('× ', A_), js('− ', B_)]),
+    '?',
+  )
+    + '<p>The input to this function machine is <em>n</em>. '
+    + byO([
+      js('It adds ', B_, ', then multiplies by ', A_, '.'),
+      js('It multiplies by ', A_, ', then adds ', B_, '.'),
+      js('It takes away ', B_, ', then multiplies by ', A_, '.'),
+      js('It multiplies by ', A_, ', then takes away ', B_, '.'),
+    ])
+    + '</p><p>Write an expression for the output.</p>',
+  answer_template: byO(TYPED.answer),
+  explanation: byO([
+    js('The first box adds ', B_, ': n + ', B_, '.<br>The second box multiplies all of that by ', A_,
+      ', so it needs a bracket: ', A_, '(n + ', B_, ').<br>Multiplied out, that is ', A_, 'n + ', AB_,
+      ', which is also right.'),
+    js('The first box multiplies n by ', A_, ': ', A_, 'n.<br>The second box adds ', B_, ' to that: ', A_, 'n + ', B_,
+      '.<br>No bracket: only n was multiplied, before the ', B_, ' was added.'),
+    js('The first box takes away ', B_, ': n − ', B_, '.<br>The second box multiplies all of that by ', A_,
+      ', so it needs a bracket: ', A_, '(n − ', B_, ').<br>Multiplied out, that is ', A_, 'n − ', AB_,
+      ', which is also right.'),
+    js('The first box multiplies n by ', A_, ': ', A_, 'n.<br>The second box takes away ', B_, ': ', A_, 'n − ', B_,
+      '.<br>No bracket: only n was multiplied, before the ', B_, ' was taken away.'),
+  ]),
+  traps: [
+    {
+      answer_template: byO(TYPED.swapped),
+      misconception: 'steps_in_wrong_order',
+      response: byO([
+        js(shown('swapped'), ' multiplies n by ', A_, ' first, then adds ', B_,
+          ': the boxes the other way round. Here the ', B_, ' is added first, so it is multiplied too.'),
+        js(shown('swapped'), ' adds ', B_, ' first, then multiplies all of it: the boxes the '
+          + 'other way round. Here n is multiplied by ', A_, ' before the ', B_, ' is added, so the ', B_,
+          ' is not multiplied.'),
+        js(shown('swapped'), ' multiplies n by ', A_, ' first, then takes away ', B_,
+          ': the boxes the other way round. Here the ', B_, ' is taken away first, so it is multiplied too.'),
+        js(shown('swapped'), ' takes away ', B_, ' first, then multiplies all of it: the boxes '
+          + 'the other way round. Here n is multiplied by ', A_, ' before the ', B_, ' is taken away, so the ', B_,
+          ' is not multiplied.'),
+      ]),
+    },
+    {
+      answer_template: byO(TYPED.firstOnly),
+      misconception: 'omitted_a_final_step',
+      response: byO([
+        js(shown('firstOnly'), ' is what comes out of the first box. The second box multiplies '
+          + 'all of it by ', A_, '.'),
+        js(shown('firstOnly'), ' is what comes out of the first box. The second box adds ', B_,
+          ' to it.'),
+        js(shown('firstOnly'), ' is what comes out of the first box. The second box multiplies '
+          + 'all of it by ', A_, '.'),
+        js(shown('firstOnly'), ' is what comes out of the first box. The second box takes away ',
+          B_, '.'),
+      ]),
+    },
+    {
+      answer_template: byO(TYPED.added),
+      misconception: 'added_instead_of_operating',
+      response: byO([
+        js(shown('added'), ' adds ', A_, ' where the second box multiplies by ', A_, '.'),
+        js(shown('added'), ' adds ', A_, ' where the first box multiplies by ', A_, '.'),
+        js(shown('added'), ' adds ', A_, ' where the second box multiplies by ', A_, '.'),
+        js(shown('added'), ' adds ', A_, ' where the first box multiplies by ', A_, '.'),
+      ]),
+    },
+  ],
+}
+
+const QUESTIONS = [QA, QB, QC, QD]
 
 async function main() {
   const out = 'scripts/_draft-function-machines.json'

@@ -1,6 +1,5 @@
 import type { Investigation, Params, Stage } from './types'
 import type { RenderedAxis } from '../../lib/questions/gridDraw'
-import { splitInputs, joinInputs } from '../../lib/skills/investigation'
 import {
   expressions, fmt, inputFor, inverse, machineGrid, opText, run, runBack,
   type MachineRow, type Op,
@@ -24,9 +23,9 @@ import {
 //   3. The missing box — x → [× ?] → [+ b] → y: work back from the output
 //      as far as the gap, then find what turns the input into that number.
 //      Section 2 put to use, and an equation in all but name.
-//   4. Letters in — n through + 2 then × 3 is 3(n + 2), not 3n + 2: an
-//      expression is the machine on one line, and a bracket keeps an add done
-//      before a multiply. Set equal to a number, it is an equation, and
+//   4. Letters in — n through + 2 then × 3 comes out as 3(n + 2): an
+//      expression is the machine on one line, and with a number in place of n
+//      it gives that number's output. Set equal to a number, it is an equation, and
 //      solving it is section 2 — which is where solving linear equations
 //      (its own investigation) starts.
 //
@@ -53,12 +52,16 @@ const Q_INPUT = 'f3a1c6e2-4b7d-4e9a-8c15-2d6b9e0a7f31'
  */
 const Q_MISSING = 'a7c4e1b9-2f6d-4a83-9e52-6b1d8f3c0e47'
 /**
- * "n → [+ b] → [× a]. Which expression is the output?" (d2, multiple choice,
- * published). Multiple choice because the expression grader marks 3n + 6 wrong
- * against 3(n + 2), and the paper accepts both. Its wrong options leave out
- * the bracket, multiply only the number, or add where the box multiplies.
+ * "n → [two boxes]. Write an expression for the output." (d2, typed, DRAFT —
+ * scripts/draft-function-machines.ts, question D). Its machine's order changes
+ * from draw to draw (+ then ×, × then +, − then ×, × then −), so a retry cannot
+ * be answered by the shape of the last one — which the multiple-choice check
+ * it replaced (c2e8b4f6, published, always + then ×) allowed (review,
+ * 2026-12-16). Typed, now that the expression grader marks a(n + b) and
+ * an + ab alike (#398). Its traps swap the boxes, stop after the
+ * first box, or add where a box multiplies.
  */
-const Q_EXPRESSION = 'c2e8b4f6-9a1d-4c37-b5e0-8f2a6d1c9b53'
+const Q_EXPRESSION_TYPED = '7f1e08a3-24aa-4915-99a9-e6b82a60277e'
 /** The paper's usual (a) and (b): a machine forwards, then backwards (d2, multi-part, published). */
 const Q_BOTH_WAYS = '8e8c3a24-c94f-45d2-85cb-dd425ad0bc6e'
 
@@ -389,14 +392,12 @@ function stageBackwards(p: Params): Stage {
 // missing box has to make — and then asks what turns x into it. Written on one
 // line it is an equation, x × ? + b = y, which is where section 4 ends.
 //
-// The student puts numbers of their own in the missing box and watches what
-// each does to x, against the target. Under the gap, the output works back
-// through − b, so the number the box has to make is always on the page.
+// No try-it: once the student has committed, there is nothing left to find.
+// The working says it — the output back through − b to the gap, then the box
+// that turns x into that number — and the rule names the method.
 
 /** [x, k, b]: x → × k → + b → y. Three different numbers; every trap is a different terminating number. */
 export const S3 = [[4, 5, 3], [2, 5, 9], [8, 2, 6], [2, 4, 7]] as const
-
-export const S3_DOMAIN = { min: -20, max: 20, step: 1 }
 
 /** The wrong missing numbers section 3 names, for x → × ? → + b → y. */
 export function missingTraps(x: number, b: number, y: number) {
@@ -422,29 +423,13 @@ function stageMissing(p: Params): Stage {
   const y = run(ops, x)[2]
   const gap = y - b
   const t = missingTraps(x, b, y)
-  /** The student's box on top, run forwards; under it, the output worked back to the gap. */
-  const rows = (m: number | null, animate: boolean): MachineRow[] => [
-    m === null
-      ? { heading: 'The machine', boxes: ['× ?', opText(plus(b))], values: [String(x), '', '?'], unknown: [0] }
-      : {
-        ...forwardRow([times(m), plus(b)], x, `With × ${fmt(m)} in the box`),
-        ...(animate ? { start: START } : {}),
-      },
-    {
-      heading: `Back from ${y}`,
-      boxes: ['', opText(minus(b))],
-      hidden: [0],
-      values: ['', fmt(gap), fmt(y)],
-      back: true,
-      ...(animate ? { start: START + 3 * 0.6 + 0.4 } : {}),
-    },
-  ]
+  const machine: MachineRow[] = [{ boxes: ['× ?', opText(plus(b))], values: [String(x), '', String(y)], unknown: [0] }]
   return {
     title: 'The missing box',
     ask: `${x} goes into this machine and ${y} comes out. The first box multiplies by a number, but the number is `
       + 'missing. What is it?',
-    figure: machineGrid([{ boxes: ['× ?', opText(plus(b))], values: [String(x), '', String(y)], unknown: [0] }]),
-    axes: axesFor(rows(null, false)),
+    figure: machineGrid(machine),
+    axes: axesFor(machine),
     predict: {
       prompt: 'The missing number is…',
       on: {
@@ -494,25 +479,6 @@ function stageMissing(p: Params): Stage {
         `Check it forwards: ${x} × ${k} = ${gap}, then ${gap} + ${b} = ${y}.`,
       ],
     },
-    control: {
-      name: 'missing number',
-      verb: 'try',
-      offAxes: true,
-      prompt: `Put a number of your own in the missing box, and watch what it does to ${x}. Underneath, ${y} works `
-        + `back through the + ${b} box.`,
-      hint: `Any whole number from ${fmt(S3_DOMAIN.min)} to ${S3_DOMAIN.max}, negatives too.`,
-      domain: S3_DOMAIN,
-      suggest: [10, 1],
-      render: (drawn, current) => machineGrid(rows(drawn[current] ?? null, true)),
-      label: v => `× ${fmt(v)}`,
-      row: v => [`× ${fmt(v)}`, fmt(x * v), fmt(x * v + b), x * v + b === y ? 'yes' : 'no'],
-      coverage: drawn => {
-        if (!drawn.includes(k)) return `Keep trying: which number in the box makes ${y} come out?`
-        return new Set(drawn).size < 2 ? 'Now try a number that does not work, to compare.' : null
-      },
-      found: () => `Only × ${k} made ${y}: it turns ${x} into ${gap}, the number ${y} works back to.`,
-    },
-    observe: { headers: ['the box', `${x} becomes`, 'output', `makes ${y}?`] },
     conclude: {
       sentence: ['To find a missing box, work back from ', ' as far as the gap. The missing box turns ',
         ' into the number you reach.'],
@@ -552,15 +518,16 @@ function stageMissing(p: Params): Stage {
 
 // ─── Stage 4: letters in ─────────────────────────────────────────────────────
 //
-// n goes in, and the expression is built box by box. The student sets the two
-// boxes and sees both orders at once: × first gives an + b, + first gives
-// a(n + b). The bracket is section 1's lesson written down — the add that
-// comes first is multiplied too.
+// n goes in, and the expression is built box by box: what comes out is the
+// whole machine on one line. Put a number in place of n and it gives the
+// machine's output for that number — which is what substitution is, and, with
+// the output given instead, what an equation is. No try-it: the working
+// builds the expression box by box, and nothing further is found by varying
+// it.
 
 /** [a, b]: the machine predicted on is + b, then × a. a ≠ b. */
 export const S4 = [[3, 2], [4, 5], [5, 3], [2, 7]] as const
 
-export const S4_DOMAIN = { min: 1, max: 12, step: 1 }
 /** A number the working checks the expression with: never a number in any machine. */
 const CHECK_N = 10
 
@@ -570,14 +537,6 @@ function stageLetters(p: Params): Stage {
   const [, , e] = expressions(plusFirst)
   const wrongOrder = expressions([times(a), plus(b)])[2]
   const bidmas = `n + ${b} × ${a}`
-  const rows = (ma: number, ab: number, start?: number): MachineRow[] => {
-    const mf = [times(ma), plus(ab)]
-    const pf = [plus(ab), times(ma)]
-    return [
-      { heading: `Multiply first: ${machineName(mf)}`, boxes: mf.map(opText), values: expressions(mf), ...(start !== undefined ? { start } : {}) },
-      { heading: `Add first: ${machineName(pf)}`, boxes: pf.map(opText), values: expressions(pf), ...(start !== undefined ? { start } : {}) },
-    ]
-  }
   const at = CHECK_N
   return {
     title: 'Letters in',
@@ -605,60 +564,24 @@ function stageLetters(p: Params): Stage {
       ],
     },
     figure: machineGrid([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
-    axes: axesFor(rows(a, b)),
-    control: {
-      name: 'the machine',
-      verb: 'try',
-      offAxes: true,
-      inputs: ['multiply by', 'add'],
-      inputUnit: ['', ''],
-      prompt: 'Set the two boxes yourself. Both orders are drawn: the multiply first, and the add first. Watch '
-        + 'what comes out of each when n goes in.',
-      hint: `Whole numbers from ${S4_DOMAIN.min} to ${S4_DOMAIN.max}; multiply by 2 or more.`,
-      domain: S4_DOMAIN,
-      valid: v => (splitInputs(v, 2)[0] < 2 ? 'Multiplying by 1 changes nothing: multiply by 2 or more.' : null),
-      suggest: [joinInputs([10, 1]), joinInputs([2, 9])],
-      render: (drawn, current) => {
-        const [ma, ab] = drawn[current] === undefined ? [a, b] : splitInputs(drawn[current], 2)
-        return machineGrid(rows(ma, ab, START))
-      },
-      label: v => {
-        const [ma, ab] = splitInputs(v, 2)
-        return `× ${ma} and + ${ab}`
-      },
-      row: v => {
-        const [ma, ab] = splitInputs(v, 2)
-        return [`× ${ma} and + ${ab}`, expressions([times(ma), plus(ab)])[2], expressions([plus(ab), times(ma)])[2]]
-      },
-      coverage: drawn => (new Set(drawn).size < 2 ? 'Try another pair of boxes, to compare.' : null),
-    },
-    observe: { headers: ['the boxes', 'multiply first', 'add first'] },
+    axes: axesFor([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
     conclude: {
-      sentence: ['When the add comes first, the expression needs ', ' round the add. When the multiply comes first, it needs ', '.'],
+      sentence: ['Put a number in place of n, and the expression gives ', '.'],
       slots: [
         {
-          options: ['a bracket', 'nothing'],
+          options: ['the same output as the machine', 'a different output from the machine'],
           correct: 0,
           diagnosis: [
             '',
-            `Without one, ${wrongOrder} multiplies only the n by ${a}. The add-first machine multiplied all of n + ${b}.`,
-          ],
-          misconception: ['', 'steps_in_wrong_order'],
-        },
-        {
-          options: ['no bracket', 'a bracket too'],
-          correct: 0,
-          diagnosis: [
-            '',
-            `Multiplying first gives ${a}n, and then the ${b} is added to that: ${wrongOrder}. With a bracket, `
-              + `${e} would add the ${b} before multiplying.`,
+            `The working put ${at} in both ways, and the machine and ${e} came to the same number. The expression `
+              + 'does what the machine does, in the same order.',
           ],
           misconception: ['', ''],
         },
       ],
-      because: 'An expression is the machine written on one line. A multiply is done before an add, so '
-        + `${wrongOrder} already means "× ${a} first, then + ${b}". When the add comes first, the bracket keeps `
-        + `n + ${b} together until all of it is multiplied.`,
+      because: `${e} is the machine on one line: add ${b} to n, then multiply all of it by ${a}. Whatever number `
+        + 'replaces n, working the expression out does those boxes in that order, so it lands where the machine '
+        + 'would.',
     },
     naming: {
       term: 'an expression',
@@ -671,9 +594,9 @@ function stageLetters(p: Params): Stage {
         + 'linear equations starts.',
     },
     check: [{
-      questionId: Q_EXPRESSION,
-      because: 'n through + b then × a: the bracket this section is about. Its traps leave it out, multiply only '
-        + 'the number, or add where the box multiplies.',
+      questionId: Q_EXPRESSION_TYPED,
+      because: 'n through two boxes, typed, in an order that changes from one try to the next: the expression built '
+        + 'box by box. Its traps swap the boxes, stop after the first, or add where a box multiplies.',
     }],
   }
 }
