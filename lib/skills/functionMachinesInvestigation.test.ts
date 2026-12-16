@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  functionMachinesInvestigation as inv, S1, S2, S3, S4, S1_DOMAIN, S2_DOMAIN, S3_DOMAIN, backwardsTraps,
+  functionMachinesInvestigation as inv, S1, S2, S3, S4, S1_DOMAIN, S2_DOMAIN, S3_DOMAIN, backwardsTraps, missingTraps,
 } from '../../data/investigations/functionMachines'
 import { allDraws, controlValues, markTyped } from './investigation'
 import {
@@ -120,6 +120,16 @@ describe('the machine itself', () => {
     // Forwards the head's back corners are left of its tip; backwards, right.
     expect(tip(false)).toBeLessThan(0)
     expect(tip(true)).toBeGreaterThan(0)
+  })
+
+  it('leaves a hidden box out at either end, with the arrow on its far side', () => {
+    const count = (hidden: number[]) => {
+      const bg = machineGrid([{ boxes: ['× 2', '+ 3'], values: ['', '5', ''], hidden }]).background ?? ''
+      return [bg.match(/<rect/g)?.length ?? 0, bg.match(/<polygon/g)?.length ?? 0]
+    }
+    expect(count([])).toEqual([2, 3])
+    expect(count([0])).toEqual([1, 2])
+    expect(count([1])).toEqual([1, 2])
   })
 })
 
@@ -261,43 +271,100 @@ describe('section 2: backwards', () => {
 
 
 describe('section 3: the missing box', () => {
-  it('has both boxes fit the pair given, and agree on no other input a student can try', () => {
+  it('has only the missing number make the output, of every number a student can put in the box', () => {
     const problems: string[] = []
-    for (const [x, k] of S3) {
-      const d = k * x - x
-      if (k * x !== x + d) problems.push(`${[x, k]}: the boxes do not both fit`)
+    for (const [x, k, b] of S3) {
+      const y = x * k + b
       for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
-        if (v !== x && k * v === v + d) problems.push(`${[x, k]}: they agree on ${v} too`)
+        if ((x * v + b === y) !== (v === k)) problems.push(`${[x, k, b]}: × ${v}`)
       }
-      if (k === d || x === k || x === d) problems.push(`${[x, k]}: a coincidence among the givens`)
+      if (new Set([x, k, b]).size !== 3) problems.push(`${[x, k, b]}: two givens the same`)
+      if (k === y || k === y - b) problems.push(`${[x, k, b]}: the answer is a number on the page`)
     }
     expectNone(problems)
   })
 
-  it('opens the rule only once an input other than the given one is tried, twice', () => {
+  it('names six different wrong numbers, none of them the answer, every one exact to 2 places', () => {
+    const problems: string[] = []
+    for (const [x, k, b] of S3) {
+      const values = Object.values(missingTraps(x, b, x * k + b))
+      if (new Set(values).size !== values.length) problems.push(`${[x, k, b]}: two traps are the same number`)
+      if (values.includes(k)) problems.push(`${[x, k, b]}: a trap is the answer`)
+      for (const v of values) if (fmt(v).includes('…')) problems.push(`${[x, k, b]}: trap ${v} runs on`)
+    }
+    expectNone(problems)
+  })
+
+  it('answers each trap as itself, opening with its own value', () => {
+    const problems: string[] = []
     for (const s of stages(2)) {
+      const on = s.predict!.on
+      if (on.kind !== 'numbers') throw new Error('expected typed numbers')
+      const part = on.parts[0]
+      expect(part.traps).toHaveLength(6)
+      expect(part.label).toBe('missing number =')
+      for (const t of part.traps) {
+        const verdict = markTyped([part], [fmt(t.value).replace('−', '-')])
+        if (!verdict || verdict.right) problems.push(`${s.ask}: ${t.value} marked right`)
+        else if (verdict.parts[0].text !== t.response) problems.push(`${s.ask}: ${t.value} answered by another response`)
+        if (!t.response.startsWith(fmt(t.value))) problems.push(`${s.ask}: "${t.response}" does not open with ${fmt(t.value)}`)
+      }
+      expect(markTyped([part], [String(part.answer)])!.right).toBe(true)
+    }
+    expectNone(problems)
+  })
+
+  it('keeps the rule shut until the box that works has been tried, and one that does not', () => {
+    for (const [i, s] of stages(2).entries()) {
+      const [, k] = S3[i]
       const c = s.control!
-      const x = Number(s.ask.match(/^(\d+)/)![1])
-      expect(c.coverage([x])).not.toBeNull()
-      expect(c.coverage([x, x + 1])).not.toBeNull()
-      expect(c.coverage([x + 1, x + 2])).toBeNull()
-      expect(c.row!(x)[3]).toBe('yes')
-      expect(c.row!(x + 1)[3]).toBe('no')
+      expect(c.coverage([10, 1])).not.toBeNull()
+      expect(c.coverage([k])).not.toBeNull()
+      expect(c.coverage([k, k])).not.toBeNull()
+      expect(c.coverage([10, k])).toBeNull()
     }
   })
 
-  it('lets a negative input in, and writes it and both outputs with a real minus sign', () => {
-    expect(S3_DOMAIN.min).toBeLessThan(0)
+  it('tables every number a student can put in the box, and says yes only for the missing one', () => {
+    const problems: string[] = []
     for (const [i, s] of stages(2).entries()) {
-      const [x, k] = S3[i]
-      const d = k * x - x
+      const [x, k, b] = S3[i]
       const c = s.control!
-      expect(c.hint).toContain('−50')
-      expect(c.suggest!.some(v => v < 0)).toBe(true)
-      expect(c.label!(-5)).toBe('input −5')
-      // −5 + d is positive for every set, so only the input and the × output carry a minus.
-      expect(c.row!(-5)).toEqual(['−5', `−${5 * k}`, String(d - 5), 'no'])
+      for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
+        const row = c.row!(v)
+        const want = [`× ${fmt(v)}`, fmt(x * v), fmt(x * v + b), v === k ? 'yes' : 'no']
+        if (row.join('|') !== want.join('|')) problems.push(`${s.ask}: ${row.join('|')}`)
+      }
+      if (c.label!(-5) !== '× −5') problems.push(`${s.ask}: label ${c.label!(-5)}`)
+      if (!c.hint.includes(fmt(S3_DOMAIN.min)) || S3_DOMAIN.min >= 0) problems.push(`${s.ask}: no negatives`)
+      if (c.suggest!.includes(k)) problems.push(`${s.ask}: a suggestion is the answer`)
+      if (c.found!([10, k]).indexOf(`× ${k}`) < 0) problems.push(`${s.ask}: found does not name × ${k}`)
     }
+    expectNone(problems)
+  })
+
+  it('works the output back to the gap, under the missing box, with no box of its own there', () => {
+    const problems: string[] = []
+    for (const [i, s] of stages(2).entries()) {
+      const [x, , b] = S3[i]
+      const y = run([times(S3[i][1]), plus(b)], x)[2]
+      const g = s.control!.render!([10], 0)
+      const labels = g.labels ?? []
+      const at = (text: string) => labels.filter(l => l.text === text).map(l => l.x)
+      // The number out of the student's box, and the number the output works back to, one over the other.
+      const [over] = at(fmt(10 * x))
+      const [under] = at(fmt(y - b))
+      if (over === undefined || under === undefined || Math.abs(over - under) > 1e-6) {
+        problems.push(`${s.ask}: gap ${under} not under ${over}`)
+      }
+      // Three boxes (the student's two, and − b), five arrows: the hidden box draws nothing.
+      const rects = (g.background ?? '').match(/<rect/g)?.length
+      const heads = (g.background ?? '').match(/<polygon/g)?.length
+      if (rects !== 3 || heads !== 5) problems.push(`${s.ask}: ${rects} boxes, ${heads} arrows`)
+      if (!labels.some(l => l.text === `− ${b}`)) problems.push(`${s.ask}: no − ${b} box`)
+      if (labels.some(l => l.text === '')) problems.push(`${s.ask}: an empty label`)
+    }
+    expectNone(problems)
   })
 })
 
