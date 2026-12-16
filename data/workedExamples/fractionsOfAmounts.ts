@@ -25,27 +25,17 @@ import type { WorkedBlock, WorkedExample } from './types'
 // 5 parts are left reads as one number, not two).
 // ─────────────────────────────────────────────────────────────────────────────
 
-const PART: Readonly<Record<number, readonly [string, string]>> = {
-  2: ['half', 'halves'],
-  3: ['third', 'thirds'],
-  4: ['quarter', 'quarters'],
-  5: ['fifth', 'fifths'],
-  6: ['sixth', 'sixths'],
-  7: ['seventh', 'sevenths'],
-  8: ['eighth', 'eighths'],
-  9: ['ninth', 'ninths'],
-  10: ['tenth', 'tenths'],
-  12: ['twelfth', 'twelfths'],
-}
-
-const WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven']
-
-/** "one fifth", "three fifths". */
+/**
+ * A fraction in the text, as a fraction: {3/5}, drawn stacked by prose().
+ * Symbols, not words: "three fifths" beside "3 lots of 8" mixed the two
+ * (review, 2026-12-16).
+ */
 export function parts(count: number, d: number): string {
-  const name = PART[d]
-  if (!name) throw new Error(`no name for ${d}ths`)
-  return `${WORD[count]} ${count === 1 ? name[0] : name[1]}`
+  return `{${count}/${d}}`
 }
+
+/** The same fraction in the bar model's labels, which are SVG text: 3/5. */
+const plain = (count: number, d: number) => `${count}/${d}`
 
 /** A number as the working writes it: no float noise. */
 const num = (v: number) => fmt(v)
@@ -105,11 +95,11 @@ export function fractionBar(opts: {
   }
   if (stage >= 2) {
     pieces.push({ from: 0, to: n * w, fill: 'shaded', appear: appear(2) })
-    const text = `${parts(n, d)}${opts.shadedName ? ` ${opts.shadedName}` : ''} = ${num(n * one)}`
+    const text = `${plain(n, d)}${opts.shadedName ? ` ${opts.shadedName}` : ''} = ${num(n * one)}`
     labels.push({ x: fitLabel((n * w) / 2, text, AX), y: BAR_Y, text, dy: 16, appear: appear(2) })
   }
   if (stage >= 3) {
-    const text = `${parts(d - n, d)}${opts.restName ? ` ${opts.restName}` : ''} = ${num(total - n * one)}`
+    const text = `${plain(d - n, d)}${opts.restName ? ` ${opts.restName}` : ''} = ${num(total - n * one)}`
     // A line lower than the shaded parts' label, so the two never overlap
     // however narrow the shaded part is.
     labels.push({ x: fitLabel((n * w + AX.max) / 2, text, AX), y: BAR_Y, text, dy: 32, appear: appear(3) })
@@ -145,7 +135,7 @@ export function backwardsBar(opts: {
   const w = AX.max / d
   const one = part / n
   const appear = (s: 0 | 1 | 2) => (s > 0 && stage === s ? NEW_AT : undefined)
-  const shaded = `${parts(n, d)} ${opts.shadedName} = ${num(part)}`
+  const shaded = `${plain(n, d)} ${opts.shadedName} = ${num(part)}`
   const labels: GridLabel[] = [
     {
       x: AX.max / 2, y: BAR_Y + BAR_H, dy: -6,
@@ -231,26 +221,29 @@ function worked(p: Params): WorkedBlock {
     // Said the way a teacher at the front of the class would say it: this is
     // where the idea is first met, so the words carry it (review, 2026-12-16:
     // the bare moves only made sense once the next example had been seen).
-    intro: 'A fraction tells you two things. The bottom number says how many equal parts to split '
-      + 'the amount into. The top number says how many of those parts you want. Read each step, '
-      + 'then show the next.',
+    // The numbers named with their words the first time they are met: the
+    // bottom number (denominator), the top number (numerator) (review,
+    // 2026-12-16), and every number and fraction written as a symbol.
+    intro: 'A fraction tells you two things. The bottom number (denominator) says how many equal parts '
+      + 'to split the amount into. The top number (numerator) says how many of those parts you want. '
+      + 'Read each step, then show the next.',
     start: `Find {${n}/${d}} of ${a}`,
     figure: twoLineBar(a, n, d),
     explained: true,
     steps: [
       {
-        move: `The bottom number is ${d}, so split the ${a} into ${d} equal parts. Each part is `
-          + `${parts(1, d)} of ${a}, and ${a} shared into ${d} is ${one}.`,
+        move: `The bottom number (denominator) is ${d}, so split the ${a} into ${d} equal parts. Each part `
+          + `is ${parts(1, d)} of ${a}, and ${a} shared into ${d} is ${one}.`,
         line: `${a} ÷ ${d} = ${one}`,
       },
       {
-        move: `The top number is ${n}, so we want ${n} of those parts. `
-          + `${WORD[n].replace(/^./, c => c.toUpperCase())} lots of ${one} is ${parts(n, d)} of ${a}.`,
+        move: `The top number (numerator) is ${n}, so we want ${n} of those parts. ${n} lots of ${one} is `
+          + `${parts(n, d)} of ${a}.`,
         line: `${one} × ${n} = ${one * n}`,
       },
     ],
     after: `So {${n}/${d}} of ${a} is ${one * n}. Every fraction of an amount works this way: divide by `
-      + 'the bottom number to find one part, then multiply by the top number.',
+      + 'the bottom number (denominator) to find one part, then multiply by the top number (numerator).',
   }
 }
 
@@ -305,7 +298,7 @@ function finish(p: Params): WorkedBlock {
           wrong: named(answer, [
             {
               value: one,
-              why: `${one} is ${parts(1, d)}, from the line before. ${parts(n, d).replace(/^./, c => c.toUpperCase())} `
+              why: `${one} is ${parts(1, d)}, from the line before. ${parts(n, d)} `
                 + `is ${n} lots of it.`,
               misconception: 'stopped_at_an_intermediate',
             },
@@ -344,7 +337,7 @@ function jo(p: Params): WorkedBlock {
     reason: {
       prompt: 'What went wrong in that line?',
       options: [
-        `Jo divided by ${n}, the top number. ${parts(1, d).replace(/^./, c => c.toUpperCase())} comes `
+        `Jo divided by ${n}, the top number. ${parts(1, d)} comes `
           + 'from dividing by the bottom number',
         'Jo should have multiplied first',
         `Jo should have taken ${n} away from ${a}`,
@@ -354,7 +347,7 @@ function jo(p: Params): WorkedBlock {
         '',
         `Multiplying first works too: ${a} × ${n} ÷ ${d} gives the same answer. The order isn't what `
           + 'went wrong.',
-        `The ${n} counts ${PART[d][1]}. It isn't an amount to take away from ${a}.`,
+        `The ${n} says how many parts. It isn't an amount to take away from ${a}.`,
       ],
       misconception: ['', '', ''],
     },
@@ -374,8 +367,10 @@ function own(p: Params): WorkedBlock {
     kind: 'solve',
     label: 'Your turn',
     intro: 'All of it this time: choose the first step, then type the answer.',
-    start: `A tank holds ${a} litres. It is {${n}/${d}} full. How many litres are in the tank?`,
-    figure: twoLineBar(a, n, d, 'litres'),
+    // "Holds" read as what is in it now (review, 2026-12-16): the capacity is
+    // said as what it holds when full, and the bar's whole is labelled the same.
+    start: `When it is full, a tank holds ${a} litres. It is {${n}/${d}} full now. How many litres are in the tank?`,
+    figure: twoLineBar(a, n, d, 'litres when full'),
     showMe: true,
     steps: [
       {
@@ -386,13 +381,13 @@ function own(p: Params): WorkedBlock {
           wrong: [
             {
               line: `${a} ÷ ${n} = ${num(a / n)}`,
-              why: `${num(a / n)} litres is ${a} ÷ ${n}. The ${n} counts ${PART[d][1]} of the tank: `
+              why: `${num(a / n)} litres is ${a} ÷ ${n}. The ${n} says how many parts of the tank are full: `
                 + `${parts(1, d)} comes from dividing by ${d}.`,
               misconception: 'fraction_operation_confused',
             },
             {
               line: `${a} − ${n} = ${a - n}`,
-              why: `${a - n} takes ${n} away from ${a}. The ${n} counts ${PART[d][1]} of the tank. `
+              why: `${a - n} takes ${n} away from ${a}. The ${n} says how many parts of the tank are full. `
                 + "It isn't litres.",
               misconception: '',
             },
@@ -400,7 +395,7 @@ function own(p: Params): WorkedBlock {
         },
       },
       {
-        move: `${parts(n, d)} is ${n} lots of ${parts(1, d)}: ${one} × ${n}`.replace(/^./, c => c.toUpperCase()),
+        move: `${parts(n, d)} is ${n} lots of ${parts(1, d)}: ${one} × ${n}`,
         line: `Litres in the tank = ${answer}`,
         ask: {
           kind: 'type',
@@ -415,7 +410,7 @@ function own(p: Params): WorkedBlock {
             },
             {
               value: one + n,
-              why: `${one + n} is ${one} + ${n}. ${parts(n, d).replace(/^./, c => c.toUpperCase())} is `
+              why: `${one + n} is ${one} + ${n}. ${parts(n, d)} is `
                 + `${n} lots of ${parts(1, d)}, so multiply.`,
               misconception: 'added_instead_of_operating',
             },
@@ -433,7 +428,7 @@ function own(p: Params): WorkedBlock {
             },
             {
               value: a / n,
-              why: `${num(a / n)} is ${a} ÷ ${n}. The ${n} counts ${PART[d][1]}: `
+              why: `${num(a / n)} is ${a} ÷ ${n}. The ${n} says how many parts: `
                 + `${parts(1, d)} comes from dividing by ${d}.`,
               misconception: 'fraction_operation_confused',
             },
@@ -441,7 +436,7 @@ function own(p: Params): WorkedBlock {
         },
       },
     ],
-    after: `The tank holds ${answer} litres.`,
+    after: `There are ${answer} litres in the tank.`,
   }
 }
 
@@ -449,7 +444,6 @@ function backwards(p: Params): WorkedBlock {
   const [n, d, part] = S6[p.s6]
   const one = part / n
   const whole = one * d
-  const Whole = parts(d, d).replace(/^./, c => c.toUpperCase())
   return {
     kind: 'solve',
     label: 'Working backwards',
@@ -463,8 +457,7 @@ function backwards(p: Params): WorkedBlock {
     showMe: true,
     steps: [
       {
-        move: `${parts(n, d).replace(/^./, c => c.toUpperCase())} are ${part}, so divide by ${n} for `
-          + parts(1, d),
+        move: `${parts(n, d)} of the people are ${part}, so divide by ${n} for ${parts(1, d)}`,
         line: `${part} ÷ ${n} = ${one}`,
         ask: {
           kind: 'choose',
@@ -477,7 +470,7 @@ function backwards(p: Params): WorkedBlock {
             },
             {
               line: `${part} × ${n} = ${part * n}`,
-              why: `${part * n} is ${part} × ${n}. ${parts(1, d).replace(/^./, c => c.toUpperCase())} is `
+              why: `${part * n} is ${part} × ${n}. ${parts(1, d)} is `
                 + `less than ${parts(n, d)}, so divide.`,
               misconception: 'divided_the_wrong_way_round',
             },
@@ -485,7 +478,7 @@ function backwards(p: Params): WorkedBlock {
         },
       },
       {
-        move: `${Whole} make the whole: ${one} × ${d}`,
+        move: `${parts(d, d)} is the whole: ${one} × ${d}`,
         line: `People at the concert = ${whole}`,
         ask: {
           kind: 'type',
@@ -500,7 +493,7 @@ function backwards(p: Params): WorkedBlock {
             },
             {
               value: one + d,
-              why: `${one + d} is ${one} + ${d}. ${Whole} is ${d} lots of ${parts(1, d)}, so multiply.`,
+              why: `${one + d} is ${one} + ${d}. ${parts(d, d)} is ${d} lots of ${parts(1, d)}, so multiply.`,
               misconception: 'added_instead_of_operating',
             },
             {
@@ -547,7 +540,8 @@ function alone(p: Params): WorkedBlock {
         // The method without its numbers: any wrong answer nobody named is
         // answered with the move, so the working itself would give the answer
         // away. The working is in `after`, once the answer is in.
-        move: `Find ${parts(1, d)} of what he earns first, then ${parts(n, d)}`,
+        move: 'Divide by the bottom number (denominator) to find one part, then multiply by the top '
+          + 'number (numerator)',
         line: `Sam saves £${answer}`,
         ask: {
           kind: 'type',
@@ -562,7 +556,7 @@ function alone(p: Params): WorkedBlock {
             },
             {
               value: one + n,
-              why: `£${one + n} is ${one} + ${n}. ${parts(n, d).replace(/^./, c => c.toUpperCase())} is `
+              why: `£${one + n} is ${one} + ${n}. ${parts(n, d)} is `
                 + `${n} lots of ${parts(1, d)}, so multiply.`,
               misconception: 'added_instead_of_operating',
             },
@@ -579,7 +573,7 @@ function alone(p: Params): WorkedBlock {
             },
             {
               value: a / n,
-              why: `£${num(a / n)} is ${a} ÷ ${n}. The ${n} counts ${PART[d][1]}: `
+              why: `£${num(a / n)} is ${a} ÷ ${n}. The ${n} says how many parts: `
                 + `${parts(1, d)} comes from dividing by ${d}.`,
               misconception: 'fraction_operation_confused',
             },
