@@ -1,0 +1,411 @@
+import { describe, it, expect } from 'vitest'
+import {
+  substitutionInvestigation as inv, S1, S1_OWN, S2, S2_DOMAIN, S3, S3_DOMAIN, S4, JO,
+  readingTraps, negativeTraps, squareTraps, formulaTraps,
+} from '../../data/investigations/substitution'
+import { allDraws, markTyped, typedResponse } from './investigation'
+import { apply, expressions, fmt, inverse, opText, run, type Op } from './machine'
+import type { Block, Stage, TypedPart } from '../../data/investigations/types'
+
+/**
+ * Substitution. Every sum the page writes is true, every rule it states holds
+ * for every value a student can try, and every trap is a different number that
+ * answers as itself and is not a number in its own question — on every draw.
+ */
+
+const expectNone = (problems: string[]) => expect(problems.slice(0, 10)).toEqual([])
+
+/** Each section's stage, once per draw of its own numbers. */
+function stages(section: number): Stage[] {
+  const seen = new Set<string>()
+  return allDraws(inv.parameters)
+    .map(p => inv.build(p)[section])
+    .filter(s => (seen.has(s.ask) ? false : (seen.add(s.ask), true)))
+}
+
+const square: Op = { kind: '²', by: 2 }
+const times = (by: number): Op => ({ kind: '×', by })
+
+/** The value of a line of arithmetic as the page writes it: "7 + 3 × (−4)". Null if it is not one. */
+function value(text: string): number | null {
+  const js = text.trim().replace(/−/g, '-').replace(/×/g, '*').replace(/÷/g, '/')
+  if (!/^[\d\s+\-*/().]+$/.test(js) || /[+\-*/(]\s*$/.test(js) || /^\s*[+*/)]/.test(js)) return null
+  try {
+    const v = Function(`return (${js})`)() as number
+    return Number.isFinite(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Every chain of sums in a piece of text — "3 × 4 = 12", "15 − (−8) = 15 + 8 = 23" —
+ * with any side that is not all arithmetic (a letter, a word) ending the chain.
+ */
+function falseSums(text: string): string[] {
+  const out: string[] = []
+  const plain = text.replace(/<[^>]+>/g, '')
+  for (const chain of plain.match(/[−\d(][\d\s+−×÷().]*(?:=\s*[−\d(][\d\s+−×÷().]*)+/g) ?? []) {
+    const sides = chain.split('=').map(s => s.trim().replace(/[.,:]+$/, '').trim())
+    // A side cut short by a word ("… = 7 when") is not a sum; nor is "x = 4".
+    const values = sides.map(value)
+    for (let k = 1; k < values.length; k++) {
+      const [l, r] = [values[k - 1], values[k]]
+      if (l === null || r === null) continue
+      if (Math.abs(l - r) > 1e-9) out.push(`"${sides[k - 1]} = ${sides[k]}" in "${plain}"`)
+    }
+  }
+  return out
+}
+
+/** Everything a stage writes that may carry a sum. */
+function prose(stage: Stage): string[] {
+  const p = stage.predict
+  const typed = p?.on.kind === 'numbers' ? p.on.parts.flatMap((x: TypedPart) => [x.right, ...x.traps.map(t => t.response)]) : []
+  const blocks = (stage.blocks ?? []).flatMap((b: Block) => {
+    if (b.kind === 'solve') return [b.intro, b.after ?? '', ...b.steps.map(s => s.move)]
+    // Jo's lines are wrong on purpose; her fix and the notes on each line are not.
+    if (b.kind === 'mistake') return [b.intro, ...b.notHere, ...b.reason.wrong, ...b.fix]
+    return []
+  })
+  return [stage.ask, p?.right ?? '', ...(p?.explain ?? []), ...typed, ...blocks,
+    ...(stage.conclude?.slots.flatMap(s => s.diagnosis) ?? []), stage.conclude?.because ?? '',
+    stage.naming?.means ?? '', stage.naming?.onThePaper ?? '']
+}
+
+/** A typed prediction's one part. */
+function partOf(stage: Stage): TypedPart {
+  const on = stage.predict!.on
+  if (on.kind !== 'numbers') throw new Error('expected a typed prediction')
+  return on.parts[0]
+}
+
+/** Each trap marked as itself, opening with its own value, and the answer marked right. */
+function trapsAnswerAsThemselves(stage: Stage, problems: string[]) {
+  const part = partOf(stage)
+  for (const t of part.traps) {
+    const verdict = markTyped([part], [fmt(t.value).replace('−', '-')])
+    if (!verdict || verdict.right) problems.push(`${stage.ask}: ${t.value} marked right`)
+    else if (verdict.parts[0].text !== t.response) problems.push(`${stage.ask}: ${t.value} answered by another response`)
+    if (!t.response.startsWith(fmt(t.value))) problems.push(`${stage.ask}: "${t.response}" does not open with ${fmt(t.value)}`)
+  }
+  if (!markTyped([part], [fmt(part.answer).replace('−', '-')])!.right) problems.push(`${stage.ask}: the answer is marked wrong`)
+}
+
+/** No two traps the same, none the answer, none a number in the question, every one exact to 2 places. */
+function trapsDistinct(where: string, answer: number, traps: number[], givens: readonly number[], problems: string[]) {
+  if (new Set(traps).size !== traps.length) problems.push(`${where}: two traps are the same number: ${traps}`)
+  if (traps.includes(answer)) problems.push(`${where}: a trap is the answer`)
+  for (const v of [answer, ...traps]) if (givens.includes(v)) problems.push(`${where}: ${v} is a number in the question`)
+  for (const v of traps) if (fmt(v).includes('…')) problems.push(`${where}: trap ${v} runs on`)
+}
+
+describe('the square box', () => {
+  it('squares, is written "square", and cannot be undone to one number', () => {
+    expect(apply(square, -4)).toBe(16)
+    expect(opText(square)).toBe('square')
+    expect(() => inverse(square)).toThrow()
+    expect(run([square, times(3)], -4)).toEqual([-4, 16, 48])
+  })
+
+  it('writes a square of a letter with no bracket, and the multiply after it in front', () => {
+    expect(expressions([square, times(3)], 'x')).toEqual(['x', 'x²', '3x²'])
+    expect(expressions([{ kind: '+', by: 2 }, square], 'x')[2]).toBe('(x + 2)²')
+  })
+})
+
+describe('every sum the page writes', () => {
+  it('is true, on every draw', () => {
+    const problems: string[] = []
+    for (const p of allDraws(inv.parameters)) {
+      for (const stage of inv.build(p)) for (const t of prose(stage)) problems.push(...falseSums(t))
+    }
+    expectNone(problems)
+  })
+
+  it('is caught when it is not', () => {
+    expect(falseSums('Then 3 × 16 = 46.')).toHaveLength(1)
+    expect(falseSums('15 − (−8) = 15 + 8 = 23')).toEqual([])
+    expect(falseSums('x = 4, and 2 × (−4) = −8.')).toEqual([])
+  })
+})
+
+describe('every trap is the misreading it names, worked as the student would write it', () => {
+  /** A number as it goes into a line: a negative in brackets. */
+  const put = (v: number) => (v < 0 ? `(${fmt(v)})` : fmt(v))
+
+  it('section 1: left to right, side by side, all added, stopped at ax', () => {
+    for (const [a, b, x] of [...S1, ...S1_OWN]) {
+      expect(readingTraps(a, b, x)).toEqual({
+        leftToRight: value(`(${b} + ${a}) × ${x}`),
+        sideBySide: value(`${b} + ${a}${x}`),
+        addedAll: value(`${a} + ${b} + ${x}`),
+        stopped: value(`${a} × ${x}`),
+      })
+    }
+  })
+
+  it('section 2: the sign dropped, the letters swapped, no bracket, left to right', () => {
+    for (const [p, q, a, b] of S2) {
+      expect(negativeTraps(p, q, a, b)).toEqual({
+        signDropped: value(`${p} × ${a} − ${q} × ${Math.abs(b)}`),
+        swapped: value(`${p} × ${put(b)} − ${q} × ${a}`),
+        // −4 written straight in after the 2: "− 2 −4".
+        noBracket: value(`${p} × ${a} − ${q} ${fmt(b)}`),
+        leftToRight: value(`(${p} × ${a} − ${q}) × ${put(b)}`),
+      })
+    }
+  })
+
+  it('section 3: all of kx squared, the minus kept, x² as 2x, and both', () => {
+    for (const [k, x] of S3) {
+      expect(squareTraps(k, x)).toEqual({
+        bracketAll: value(`(${k} × ${put(x)}) × (${k} × ${put(x)})`),
+        keptNegative: value(`${k} × (−1) × ${put(x)} × ${put(x)}`),
+        asDouble: value(`${k} × 2 × ${put(x)}`),
+        bracketAllNegative: value(`(−1) × (${k} × ${put(x)}) × (${k} × ${put(x)})`),
+      })
+    }
+  })
+
+  it('section 4: v and u swapped, one step, u added, the formula\'s order, ÷ t only, × t', () => {
+    for (const [v, u, t] of S4) {
+      expect(formulaTraps(v, u, t)).toEqual({
+        swapped: value(`(${u} − ${v}) ÷ ${t}`),
+        oneStep: value(`${v} − ${u}`),
+        addedU: value(`(${v} + ${u}) ÷ ${t}`),
+        formulaOrder: value(`${v} ÷ ${t} − ${u}`),
+        divideOnly: value(`${v} ÷ ${t}`),
+        timesT: value(`(${v} − ${u}) × ${t}`),
+      })
+    }
+  })
+})
+
+describe('section 1: reading the machine', () => {
+  it('names four different wrong values, none of them the answer or a number in the question', () => {
+    const problems: string[] = []
+    for (const sets of [S1, S1_OWN]) {
+      for (const [a, b, x] of sets) {
+        if (x < 1 || x > 9) problems.push(`${[a, b, x]}: x is not one digit, so ${a}x read as two digits is no number`)
+        trapsDistinct(`${[a, b, x]}`, b + a * x, Object.values(readingTraps(a, b, x)), [a, b, x], problems)
+      }
+    }
+    // The student's own is a different question from the prediction's.
+    S1.forEach((s, k) => { if (S1_OWN[k].join() === s.join()) problems.push(`own ${S1_OWN[k]} is the prediction again`) })
+    expectNone(problems)
+  })
+
+  it('answers each trap as itself, opening with its own value', () => {
+    const problems: string[] = []
+    for (const s of stages(0)) trapsAnswerAsThemselves(s, problems)
+    expectNone(problems)
+  })
+
+  it('writes the add first, so left to right is wrong', () => {
+    for (const [k, s] of stages(0).entries()) {
+      const [a, b] = S1[k]
+      expect(s.ask).toContain(`${b} + ${a}x`)
+    }
+  })
+
+  it('offers the right line once, among the side-by-side, bracketed and added ones', () => {
+    const problems: string[] = []
+    for (const [k, s] of stages(0).entries()) {
+      const [a, b, y] = S1_OWN[k]
+      const block = s.blocks![0]
+      if (block.kind !== 'solve') throw new Error('expected the student\'s own working')
+      const [choose, multiply, add] = block.steps
+      if (choose.ask?.kind !== 'choose') throw new Error('expected a choice first')
+      const right = value(choose.line)
+      const wrong = choose.ask.wrong.map(w => value(w.line))
+      if (right !== b + a * y) problems.push(`${choose.line} is not ${b + a * y}`)
+      if (wrong.some(w => w === right)) problems.push(`a wrong line ${choose.ask.wrong.map(w => w.line)} comes to the answer`)
+      // Each typed step is marked right on its answer, and names its slips.
+      for (const step of [multiply, add]) {
+        if (step.ask?.kind !== 'type' || step.ask.expression) throw new Error('expected a typed number')
+        if (!typedResponse(step, step.ask.answer).right) problems.push(`${step.line} marks its own answer wrong`)
+        for (const w of step.ask.wrong ?? []) {
+          const r = typedResponse(step, w.value)
+          if (r.right || r.why !== w.why) problems.push(`${step.line}: ${w.value} not answered as itself`)
+          if (!w.why.startsWith(String(w.value))) problems.push(`"${w.why}" does not open with ${w.value}`)
+        }
+      }
+      if (value(add.line) !== b + a * y) problems.push(`the last line ${add.line} is not the answer`)
+    }
+    expectNone(problems)
+  })
+
+  it('keeps the machine\'s boxes blank until the line shows which comes first, and ends on the answer', () => {
+    for (const [k, s] of stages(0).entries()) {
+      const [a, b, y] = S1_OWN[k]
+      const block = s.blocks![0]
+      if (block.kind !== 'solve' || !block.figure) throw new Error('expected a figure on the working')
+      const boxes = (at: number) => (block.figure!(at).labels ?? []).map(l => l.text).filter(t => /^[+−×÷] \d/.test(t))
+      expect(boxes(0)).toEqual([])
+      expect(boxes(1)).toEqual([`× ${a}`, `+ ${b}`])
+      const last = (block.figure(block.steps.length).labels ?? []).map(l => l.text)
+      expect(last).toContain(String(b + a * y))
+      expect(block.figure(block.steps.length).background).toMatch(/<rect/)
+    }
+  })
+})
+
+describe('section 2: negative numbers in', () => {
+  it('names four different wrong values, none of them the answer or a number in the question', () => {
+    const problems: string[] = []
+    for (const [p, q, a, b] of S2) {
+      if (b >= 0 || a <= 0) problems.push(`${[p, q, a, b]}: a must be positive and b negative`)
+      trapsDistinct(`${[p, q, a, b]}`, p * a - q * b, Object.values(negativeTraps(p, q, a, b)), [p, q, a, b], problems)
+    }
+    expectNone(problems)
+  })
+
+  it('answers each trap as itself, opening with its own value', () => {
+    const problems: string[] = []
+    for (const s of stages(1)) trapsAnswerAsThemselves(s, problems)
+    expectNone(problems)
+  })
+
+  it('writes every row with the negative in brackets, and it comes to the row\'s value', () => {
+    const problems: string[] = []
+    for (const [k, s] of stages(1).entries()) {
+      const [p, q, a] = S2[k]
+      const c = s.control!
+      for (let v = S2_DOMAIN.min; v <= S2_DOMAIN.max; v++) {
+        const [, line, term, total] = c.row!(v)
+        if (v < 0 && !line.includes(`(${fmt(v)})`)) problems.push(`b = ${v}: "${line}" has no bracket`)
+        if (value(line) !== p * a - q * v) problems.push(`b = ${v}: "${line}" is not ${p * a - q * v}`)
+        if (term !== fmt(q * v) || total !== fmt(p * a - q * v)) problems.push(`b = ${v}: the row says ${term}, ${total}`)
+      }
+    }
+    expectNone(problems)
+  })
+
+  it('says what is true of every b: a negative gives more than pa, a positive less', () => {
+    const problems: string[] = []
+    for (const [p, q, a] of S2) {
+      for (let v = S2_DOMAIN.min; v <= S2_DOMAIN.max; v++) {
+        const out = p * a - q * v
+        if ((v < 0 && out <= p * a) || (v > 0 && out >= p * a)) problems.push(`${[p, q, a]}, b = ${v}`)
+      }
+    }
+    expectNone(problems)
+  })
+
+  it('keeps the rule shut until a negative and a positive b are tried, three in all', () => {
+    const c = stages(1)[0].control!
+    expect(c.coverage([1, 2, 3])).toMatch(/negative/)
+    expect(c.coverage([-1, -2, -3])).toMatch(/positive/)
+    expect(c.coverage([-1, 2])).not.toBeNull()
+    expect(c.coverage([-1, 2, 0])).toBeNull()
+  })
+})
+
+describe('section 3: squares', () => {
+  it('names four different wrong values, and never uses x = −2, where two of them are one number', () => {
+    const problems: string[] = []
+    for (const [k, x] of S3 as readonly (readonly [number, number])[]) {
+      if (x >= 0) problems.push(`${[k, x]}: x must be negative`)
+      if (x === -2) problems.push(`${[k, x]}: x = −2 makes 2x and −x² the same`)
+      if (k === Math.abs(x)) problems.push(`${[k, x]}: k and x the same size`)
+      trapsDistinct(`${[k, x]}`, k * x * x, Object.values(squareTraps(k, x)), [k, x], problems)
+    }
+    expectNone(problems)
+  })
+
+  it('answers each trap as itself, opening with its own value', () => {
+    const problems: string[] = []
+    for (const s of stages(2)) trapsAnswerAsThemselves(s, problems)
+    expectNone(problems)
+  })
+
+  it('runs every x through square then × k, and gives a number and its negative the same row', () => {
+    const problems: string[] = []
+    for (const [k, s] of stages(2).entries()) {
+      const [kk] = S3[k]
+      const c = s.control!
+      for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
+        const labels = (c.render!([v], 0).labels ?? []).map(l => l.text)
+        if (!labels.includes(fmt(kk * v * v)) || !labels.includes('square')) problems.push(`x = ${v}: ${labels}`)
+        const [, sq, out] = c.row!(v)
+        if (out !== fmt(kk * v * v) || sq !== fmt(v * v)) problems.push(`x = ${v}: row ${c.row!(v)}`)
+        if (c.row!(-v)[2] !== out) problems.push(`x = ${v} and ${-v} differ`)
+      }
+    }
+    expectNone(problems)
+  })
+
+  it('keeps the rule shut until a number and its negative are tried, and then says so', () => {
+    const c = stages(2)[0].control!
+    expect(c.coverage([3, 5])).toMatch(/negative/)
+    expect(c.coverage([3, -5])).toContain('5')
+    expect(c.coverage([0, -0])).not.toBeNull()
+    expect(c.coverage([3, -5, 5])).toBeNull()
+    expect(c.found!([3, -5, 5])).toMatch(/x = 5 and x = −5 gave the same/)
+  })
+})
+
+describe('section 4: formulas', () => {
+  it('names six different wrong values for a, none of them the answer or a given', () => {
+    const problems: string[] = []
+    for (const [v, u, t] of S4) {
+      const a = (v - u) / t
+      if (!Number.isInteger(a)) problems.push(`${[v, u, t]}: a = ${a} is not whole`)
+      if (u + a * t !== v) problems.push(`${[v, u, t]}: a does not give v`)
+      trapsDistinct(`${[v, u, t]}`, a, Object.values(formulaTraps(v, u, t)), [v, u, t], problems)
+    }
+    expectNone(problems)
+  })
+
+  it('answers each trap as itself, opening with its own value', () => {
+    const problems: string[] = []
+    for (const s of stages(3)) trapsAnswerAsThemselves(s, problems)
+    expectNone(problems)
+  })
+
+  it('gives Jo a slip that changes her answer, in the line with the numbers in', () => {
+    const problems: string[] = []
+    for (const [k, s] of stages(3).entries()) {
+      const [u, a, t] = JO[k]
+      if (u === a) problems.push(`${JO[k]}: swapping u and a changes nothing`)
+      const jo = s.blocks!.find(b => b.kind === 'mistake')
+      if (jo?.kind !== 'mistake') throw new Error('expected Jo')
+      const rhs = jo.lines.map(l => value(l.line.split('=').pop()!))
+      // Her slip is the line with the numbers in: a + u × t, not u + a × t.
+      if (rhs[1] !== a + u * t || rhs[1] === u + a * t) problems.push(`${JO[k]}: Jo's line 2 is ${jo.lines[1].line}`)
+      // Every line after it follows from the one before.
+      if (rhs[2] !== rhs[1] || rhs[3] !== rhs[1]) problems.push(`${JO[k]}: Jo's later lines do not follow`)
+      if (!jo.fix.join(' ').includes(`= ${u + a * t}`)) problems.push(`${JO[k]}: the fix does not reach ${u + a * t}`)
+    }
+    expectNone(problems)
+  })
+})
+
+describe('the checks', () => {
+  it('puts a check on every section, and maps the bank\'s other questions on the skill', () => {
+    const built = inv.build(allDraws(inv.parameters)[0])
+    built.forEach((s, i) => expect(s.check?.length ?? 0, `section ${i + 1}`).toBeGreaterThan(0))
+    expect(inv.questionSections).toEqual({
+      '54a0901b-a61f-40bb-a4a8-b03869a56155': 3,
+      '0f10dbc9-68d5-4dd6-ad64-eed2a1218ca5': 4,
+    })
+    expect(inv.underConstruction).toBeTruthy()
+  })
+})
+
+describe('the tables', () => {
+  it('print a header with algebra in it as written, since 5a − 2b in capitals is another expression', () => {
+    const problems: string[] = []
+    for (const p of allDraws(inv.parameters)) {
+      inv.build(p).forEach((s, i) => {
+        if (!s.observe) return
+        const algebra = s.observe.headers.some(h => /(^|[\d\s(])[a-z](²|\b)/.test(h) && !/^[a-z]{2,}/.test(h))
+        if (algebra && !s.observe.asWritten) problems.push(`section ${i + 1}: ${s.observe.headers.join(' | ')}`)
+      })
+    }
+    expectNone(problems)
+    expect(stages(1)[0].observe!.asWritten).toBe(true)
+    expect(stages(2)[0].observe!.asWritten).toBe(true)
+  })
+})

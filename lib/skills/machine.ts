@@ -21,7 +21,8 @@ import { animate, fitLabel } from './investigationFigures'
 // the number reaches them.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type OpKind = '+' | '−' | '×' | '÷'
+/** '²' squares the number, and is written "square" in its box (substitution, section 3). */
+export type OpKind = '+' | '−' | '×' | '÷' | '²'
 
 /** One box of a machine: an operation and its number. */
 export type Op = { kind: OpKind; by: number }
@@ -35,7 +36,7 @@ export function fmt(v: number): string {
 }
 
 /** "× 3", the way a box is labelled. */
-export const opText = (op: Op) => `${op.kind} ${fmt(op.by)}`
+export const opText = (op: Op) => (op.kind === '²' ? 'square' : `${op.kind} ${fmt(op.by)}`)
 
 export function apply(op: Op, v: number): number {
   switch (op.kind) {
@@ -43,12 +44,15 @@ export function apply(op: Op, v: number): number {
     case '−': return v - op.by
     case '×': return v * op.by
     case '÷': return v / op.by
+    case '²': return v * v
   }
 }
 
 /** The box that undoes this one. */
 export function inverse(op: Op): Op {
-  const kind: Record<OpKind, OpKind> = { '+': '−', '−': '+', '×': '÷', '÷': '×' }
+  // A square has no one inverse: 16 came from 4 and from −4 alike.
+  if (op.kind === '²') throw new Error('a square box cannot be undone to one number')
+  const kind: Record<Exclude<OpKind, '²'>, OpKind> = { '+': '−', '−': '+', '×': '÷', '÷': '×' }
   return { kind: kind[op.kind], by: op.by }
 }
 
@@ -85,6 +89,9 @@ export function expressions(ops: readonly Op[], letter = 'n'): string[] {
   for (const op of ops) {
     if (op.kind === '×') {
       e = term ? `${fmt(op.by)}${e}` : `${fmt(op.by)}(${e})`
+    } else if (op.kind === '²') {
+      // Squaring a single letter needs no bracket; anything bigger does.
+      e = e === letter ? `${e}²` : `(${e})²`
     } else if (op.kind === '+' || op.kind === '−') {
       e = `${e} ${op.kind} ${fmt(op.by)}`
       term = false
