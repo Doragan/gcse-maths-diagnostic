@@ -1,4 +1,5 @@
 import type { RenderedGrid, RenderedAxis, GridPoint } from '../../lib/questions/gridDraw'
+import type { Op } from '../../lib/skills/machine'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // An investigation — the concept layer under a skill briefing.
@@ -446,6 +447,13 @@ export type Stage = {
    */
   coldAsk?: string
   /**
+   * Phrases in `ask` (and `coldAsk`) that open another lesson: "the function
+   * machines lesson" in substitution, which carries on from it (review,
+   * 2026-12-18). In a new tab, so this one keeps its place. Each phrase must be
+   * in the ask once, and the skill must have an investigation; a test holds both.
+   */
+  links?: readonly { text: string; skillId: string }[]
+  /**
    * The axes every figure in this stage is drawn on.
    *
    * Absent on a stage that draws nothing — there are no axes to put a table
@@ -828,6 +836,37 @@ export type Block =
       base: number
       parts: 2 | 3
       /** Said once the last row is in. */
+      after: string
+    }
+  /**
+   * A function machine the student builds for an expression, then runs
+   * (substitution, review 2026-12-18 — the line-by-line "Your turn" showed a
+   * machine but asked for a whole line of working, so the machine was only
+   * ever watched). In two passes, each box marked before the next opens:
+   *
+   *   1. what each box does, in order: the operation picked, its number typed;
+   *   2. the number coming out of each box, for the letter's value.
+   *
+   * The machine above is drawn from what is found so far, unknown boxes
+   * dashed. lib/skills/machineBlock.ts marks it.
+   */
+  | {
+      kind: 'machine'
+      label: string
+      intro: string
+      /** The expression and the letter's value: "5 + 2y, when y = 4". */
+      start: string
+      /** The letter's value, going in. */
+      input: number
+      /** The boxes, in order, each + − × or ÷. */
+      ops: readonly Op[]
+      /** Per box, wrong boxes worth naming; each `why` opens with the box as written: "+ 5 first…". */
+      wrongBoxes: readonly (readonly NamedWrong<Op>[])[]
+      /** Per box, said after any other wrong box: where to look, with no number in it. */
+      otherBox: readonly string[]
+      /** Per box, wrong numbers coming out of it worth naming, the boxes being right. */
+      wrongValues: readonly (readonly NamedWrong<number>[])[]
+      /** Said once the last number is in. */
       after: string
     }
 

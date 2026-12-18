@@ -29,6 +29,7 @@ import { recordInvestigationCompletion } from '../../../../lib/investigationComp
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import NextStop from '../../../../components/track/NextStop'
 import { prose } from '../../../../components/lesson/prose'
+import { withLinks } from '../../../../components/lesson/withLinks'
 
 /**
  * The response to the answer this student actually gave: the option they
@@ -655,7 +656,7 @@ export default function InvestigatePage() {
               )}
               {stage.higher && <p style={styles.higherTag}>Higher tier only</p>}
               {stage.intro && <p style={styles.intro}>{prose(stage.intro)}</p>}
-              <p style={styles.ask}>{prose(ask)}</p>
+              <p style={styles.ask}>{withLinks(ask, stage.links)}</p>
 
               {/* The preview's own shut state first. A signed-out visitor cannot
                   normally reach a shut section (the pips and Next refuse it), so

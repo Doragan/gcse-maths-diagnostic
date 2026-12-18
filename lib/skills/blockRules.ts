@@ -3,6 +3,8 @@ import type { Block, BlockChoice, SolveStep } from '../../data/investigations/ty
 import { normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { expressionReply } from './typedExpression'
+import { fmt, opText, run } from './machine'
+import { BOX_KINDS } from './machineBlock'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The rules every block keeps, wherever it is used — a section of an
@@ -115,10 +117,40 @@ function checkLadder(b: Extract<Block, { kind: 'ladder' }>, where: string, probl
   if (b.rules && (!b.rules.includes('down') || new Set(b.rules).size !== b.rules.length)) problems.push(`${where}: rules ${b.rules.join(', ')}`)
 }
 
+/**
+ * A machine to build: boxes a list can offer, whole numbers all the way along,
+ * and every named wrong box or number one the student could not mean as right,
+ * its response opening with it as typed (a box as its label, "+ 5").
+ */
+function checkMachine(b: Extract<Block, { kind: 'machine' }>, where: string, problems: string[]) {
+  const n = b.ops.length
+  if (n === 0 || n > 2) problems.push(`${where}: ${n} boxes (one or two fit)`)
+  if (b.ops.some(op => !(BOX_KINDS as readonly string[]).includes(op.kind))) problems.push(`${where}: a box the list cannot offer`)
+  if (b.wrongBoxes.length !== n || b.otherBox.length !== n || b.wrongValues.length !== n) {
+    problems.push(`${where}: wrongBoxes, otherBox and wrongValues do not line up with the boxes`)
+  }
+  const values = run(b.ops, b.input)
+  if (values.some(v => !Number.isInteger(v))) problems.push(`${where}: a number along the machine is not whole`)
+  for (const w of [...b.wrongBoxes, ...b.wrongValues].flat()) {
+    if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception ${w.misconception}`)
+  }
+  b.wrongBoxes.forEach((ws, k) => ws.forEach(w => {
+    if (w.value.kind === b.ops[k].kind && w.value.by === b.ops[k].by) problems.push(`${where} box ${k + 1}: a named wrong box is the right one`)
+    if (!w.why.startsWith(opText(w.value))) problems.push(`${where} box ${k + 1}: \"${w.why}\" does not open with ${opText(w.value)}`)
+  }))
+  b.otherBox.forEach((t, k) => { if (/\d/.test(t)) problems.push(`${where} box ${k + 1}: the hint for any other box has a number in it`) })
+  b.wrongValues.forEach((ws, j) => ws.forEach(w => {
+    if (w.value === values[j + 1]) problems.push(`${where} out of box ${j + 1}: a named wrong number is the right one`)
+    if (!w.why.startsWith(fmt(w.value))) problems.push(`${where} out of box ${j + 1}: \"${w.why}\" does not open with ${fmt(w.value)}`)
+  }))
+  if (!b.after.trim()) problems.push(`${where}: nothing said after`)
+}
+
 export function checkBlock(b: Block, where: string, problems: string[]) {
   if (!b.label.trim() || !b.intro.trim()) problems.push(`${where}: no label or intro`)
   if (b.kind !== 'ratioTable' && b.kind !== 'ladder' && b.kind !== 'split' && !b.start.trim()) problems.push(`${where}: nothing to start from`)
   if (b.kind === 'ratioTable') checkTable(b, where, problems)
+  if (b.kind === 'machine') checkMachine(b, where, problems)
   if (b.kind === 'ladder') checkLadder(b, where, problems)
   if (b.kind === 'split') {
     // Every step a whole number, so the rows in between can be typed exactly.

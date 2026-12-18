@@ -3,7 +3,8 @@ import {
   substitutionInvestigation as inv, S1, S1_OWN, S2, S2_DOMAIN, S3, S3_DOMAIN, S4, JO,
   readingTraps, negativeTraps, squareTraps, formulaTraps,
 } from '../../data/investigations/substitution'
-import { allDraws, markTyped, typedResponse } from './investigation'
+import { allDraws, markTyped } from './investigation'
+import { boxResponse, valueResponse, machineFigure, machineSteps } from './machineBlock'
 import { apply, expressions, fmt, inverse, opText, run, type Op } from './machine'
 import type { Block, Stage, TypedPart } from '../../data/investigations/types'
 
@@ -66,6 +67,7 @@ function prose(stage: Stage): string[] {
     if (b.kind === 'solve') return [b.intro, b.after ?? '', ...b.steps.map(s => s.move)]
     // Jo's lines are wrong on purpose; her fix and the notes on each line are not.
     if (b.kind === 'mistake') return [b.intro, ...b.notHere, ...b.reason.wrong, ...b.fix]
+    if (b.kind === 'machine') return [b.intro, b.after, ...[...b.wrongBoxes, ...b.wrongValues].flatMap(ws => ws.map(w => w.why))]
     return []
   })
   return [stage.ask, p?.right ?? '', ...(p?.explain ?? []), ...typed, ...blocks,
@@ -209,44 +211,78 @@ describe('section 1: reading the machine', () => {
     }
   })
 
-  it('offers the right line once, among the side-by-side, bracketed and added ones', () => {
+  it('links back to the function machines lesson, where it says it carries on from', () => {
+    for (const s of stages(0)) {
+      expect(s.links).toEqual([{ text: 'the function machines lesson', skillId: 'function_machines' }])
+      expect(s.ask).toMatch(/^In the function machines lesson,/)
+    }
+  })
+
+  it('has the student build the machine × a then + b, and answers each named box as itself', () => {
     const problems: string[] = []
     for (const [k, s] of stages(0).entries()) {
       const [a, b, y] = S1_OWN[k]
       const block = s.blocks![0]
-      if (block.kind !== 'solve') throw new Error('expected the student\'s own working')
-      const [choose, multiply, add] = block.steps
-      if (choose.ask?.kind !== 'choose') throw new Error('expected a choice first')
-      const right = value(choose.line)
-      const wrong = choose.ask.wrong.map(w => value(w.line))
-      if (right !== b + a * y) problems.push(`${choose.line} is not ${b + a * y}`)
-      if (wrong.some(w => w === right)) problems.push(`a wrong line ${choose.ask.wrong.map(w => w.line)} comes to the answer`)
-      // Each typed step is marked right on its answer, and names its slips.
-      for (const step of [multiply, add]) {
-        if (step.ask?.kind !== 'type' || step.ask.expression) throw new Error('expected a typed number')
-        if (!typedResponse(step, step.ask.answer).right) problems.push(`${step.line} marks its own answer wrong`)
-        for (const w of step.ask.wrong ?? []) {
-          const r = typedResponse(step, w.value)
-          if (r.right || r.why !== w.why) problems.push(`${step.line}: ${w.value} not answered as itself`)
-          if (!w.why.startsWith(String(w.value))) problems.push(`"${w.why}" does not open with ${w.value}`)
+      if (block.kind !== 'machine') throw new Error('expected a machine to build')
+      expect(block.ops).toEqual([times(a), { kind: '+', by: b }])
+      expect(block.input).toBe(y)
+      // Each box right on its own operation and number, typed with a real or a plain minus.
+      block.ops.forEach((op, j) => {
+        const r = boxResponse(block, j, op.kind, String(op.by))
+        if (!('right' in r) || !r.right) problems.push(`box ${j + 1} marks ${opText(op)} wrong`)
+      })
+      block.wrongBoxes.forEach((ws, j) => ws.forEach(w => {
+        const r = boxResponse(block, j, w.value.kind, String(w.value.by))
+        if (!('right' in r) || r.right || r.why !== w.why) problems.push(`box ${j + 1}: ${opText(w.value)} not answered as itself`)
+      }))
+      // Any other box: said what it is, and pointed back at the expression, with no number given away.
+      const other = boxResponse(block, 0, '−', '1')
+      if (!('right' in other) || other.right || !other.why.startsWith('− 1 isn\'t it.')) problems.push(`any other box: ${JSON.stringify(other)}`)
+      // The add-first box is the order-of-operations slip, and says so.
+      const addFirst = block.wrongBoxes[0].find(w => w.value.kind === '+' && w.value.by === b)
+      if (addFirst?.misconception !== 'steps_in_wrong_order' || !/order of operations/.test(addFirst.why)) problems.push(`${b} + ${a}y: the add-first box`)
+      // Unread, not counted: no operation picked, or no number.
+      expect('unread' in boxResponse(block, 0, '', String(a))).toBe(true)
+      expect('unread' in boxResponse(block, 0, '×', '')).toBe(true)
+      // Then the numbers through it.
+      const values = run(block.ops, y)
+      expect(values).toEqual([y, a * y, b + a * y])
+      block.ops.forEach((_, j) => {
+        const r = valueResponse(block, j, String(values[j + 1]))
+        if (!('right' in r) || !r.right) problems.push(`out of box ${j + 1}: ${values[j + 1]} marked wrong`)
+        for (const w of block.wrongValues[j]) {
+          const r2 = valueResponse(block, j, String(w.value))
+          if (!('right' in r2) || r2.right || r2.why !== w.why) problems.push(`out of box ${j + 1}: ${w.value} not answered as itself`)
         }
-      }
-      if (value(add.line) !== b + a * y) problems.push(`the last line ${add.line} is not the answer`)
+      })
+      expect(machineSteps(block)).toBe(4)
     }
     expectNone(problems)
   })
 
-  it('keeps the machine\'s boxes blank until the line shows which comes first, and ends on the answer', () => {
+  it('draws a box only once it is found, the numbers only once they are typed, and runs it at the end', () => {
     for (const [k, s] of stages(0).entries()) {
       const [a, b, y] = S1_OWN[k]
       const block = s.blocks![0]
-      if (block.kind !== 'solve' || !block.figure) throw new Error('expected a figure on the working')
-      const boxes = (at: number) => (block.figure!(at).labels ?? []).map(l => l.text).filter(t => /^[+−×÷] \d/.test(t))
+      if (block.kind !== 'machine') throw new Error('expected a machine to build')
+      const texts = (at: number) => (machineFigure(block, at).labels ?? []).map(l => l.text)
+      const boxes = (at: number) => texts(at).filter(t => /^[+−×÷] \d/.test(t))
       expect(boxes(0)).toEqual([])
-      expect(boxes(1)).toEqual([`× ${a}`, `+ ${b}`])
-      const last = (block.figure(block.steps.length).labels ?? []).map(l => l.text)
-      expect(last).toContain(String(b + a * y))
-      expect(block.figure(block.steps.length).background).toMatch(/<rect/)
+      expect(boxes(1)).toEqual([`× ${a}`])
+      expect(boxes(2)).toEqual([`× ${a}`, `+ ${b}`])
+      expect(texts(2)).not.toContain(String(a * y))
+      expect(texts(3)).toContain(String(a * y))
+      expect(texts(3)).not.toContain(String(b + a * y))
+      expect(texts(4)).toContain(String(b + a * y))
+      expect(machineFigure(block, 4).background).toMatch(/<rect/)
+    }
+  })
+
+  it('states the rule as multiplied by and the order of operations', () => {
+    for (const s of stages(0)) {
+      const [first, second] = s.conclude!.slots
+      expect(first.options[first.correct]).toBe('multiplied by')
+      expect(second.options[second.correct]).toBe('using the order of operations')
     }
   })
 })

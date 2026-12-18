@@ -432,7 +432,9 @@ export function blockDone(
 ): boolean {
   if (block.kind === 'solve') return st.at >= block.steps.length
   if (block.kind === 'mistake') return st.found && st.reasoned
-  if (block.kind === 'ratioTable' || block.kind === 'ladder' || block.kind === 'split') return st.reached === true
+  if (block.kind === 'ratioTable' || block.kind === 'ladder' || block.kind === 'split' || block.kind === 'machine') {
+    return st.reached === true
+  }
   return st.answered
 }
 
@@ -801,6 +803,8 @@ function sectionFacts(inv: Investigation): SectionFacts {
             if (s.ask?.kind === 'choose') s.ask.wrong.forEach(w => claim(w.misconception))
             if (s.ask?.kind === 'type') s.ask.wrong?.forEach(w => claim(w.misconception))
           }
+        } else if (b.kind === 'machine') {
+          for (const ws of [...b.wrongBoxes, ...b.wrongValues]) ws.forEach(w => claim(w.misconception))
         } else if (b.kind === 'mistake' || b.kind === 'compare') {
           (b.kind === 'mistake' ? b.reason : b.question).misconception.forEach(claim)
         }
