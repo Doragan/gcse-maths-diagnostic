@@ -18,6 +18,9 @@ import {
   splitRoot, splitName, splitLabel, splitValue, splitStepResponse, splitStepAnswer, splitRowResponse,
   splitNameResponse, splitNameAnswer,
 } from '../../../../lib/skills/ladder'
+import {
+  BOX_KINDS, boxResponse, valueResponse, machineFigure, machineSteps,
+} from '../../../../lib/skills/machineBlock'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The other kinds of step a section can be made of (data/investigations/types,
@@ -57,6 +60,8 @@ export type BlockState = {
   mark: boolean | null
   /** Ladder: a rule shown rather than found, said until the next check. */
   note: string
+  /** Machine: the operation picked for the box in hand, '' until one is. */
+  op: string
 }
 
 /** The ratio table's new column as the student fills it in. */
@@ -96,6 +101,7 @@ export const blankBlock = (block: Block): BlockState => ({
   misses: 0,
   mark: null,
   note: '',
+  op: '',
 })
 
 /** One move, for the page's events: which step, whether it was right, and the tag it carries. */
@@ -132,6 +138,7 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {block.kind === 'ratioTable' && <RatioTable {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'ladder' && <LadderBlock {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'split' && <SplitBlock {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'machine' && <MachineBuild {...{ block, state, update, onMove, prose, styles }} />}
     </>
   )
 }
@@ -685,6 +692,104 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
             <p style={styles.explainLine}>{prose(state.note)}</p>
           </div>
         )}
+        {state.reached && (
+          <div style={styles.explain}>
+            <p style={styles.explainLine}>{prose(block.after)}</p>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * A function machine the student builds for an expression, then runs: each
+ * box's operation and number, then what comes out of each box (substitution,
+ * review 2026-12-18). Marked in lib/skills/machineBlock.ts.
+ */
+function MachineBuild({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'machine' }> }) {
+  const { at } = state
+  const n = block.ops.length
+  const steps = machineSteps(block)
+  const building = at < n
+  const { inputRef, controlsRef } = useStepFocus(at, state.said)
+  const ordinal = (k: number) => (n === 1 ? 'the box' : ['the first box', 'the second box'][k])
+
+  function check() {
+    if (at >= steps) return
+    const r = building ? boxResponse(block, at, state.op, state.typed) : valueResponse(block, at - n, state.typed)
+    if ('unread' in r) { update({ said: r.unread }); return }
+    onMove({ step: at + 1, correct: r.right, misconception: r.misconception || null })
+    if (r.right) update({ at: at + 1, typed: '', op: '', said: '', mark: null, reached: at + 1 >= steps })
+    else update({ said: r.why, mark: false })
+  }
+  const marked: CSSProperties = {
+    borderWidth: '1px', borderStyle: 'solid',
+    borderColor: state.mark === false ? colors.danger : colors.primary,
+    background: state.mark === false ? colors.dangerLight : colors.card,
+  }
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); check() } }
+
+  return (
+    <>
+      <div style={own.working}>
+        <Line line={block.start} prose={prose} emphasis="given" />
+        <figure style={own.figure}>
+          <GridCanvas grid={machineFigure(block, at)} value={[]} readOnly />
+        </figure>
+      </div>
+      <div ref={controlsRef} style={lad.controls}>
+        {building && (
+          <>
+            <p style={{ ...styles.prompt, fontWeight: 600 }}>
+              {at === 0 ? `What does ${ordinal(0)} do?` : `And ${ordinal(at)}?`}
+            </p>
+            <span style={own.times}>
+              <select
+                aria-label={`What ${ordinal(at)} does`}
+                value={state.op}
+                onChange={e => update({ op: e.target.value, mark: null })}
+                style={{ ...styles.select, ...marked }}
+              >
+                <option value="">choose…</option>
+                {BOX_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+              <input
+                ref={inputRef}
+                aria-label={`The number ${ordinal(at)} uses`}
+                inputMode="decimal"
+                autoComplete="off"
+                value={state.typed}
+                onChange={e => update({ typed: e.target.value, mark: null })}
+                onKeyDown={enter}
+                style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked }}
+              />
+            </span>
+          </>
+        )}
+        {!building && at < steps && (
+          <>
+            <p style={{ ...styles.prompt, fontWeight: 600 }}>
+              {at === n ? `What number comes out of ${ordinal(0)}?` : `And out of ${ordinal(at - n)}?`}
+            </p>
+            <input
+              ref={inputRef}
+              aria-label={`The number out of ${ordinal(at - n)}`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={state.typed}
+              onChange={e => update({ typed: e.target.value, mark: null })}
+              onKeyDown={enter}
+              style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked }}
+            />
+          </>
+        )}
+        {at < steps && (
+          <div style={styles.row}>
+            <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check</button>
+          </div>
+        )}
+        {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
         {state.reached && (
           <div style={styles.explain}>
             <p style={styles.explainLine}>{prose(block.after)}</p>

@@ -79,9 +79,10 @@ const START = 0.3
 // b + ax, with the add written first on purpose: read left to right it gives
 // the wrong answer, which is the paper's order-of-operations trap. 3x read as
 // "34" is the other. The block after the prediction is the student's own, on
-// new numbers and another letter: they pick the line with the number in, then
-// type the multiply and the add, while the machine above builds itself from
-// the working — the boxes appear once the line shows which comes first.
+// new numbers and another letter: they build its machine — what each box does,
+// in order — then put the number through it, box by box (review, 2026-12-18:
+// the first version showed the machine but asked for a line of working, so the
+// machine was only ever watched).
 
 /** [a, b, x]: b + ax when x is given. x is one digit, so "ax" read as two digits is a number. */
 export const S1 = [[3, 7, 4], [4, 6, 5], [2, 9, 6], [5, 8, 3]] as const
@@ -110,95 +111,66 @@ function stageReading(p: Params): Stage {
   const t = readingTraps(a, b, x)
   const [oa, ob, oy] = S1_OWN[p.s1]
   const own = `${ob} + ${oa}y`
-  const ot = readingTraps(oa, ob, oy)
-  const ops = [times(oa), plus(ob)]
-  const values = run(ops, oy).map(fmt)
-  const figure = (at: number): ReturnType<typeof machineGrid> => {
-    // Before the line is chosen the boxes are blank: which comes first is the
-    // question. Then the boxes, then the numbers as the student types them.
-    if (at === 0) return machineGrid([{ boxes: ['?', '?'], values: [String(oy), '', '?'], unknown: [0, 1] }])
-    if (at === 1) return machineGrid([{ boxes: ops.map(opText), values: [String(oy), '', '?'] }])
-    if (at === 2) return machineGrid([{ boxes: ops.map(opText), values: [values[0], values[1], '?'] }])
-    return machineGrid([{ boxes: ops.map(opText), values, start: START }])
-  }
   const yours: Block = {
-    kind: 'solve',
+    kind: 'machine',
     label: 'Your turn',
-    intro: `Now one of your own, with another letter. Work out ${own} when y = ${oy}, a line at a time. The machine `
-      + 'fills in as you go.',
+    intro: `Now one of your own, with another letter. Build the machine for ${own}, a box at a time, then put `
+      + `${oy} through it.`,
     start: `${own}, when y = ${oy}`,
-    figure,
-    steps: [
-      {
-        move: `Put ${oy} in place of y, with the × that ${oa}y hides`,
-        line: `${ob} + ${oa} × ${oy}`,
-        ask: {
-          kind: 'choose',
-          wrong: [
-            {
-              line: `${ob} + ${oa}${oy}`,
-              why: `That writes ${oa}y as ${oa}${oy}, the ${oa} and the ${oy} side by side. A number in front of a letter `
-                + 'does something to it.',
-              misconception: '',
-            },
-            {
-              line: `(${ob} + ${oa}) × ${oy}`,
-              why: `That brackets ${ob} + ${oa}, so the add would be done first. ${own} has no brackets.`,
-              misconception: 'steps_in_wrong_order',
-            },
-            {
-              line: `${ob} + ${oa} + ${oy}`,
-              why: `That adds the ${oy}. ${oa}y is not ${oa} + y.`,
-              misconception: 'added_instead_of_operating',
-            },
-          ],
+    input: oy,
+    ops: [times(oa), plus(ob)],
+    wrongBoxes: [
+      [
+        {
+          value: plus(ob),
+          why: `+ ${ob} first adds before multiplying. ${own} has no brackets, so the order of operations puts the `
+            + 'multiply first, though the add is written first.',
+          misconception: 'steps_in_wrong_order',
         },
-      },
-      {
-        move: 'Multiply first',
-        line: `${ob} + ${oa * oy}`,
-        ask: {
-          kind: 'type',
-          before: `${ob} + `,
-          answer: oa * oy,
-          after: '',
-          wrong: [
-            {
-              value: oa + oy,
-              why: `${oa + oy} adds ${oa} and ${oy}. The line says ${oa} × ${oy}.`,
-              misconception: 'added_instead_of_operating',
-            },
-          ],
+        {
+          value: plus(oa),
+          why: `+ ${oa} adds ${oa} to y. ${oa}y is not ${oa} + y.`,
+          misconception: 'added_instead_of_operating',
         },
-      },
-      {
-        move: 'Then add',
-        line: `${ob + oa * oy}`,
-        ask: {
-          kind: 'type',
-          before: '',
-          answer: ob + oa * oy,
-          after: '',
-          wrong: [
-            {
-              value: ob * oa * oy,
-              why: `${ob * oa * oy} multiplies ${ob} by ${oa * oy}. The line adds them.`,
-              misconception: '',
-            },
-            {
-              value: ot.leftToRight,
-              why: `${ot.leftToRight} is ${ob} + ${oa} first, then × ${oy}. The multiply has been done already: `
-                + `what is left is ${ob} + ${oa * oy}.`,
-              misconception: 'steps_in_wrong_order',
-            },
-          ],
+        {
+          value: times(oy),
+          why: `× ${oy} uses the number going in. The ${oy} is y, and it is in the machine already: look at what `
+            + `${own} does to y.`,
+          misconception: '',
         },
-      },
+        {
+          value: times(ob),
+          why: `× ${ob}: the ${ob} in ${own} has a + in front of it, so it is added, not multiplied.`,
+          misconception: '',
+        },
+      ],
+      [
+        {
+          value: times(ob),
+          why: `× ${ob}: the ${ob} in ${own} has a + in front of it, so it is added.`,
+          misconception: '',
+        },
+        {
+          value: times(oa),
+          why: `× ${oa} again: the first box has done that already. What is left of ${own} to do?`,
+          misconception: '',
+        },
+      ],
     ],
-    after: `${own} is ${ob + oa * oy} when y = ${oy}: in through × ${oa}, then + ${ob}, as the machine shows.`,
+    otherBox: [
+      'Look at what happens to y first. With no brackets, the order of operations decides which comes first.',
+      'The first box has dealt with the y. What is left of the expression to do?',
+    ],
+    wrongValues: [
+      [{ value: oa + oy, why: `${oa + oy} adds ${oa} and ${oy}. The box multiplies.`, misconception: 'added_instead_of_operating' }],
+      [{ value: ob * oa * oy, why: `${ob * oa * oy} multiplies ${oa * oy} by ${ob}. The box adds.`, misconception: '' }],
+    ],
+    after: `${own} is ${ob + oa * oy} when y = ${oy}: in through × ${oa}, then + ${ob}. Written as working, that is `
+      + `${ob} + ${oa} × ${oy} = ${ob} + ${oa * oy} = ${ob + oa * oy}.`,
   }
   return {
     title: 'Reading the machine',
+    links: [{ text: 'the function machines lesson', skillId: 'function_machines' }],
     ask: `In the function machines lesson, a letter went into a machine and an expression came out. This goes the other way: `
       + `here is an expression, ${e}, and a number to put in place of its letter. Work out ${e} when x = ${x}.`,
     predict: {
@@ -241,11 +213,11 @@ function stageReading(p: Params): Stage {
     },
     blocks: [yours],
     conclude: {
-      sentence: ['A number written in front of a letter means the number ', ' the letter. With no brackets, an '
-        + 'expression is worked out ', '.'],
+      sentence: ['A number written in front of a letter means the number ', ' the letter. An expression is worked '
+        + 'out ', '.'],
       slots: [
         {
-          options: ['times', 'followed by'],
+          options: ['multiplied by', 'followed by'],
           correct: 0,
           diagnosis: [
             '',
@@ -254,7 +226,7 @@ function stageReading(p: Params): Stage {
           misconception: ['', ''],
         },
         {
-          options: ['multiplying before adding', 'from left to right'],
+          options: ['using the order of operations', 'from left to right'],
           correct: 0,
           diagnosis: [
             '',
@@ -264,8 +236,8 @@ function stageReading(p: Params): Stage {
           misconception: ['', 'steps_in_wrong_order'],
         },
       ],
-      because: `${a}x is ${a} lots of x, so the number in front multiplies. And a multiply is done before an add `
-        + `unless brackets say otherwise, so the machine for ${e} is × ${a} first, then + ${b}, whichever way round `
+      because: `${a}x is ${a} lots of x, so the number in front multiplies. And the order of operations does a `
+        + `multiply before an add unless brackets say otherwise, so the machine for ${e} is × ${a} first, then + ${b}, whichever way round `
         + 'it is written.',
     },
     naming: {

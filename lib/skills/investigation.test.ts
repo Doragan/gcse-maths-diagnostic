@@ -56,6 +56,9 @@ const blockProse = (b: Block): string[] => {
   if (b.kind === 'ratioTable') return [b.intro, ...b.rows.flatMap(r => [r.name, r.unit]), ...b.after]
   if (b.kind === 'ladder') return [b.intro]
   if (b.kind === 'split') return [b.intro, b.after]
+  if (b.kind === 'machine') {
+    return [b.intro, b.start, b.after, ...b.otherBox, ...[...b.wrongBoxes, ...b.wrongValues].flatMap(ws => ws.map(w => w.why))]
+  }
   return [b.intro, b.start, ...b.methods.flatMap(m => [m.name, ...lines(m.lines)]), b.question.prompt,
     ...b.question.options, ...b.question.wrong, ...b.explain]
 }
@@ -606,6 +609,25 @@ describe('arriving at one section (docs/audit/33)', () => {
         })
       }
     }
+  })
+
+  it('links only to a lesson that exists, from a phrase in the ask once', () => {
+    const problems: string[] = []
+    for (const inv of every()) {
+      for (const p of allDraws(inv.parameters)) {
+        inv.build(p).forEach((stage, i) => {
+          for (const l of stage.links ?? []) {
+            const where = `${inv.skillId} stage ${i + 1}, "${l.text}"`
+            if (!hasInvestigation(l.skillId)) problems.push(`${where}: ${l.skillId} has no lesson`)
+            if (l.skillId === inv.skillId) problems.push(`${where}: links to itself`)
+            for (const ask of [stage.ask, stage.coldAsk].filter((a): a is string => !!a)) {
+              if (ask.split(l.text).length !== 2) problems.push(`${where}: not in the ask exactly once`)
+            }
+          }
+        })
+      }
+    }
+    expect(problems.slice(0, 10)).toEqual([])
   })
 })
 
