@@ -363,12 +363,22 @@ describe('section 4: letters in', () => {
     expectNone(problems)
   })
 
-  it('states a rule about what the expression gives, not about brackets', () => {
+  it('states a rule about putting a letter through, not about brackets, against what students believe', () => {
     for (const s of stages(3)) {
       const c = s.conclude!
-      expect(c.slots).toHaveLength(1)
-      expect(c.slots[0].options[c.slots[0].correct]).toBe('the same answer')
-      expect([...c.sentence, ...c.slots[0].options].join(' ')).not.toMatch(/bracket/)
+      expect(c.slots.map(sl => sl.options[sl.correct]))
+        .toEqual(['just as a number does', 'does the same job as the machine, whatever n is'])
+      // The wrong options are beliefs: n must be known first; n is one hidden number.
+      expect(c.slots.map(sl => sl.options[1 - sl.correct]))
+        .toEqual(['only once you know what number it is', 'only works for one value of n'])
+      expect([...c.sentence, ...c.slots.flatMap(sl => sl.options)].join(' ')).not.toMatch(/bracket/)
+    }
+  })
+
+  it('leaves the explaining to the rule: the definition card only names the thing', () => {
+    for (const [k, s] of stages(3).entries()) {
+      const [a, b] = S4[k]
+      expect(s.naming!.means).toBe(`What comes out of a machine when a letter goes in: here, ${a}(n + ${b}).`)
     }
   })
 
@@ -387,7 +397,7 @@ describe('the checks and the handover', () => {
     expect(inv.questionSections?.[inv.transferQuestionIds[0]]).toBe(2)
   })
 
-  it('is marked as still being checked', () => {
-    expect(inv.underConstruction).toBeTruthy()
+  it('has no under-construction notice: reviewed in four rounds (#399, #405, #408, #410)', () => {
+    expect(inv.underConstruction).toBeUndefined()
   })
 })
