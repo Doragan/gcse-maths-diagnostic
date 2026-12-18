@@ -96,6 +96,19 @@ describe('the examples fade', () => {
       .toContain('"f" asks for less than "a" before it')
   })
 
+  it('starts the fading again at a narrated worked example for a new idea (simplifying expressions, 2026-12-16)', () => {
+    // Collect like terms, worked then faded; then multiplying, worked again.
+    const narrated = { ...shown('n'), explained: true } as WorkedBlock
+    expect(fadingProblems([shown('w'), faded('f'), narrated, slip, theirs('o'), alone('a')])).toEqual([])
+    // An unnarrated worked example after a faded one is still a step back.
+    expect(fadingProblems([shown('w'), faded('f'), shown('s'), theirs('o'), alone('a')]))
+      .toContain('"s" asks for less than "f" before it')
+    // And a narrated one that asks for lines is not a new worked example.
+    const narratedFaded = { ...faded('nf'), explained: true } as WorkedBlock
+    expect(fadingProblems([shown('w'), theirs('t'), narratedFaded, alone('a')]))
+      .toContain('"nf" asks for less than "t" before it')
+  })
+
   it('measures how much of a solution is the student\'s', () => {
     expect(shareAsked(shown('w'))).toBe(0)
     expect(shareAsked(faded('f'))).toBe(0.5)
@@ -127,8 +140,17 @@ describe('every worked example', () => {
 
   it('keeps every block to the rules an investigation\'s blocks keep, on every draw', () => {
     const problems: string[] = []
+    // Each distinct block once: a block is drawn from one parameter, so the
+    // same block recurs in hundreds of draws, and an expression step's rules
+    // run the grader on every named answer (18s, walked draw by draw).
+    const seen = new Set<string>()
     for (const { where, blocks } of draws()) {
-      blocks.forEach((b, k) => checkBlock(b, `${where} step ${k + 1}`, problems))
+      blocks.forEach((b, k) => {
+        const key = `${k}|${JSON.stringify(b)}`
+        if (seen.has(key)) return
+        seen.add(key)
+        checkBlock(b, `${where} step ${k + 1}`, problems)
+      })
     }
     expect(problems.slice(0, 20)).toEqual([])
   })

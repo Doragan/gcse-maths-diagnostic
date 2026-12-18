@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
-  lineOptions, typedResponse, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
-  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse, typedSum,
+  lineOptions, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
+  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
 } from '../../../../lib/skills/investigation'
+import { typedReply, wantsSquareKey } from '../../../../lib/skills/typedExpression'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
@@ -823,26 +824,37 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   const done = state.at >= block.steps.length
   const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0 })
 
+  const typedRef = useRef<HTMLInputElement>(null)
+
   function submitTyped() {
-    if (!step || step.ask?.kind !== 'type' || state.typed.trim() === '') return
-    const typed = state.typed.trim()
-    const v = Number(typed.replace(/−/g, '-'))
-    if (!Number.isFinite(v)) {
-      // A sum typed out — 11+7 — is the line before, not its answer. The box
-      // was a number box, which threw the "+" away and left Check greyed out,
-      // so nothing happened at all (review, 2026-12-01). Now it says so.
-      update({
-        said: typedSum(typed)
-          ? `Work out ${typed}, and type the single number it comes to.`
-          : `${typed} is not a number.`,
-      })
+    if (!step) return
+    // A number or an expression, marked in lib/skills/typedExpression.ts. An
+    // answer that cannot be read (a sum typed out, a number after a letter)
+    // is said so, and is not counted as a try.
+    const r = typedReply(step, state.typed)
+    if (!r) return
+    if (!r.counted) {
+      update({ said: r.why })
       return
     }
-    const r = typedResponse(step, v)
     onMove({ step: state.at + 1, correct: r.right, misconception: r.misconception || null })
     if (r.right) advance()
     else update({ said: r.why, misses: state.misses + 1 })
   }
+
+  /** The ² key: a phone has no ^ to hand, so the square goes in where the cursor is. */
+  function typeSquare() {
+    const el = typedRef.current
+    const at = el?.selectionStart ?? state.typed.length
+    const to = el?.selectionEnd ?? at
+    update({ typed: `${state.typed.slice(0, at)}²${state.typed.slice(to)}` })
+    // Back to the box at once, so Enter still checks; the cursor goes after
+    // the ² once React has put the new value in.
+    el?.focus()
+    setTimeout(() => el?.setSelectionRange(at + 1, at + 1), 0)
+  }
+
+  const expression = step?.ask?.kind === 'type' && step.ask.expression === true
 
   return (
     <>
@@ -884,14 +896,23 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
             <span style={{ ...own.equation, fontWeight: 600 }}>
               {prose(step.ask.before)}
               <input
-                aria-label="The missing number"
+                ref={typedRef}
+                aria-label={expression ? 'The missing expression' : 'The missing number'}
                 type="text"
-                inputMode="decimal"
+                inputMode={expression ? 'text' : 'decimal'}
+                autoCapitalize={expression ? 'off' : undefined}
+                autoCorrect={expression ? 'off' : undefined}
+                spellCheck={expression ? false : undefined}
                 value={state.typed}
                 onChange={e => update({ typed: e.target.value })}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }}
-                style={{ ...styles.numberInput, width: '84px' }}
+                style={{ ...styles.numberInput, width: expression ? '150px' : '84px' }}
               />
+              {wantsSquareKey(step.ask) && (
+                <button type="button" aria-label="Type a square, ²" onClick={typeSquare} style={own.squareKey}>
+                  x²
+                </button>
+              )}
               {prose(step.ask.after)}
             </span>
           </div>
@@ -1002,7 +1023,12 @@ function Mistake({ block, state, update, onMove, prose, styles, stepWord = 'line
           <p style={{
             ...styles.verdict, color: colors.successText, background: colors.successLight, borderColor: colors.successBorder,
           }}>
-            <strong>Yes — that line. </strong>Every line after it follows from it, which is why the slip is easy to miss.
+            {/* "Every line after it follows from it" is only true of a slip
+                with lines after it: Jo's 5ab is the last step (simplifying
+                expressions, 2026-12-17). */}
+            <strong>{`Yes — that ${stepWord}. `}</strong>
+            {block.wrongAt < block.lines.length - 1
+              && `Every ${stepWord} after it follows from it, which is why the slip is easy to miss.`}
           </p>
           <p style={styles.prompt}>{prose(r.prompt)}</p>
           <div style={styles.choices}>
@@ -1198,5 +1224,11 @@ const own: Record<string, CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
+  /** Beside an expression box whose answer has a square: tap for ². Big enough for a thumb. */
+  squareKey: {
+    marginLeft: '6px', minWidth: '44px', minHeight: '40px', padding: '0 10px',
+    border: `1px solid ${colors.border}`, borderRadius: radius.sm, background: colors.cardAlt,
+    color: colors.textPrimary, fontSize: font.base, fontWeight: 600, cursor: 'pointer', verticalAlign: 'middle',
+  },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }

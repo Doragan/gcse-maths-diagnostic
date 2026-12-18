@@ -122,6 +122,12 @@ export const misconceptions: Misconception[] = [
     seededFrom: 'square_vs_double',
   },
   {
+    id: 'combined_unlike_terms',
+    name: 'Combined unlike terms',
+    description: 'Put terms that are not like terms into one — 3a + 2b written as 5ab, 4x² + 3x as 7x² — as if different letters, or different powers of one letter, could be added together.',
+    seededFrom: 'collect_unlike_terms',
+  },
+  {
     id: 'rooted_instead_of_squared',
     name: 'Rooted where it should have squared',
     description: 'Applied the inverse of the operation the method needs — answered √9 where the radius 9 had to be squared, or squared where a power of ½ called for a root. Both directions are one entry because they are a single confusion about which way the square-and-root pair runs, not two separate errors. Distinct from leaving the final root off, where the student stopped short rather than actively doing the opposite.',

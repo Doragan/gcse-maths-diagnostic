@@ -59,7 +59,16 @@ describe('misconception registry', () => {
     // other squaring where it roots. A one-off dressed up as a taxonomy entry
     // cannot do that. Two skills is the floor, not the bar — if the next
     // entry's case is weaker than this one, the answer is no.
-    expect(misconceptions.length).toBeLessThanOrEqual(42)
+    //
+    // Raised from 42 to 43 for `combined_unlike_terms` (3a + 2b = 5ab, the
+    // simplifying-expressions worked example, 2026-12-16), whose case is
+    // stronger than the last: the exam-audit coders reached for
+    // `collect_unlike_terms` independently on 7 parts of 7 different papers,
+    // across THREE skills — simplifying_expressions (4), expanding_brackets with
+    // it (2) and expanding_double_brackets (1). Nothing already here fits:
+    // `power_confused_with_multiply` is about indices, and this is about
+    // which terms may be added at all.
+    expect(misconceptions.length).toBeLessThanOrEqual(43)
   })
 
   it('resolves ids and tolerates an untagged trap', () => {

@@ -52,6 +52,12 @@ export function unscaffolded(block: WorkedBlock): boolean {
  * (review, 2026-12-15: the pilot ended on a solution that was all the
  * student's but still had its choices and its picture). A slip to find or two
  * methods to compare may sit anywhere after the first.
+ *
+ * A stop may teach two ideas, one after the other: simplifying expressions
+ * collects like terms, then multiplies terms (approved 2026-12-16). The second
+ * idea opens with its own worked example, narrated as the first one is
+ * (`explained`), and the fading starts again from it. An unnarrated example
+ * after a faded one is still a step back.
  */
 export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
   const problems: string[] = []
@@ -70,12 +76,16 @@ export function fadingProblems(blocks: readonly WorkedBlock[]): string[] {
     problems.push('no faded example: none asks for some of the lines and shows the rest')
   }
   for (let k = 1; k < solves.length; k++) {
+    if (newIdea(solves[k])) continue
     if (shareAsked(solves[k]) < shareAsked(solves[k - 1])) {
       problems.push(`"${solves[k].label}" asks for less than "${solves[k - 1].label}" before it`)
     }
   }
   return problems
 }
+
+/** A worked example that opens a new idea: every line shown, and narrated. */
+const newIdea = (block: WorkedBlock): boolean => block.kind === 'solve' && block.explained === true && shareAsked(block) === 0
 
 /** Which step is open: every step up to the first not yet done, and none after it. */
 export function openSteps(done: readonly boolean[]): number {
