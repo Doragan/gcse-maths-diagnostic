@@ -35,8 +35,9 @@ const SUP_BASE = /\(?[^\s(]*\)?$/
 const GLUE_BEFORE = /(?:\S+ )?(?:[+−×÷=-] )?\(?$/
 const GLUE_AFTER = /^[)²,.;:]*/
 
-export function prose(text: string): ReactNode {
+export function prose(text: string, letters?: string): ReactNode {
   const out: ReactNode[] = []
+  const plain = (t: string, at: number) => { if (t) out.push(...algebraLetters(t, letters, at)) }
   let last = 0
   for (const m of text.matchAll(MARKUP)) {
     const at = m.index ?? 0
@@ -47,16 +48,16 @@ export function prose(text: string): ReactNode {
       // kept on the line with the number it is a power of.
       const base = before.match(SUP_BASE)?.[0] ?? ''
       before = before.slice(0, before.length - base.length)
-      if (before) out.push(before)
-      out.push(<span key={at} style={s.nowrap}>{base}<sup style={s.sup}>{m[1]}</sup></span>)
+      plain(before, last)
+      out.push(<span key={at} style={s.nowrap}>{algebraLetters(base, letters, at)}<sup style={s.sup}>{m[1]}</sup></span>)
     } else if (m[2] !== undefined) {
-      if (before) out.push(before)
+      plain(before, last)
       out.push(<em key={at}>{m[2]}</em>)
     } else {
       const lead = before.match(GLUE_BEFORE)?.[0] ?? ''
       const trail = text.slice(end).match(GLUE_AFTER)?.[0] ?? ''
       before = before.slice(0, before.length - lead.length)
-      if (before) out.push(before)
+      plain(before, last)
       out.push(
         <span key={at} style={s.nowrap}>
           {lead}<Frac num={m[3].trim()} den={m[4].trim()} />{trail}
@@ -66,7 +67,31 @@ export function prose(text: string): ReactNode {
     }
     last = end
   }
-  if (last === 0) return text
+  if (last === 0 && !letters) return text
+  plain(text.slice(last), last)
+  return out.length === 1 && typeof out[0] === 'string' ? out[0] : out
+}
+
+/**
+ * The letters of algebra set in italic serif, as an exam paper sets them, so
+ * that the letter x and the multiplication sign × can't be taken for each
+ * other (review, 2026-12-18: "2 × 5 × x × x" read as a row of crosses).
+ *
+ * Only a page that names its letters gets this, and only a run made wholly of
+ * them with no other letter either side: with letters "pqxy", the 12pq and the
+ * x in 3x², x's and x² are algebra, and the x in "next" is not. So a page using
+ * it never names a letter that is an English word on its own: "a" is one.
+ */
+export function algebraLetters(text: string, letters: string | undefined, key: number): ReactNode[] {
+  if (!letters) return [text]
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of text.matchAll(new RegExp(`(?<![A-Za-z])[${letters}]+(?![A-Za-z])`, 'g'))) {
+    const at = m.index ?? 0
+    if (at > last) out.push(text.slice(last, at))
+    out.push(<var key={`${key}-${at}`} style={s.letter}>{m[0]}</var>)
+    last = at + m[0].length
+  }
   if (last < text.length) out.push(text.slice(last))
   return out
 }
@@ -95,4 +120,12 @@ const s: Record<string, CSSProperties> = {
    * 0.72em it could barely be read (seen live, 2026-12-03).
    */
   sup: { fontSize: '0.9em', lineHeight: 0, verticalAlign: 'super' },
+  /**
+   * A letter of algebra. A serif italic, a little larger because its x is
+   * shorter than the page's own: the curved x of a printed paper, nothing like ×.
+   */
+  letter: {
+    fontFamily: "'Times New Roman', Times, Georgia, serif", fontStyle: 'italic',
+    fontSize: '1.15em', lineHeight: 1, padding: '0 0.04em',
+  },
 }
