@@ -43,6 +43,12 @@ export type WorkedExample = {
    * is how a worked example stops being under construction.
    */
   underConstruction?: string
+  /**
+   * The letters of algebra the page uses, set in italic wherever they stand
+   * alone (components/lesson/prose.tsx, algebraLetters), so x is never taken
+   * for ×. Never "a": it is a word as well.
+   */
+  letters?: string
   /** The numbers drawn afresh each visit, as an investigation's are. */
   parameters: ParameterSpec
   /**

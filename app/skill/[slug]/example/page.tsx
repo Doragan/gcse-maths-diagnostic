@@ -90,6 +90,8 @@ export default function WorkedExamplePage() {
   }
 
   const open = openSteps(done)
+  /** Prose with this page's letters of algebra in italic, so x is never taken for ×. */
+  const say = (text: string) => prose(text, workedExample.letters)
 
   function update(i: number, patch: Partial<BlockState>) {
     setStates(prev => prev.map((s, k) => (k === i ? { ...s, ...patch } : s)))
@@ -118,7 +120,7 @@ export default function WorkedExamplePage() {
           <header>
             <p style={styles.eyebrow}>Worked example · {skill.topic}</p>
             <h1 style={styles.title}>{workedExample.title}</h1>
-            <p style={styles.lead}>{prose(workedExample.lead)}</p>
+            <p style={styles.lead}>{say(workedExample.lead)}</p>
           </header>
 
           {/* What the page is for, before it starts (review, 2026-12-15: it
@@ -140,7 +142,7 @@ export default function WorkedExamplePage() {
                   seed={`${resolved.skillId}|${JSON.stringify(resolved.params)}|${i}`}
                   update={patch => update(i, patch)}
                   onMove={move => onMove(i, move)}
-                  prose={prose}
+                  prose={say}
                   styles={styles}
                   stepWord="step"
                 />

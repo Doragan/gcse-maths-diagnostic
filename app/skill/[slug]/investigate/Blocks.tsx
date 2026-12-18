@@ -909,13 +909,21 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
                 style={{ ...styles.numberInput, width: expression ? '150px' : '84px' }}
               />
               {wantsSquareKey(step.ask) && (
-                <button type="button" aria-label="Type a square, ²" onClick={typeSquare} style={own.squareKey}>
-                  x²
+                <button type="button" aria-label="Type a square, ²" aria-describedby="square-key-hint" onClick={typeSquare} style={own.squareKey}>
+                  <span aria-hidden="true" style={own.squareBox}>□</span>²
                 </button>
               )}
               {prose(step.ask.after)}
             </span>
           </div>
+        )}
+        {/* What the key is for, said beside it: a button on a lesson page is
+            unusual, and one labelled x² looked as if it would add an x² (review,
+            2026-12-18). */}
+        {step?.ask?.kind === 'type' && wantsSquareKey(step.ask) && (
+          <p id="square-key-hint" style={own.squareHint}>
+            {'For a square, type the letter, then press □², which puts in a ². Or type ^2.'}
+          </p>
         )}
       </div>
 
@@ -1228,7 +1236,13 @@ const own: Record<string, CSSProperties> = {
   squareKey: {
     marginLeft: '6px', minWidth: '44px', minHeight: '40px', padding: '0 10px',
     border: `1px solid ${colors.border}`, borderRadius: radius.sm, background: colors.cardAlt,
-    color: colors.textPrimary, fontSize: font.base, fontWeight: 600, cursor: 'pointer', verticalAlign: 'middle',
+    // □², the calculator's square key: a ² alone was a speck at the page's size,
+    // and a plain-looking 2 when made big enough to see (review, 2026-12-18).
+    color: colors.textPrimary, fontSize: font.xl, fontWeight: 600, cursor: 'pointer', verticalAlign: 'middle',
   },
+  /** The box on the square key: whatever is being squared. */
+  squareBox: { color: colors.textHint, fontWeight: 400 },
+  /** Under the box with the ² key: what the key is for. */
+  squareHint: { fontSize: font.sm, color: colors.textSecondary, margin: '6px 0 0' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
 }

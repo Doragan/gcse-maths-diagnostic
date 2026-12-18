@@ -157,7 +157,7 @@ describe('simplifying expressions: the lines', () => {
       const m = /= (\d+), but .* = (\d+)\./.exec(check)
       expect(m, check).not.toBeNull()
       expect(Number(m![1])).not.toBe(Number(m![2]))
-      expect(check).toMatch(/^Check with numbers, a = \d+ and b = \d+: /)
+      expect(check).toMatch(/^Check with numbers, p = \d+ and q = \d+: /)
     }
   })
 
@@ -188,9 +188,9 @@ describe('simplifying expressions: the numbers', () => {
   const { S1, S2, S3, S4, S5, S6, S7 } = SIMPLIFYING_SETS
 
   it('never lets one number stand for two things in a step (lesson 6)', () => {
-    for (const [p, q, r, s] of [...S1, ...S6]) sameTwice(`${p} ${q} ${r} ${s}`, [p, q, r, s, p + r, q - s])
+    for (const [p, q, r, s] of S1) sameTwice(`${p} ${q} ${r} ${s}`, [p, q, r, s, p + r, q - s])
     for (const [p, q, r, s] of S2) sameTwice(`${p}x − ${q}y − ${r}x + ${s}y`, [p, q, r, s, p - r, s - q])
-    for (const [[a, b], [c, d]] of S3) sameTwice(`${a}a × ${b}b, ${c}x × ${d}x`, [a, b, a * b, c, d, c * d])
+    for (const [[a, b], [c, d]] of S3) sameTwice(`${a}p × ${b}q, ${c}x × ${d}x`, [a, b, a * b, c, d, c * d])
     // Never 2x + 2x beside 2x × 2x, where both give 4.
     for (const [a, b] of S4) sameTwice(`${a}x and ${b}x`, [a, b, a + b, a * b])
     for (const [p, q, r, s, va, vb] of S5) {
@@ -200,12 +200,18 @@ describe('simplifying expressions: the numbers', () => {
       sameTwice(`Jo's check ${va} ${vb}`, [A, B, A + B, va, vb])
       expect(A * va).not.toBe(B * vb)
     }
+    // ax × bx + cx² − dx: the right steps and every named wrong one.
+    for (const [a, b, c, d] of S6) {
+      const P = a * b + c
+      sameTwice(`${a}x × ${b}x + ${c}x² − ${d}x`, [a, b, c, d, a * b, P, a + b, P - d, a * b - d, b - d, a * (b - d) + c])
+      expect(b - d, 'the x term taken first leaves a number in front').toBeGreaterThan(1)
+    }
     // A width of 2y would make the area's number the perimeter's.
     for (const [l, w] of S7) sameTwice(`${l}x by ${w}y`, [l, w, 2 * l, 2 * w, l + w, l * w])
   })
 
   it('collects to two terms every time, each with a positive number in front', () => {
-    for (const [p, q, r, s] of [...S1, ...S5, ...S6]) {
+    for (const [p, q, r, s] of [...S1, ...S5]) {
       expect(q - s).toBeGreaterThan(1)
       expect(p + r).toBeGreaterThan(1)
     }
@@ -224,8 +230,8 @@ describe('simplifying expressions: the steps', () => {
       expect(b.intro).toMatch(/\*like terms\*/)
       expect(b.intro).toMatch(/^[^.]*\. The plan: /)
       expect(b.steps[0].move).toMatch(/the coefficients/)
-      // And why it stops: a and b are different numbers.
-      expect(b.steps[2].move).toMatch(/a and b stand for different numbers/)
+      // And why it stops: p and q are different numbers.
+      expect(b.steps[2].move).toMatch(/p and q stand for different numbers/)
       expect(b.steps.every(s => !s.ask)).toBe(true)
     }
   })
@@ -241,8 +247,8 @@ describe('simplifying expressions: the steps', () => {
       expect(y.ask.answer).toMatch(/^\d*y$/)
       if (all.ask?.kind !== 'type' || !all.ask.expression) throw new Error('the answer is not typed')
       expect(all.ask.answer).toMatch(/^\d*x \+ \d*y$/)
-      // The sign is the lesson: the intro says it belongs to its term.
-      expect(b.intro).toMatch(/sign in front of a term belongs to the term after it/)
+      // The sign is the lesson: the intro says what a minus in front of a term means.
+      expect(b.intro).toMatch(/^A minus in front of a term means that term is taken away/)
     }
   })
 
@@ -251,7 +257,7 @@ describe('simplifying expressions: the steps', () => {
       if (b.kind !== 'solve') throw new Error('not a solve')
       expect(b.explained).toBe(true)
       expect(b.steps.every(s => !s.ask)).toBe(true)
-      expect(b.steps[1].line).toMatch(/^\d+a × \d+b = \d+ab$/)
+      expect(b.steps[1].line).toMatch(/^\d+p × \d+q = \d+pq$/)
       expect(b.steps[3].line).toMatch(/^\d+x × \d+x = \d+x²$/)
       expect(b.steps[3].move).toMatch(/x × x is x squared, written x²/)
     }
@@ -274,8 +280,27 @@ describe('simplifying expressions: the steps', () => {
     for (const b of labelled('Spot the mistake')) {
       if (b.kind !== 'mistake') throw new Error('not a mistake')
       expect(b.wrongAt).toBe(b.lines.length - 1)
-      expect(b.lines[b.wrongAt].line).toMatch(/^\d+a \+ \d*b = \d+ab$/)
+      expect(b.lines[b.wrongAt].line).toMatch(/^\d+p \+ \d*q = \d+pq$/)
       expect(b.reason.options[b.reason.correct]).toMatch(/are not like terms/)
+    }
+  })
+
+  it('gives the student multiplying and adding together: multiply first, then collect', () => {
+    for (const b of labelled('Your turn')) {
+      if (b.kind !== 'solve') throw new Error('not a solve')
+      expect(b.start).toMatch(/^Simplify \d+x × \d+x \+ \d+x² − \d*x$/)
+      const [first, all] = b.steps
+      // The first step is the multiplying, chosen; the collecting-first line is offered.
+      if (first.ask?.kind !== 'choose') throw new Error('the first step is not chosen')
+      expect(first.line).toMatch(/^\d+x × \d+x = \d+x²$/)
+      expect(first.ask.wrong.some(w => w.misconception === 'steps_in_wrong_order')).toBe(true)
+      if (all.ask?.kind !== 'type' || !all.ask.expression) throw new Error('the answer is not typed')
+      expect(all.ask.answer).toMatch(/^\d+x² − \d*x$/)
+    }
+    // The worked multiplying example says the order, before the student needs it.
+    for (const b of labelled('Worked example: multiplying')) {
+      if (b.kind !== 'solve') throw new Error('not a solve')
+      expect(b.after).toMatch(/multiplying and adding together, multiply first/)
     }
   })
 
@@ -293,6 +318,32 @@ describe('simplifying expressions: the steps', () => {
     expect(new Set(keyed)).toEqual(new Set(['Your turn']))
   })
 
+  it('says a minus means taken away, never that a sign "belongs" to a term', () => {
+    // Said of a negative number, "belongs to it" is not how anyone talks (review, 2026-12-18).
+    const problems: string[] = []
+    for (const { b, where } of blocks) for (const t of texts(b)) if (/belong/i.test(t)) problems.push(`${where}: "${t}"`)
+    expect(problems).toEqual([])
+  })
+
+  it('uses only the letters it sets in italic, and never a, which is a word too', () => {
+    const letters = we.letters ?? ''
+    expect(letters).not.toMatch(/a/)
+    const problems: string[] = []
+    let terms = 0
+    for (const { b, where } of blocks) {
+      for (const t of texts(b)) {
+        // A term: a number, or a ×, +, −, = or bracket, then letters, with no other letter after them.
+        for (const m of t.matchAll(/(?<=[\d×+−=(] ?|^)([a-z]+)(?=[²³⁴ ,.:;)'`]|$)/g)) {
+          if (m[1].length > 2) continue
+          terms++
+          if ([...m[1]].some(ch => !letters.includes(ch))) problems.push(`${where}: "${m[1]}" in "${t}"`)
+        }
+      }
+    }
+    expect(problems).toEqual([])
+    expect(terms).toBeGreaterThan(200)
+  })
+
   it('writes numbers as symbols, never words', () => {
     const words = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|halves|thirds?|quarters?)\b|\bone (term|terms|letter)\b/i
     const problems: string[] = []
@@ -308,7 +359,9 @@ describe('simplifying expressions: the wrong answers', () => {
         : s.ask?.kind === 'choose' ? s.ask.wrong.map(w => w.misconception) : []))
       : [])))
     expect([...tagsOf('Now finish one')]).toEqual(expect.arrayContaining(['sign_error', 'combined_unlike_terms', 'power_confused_with_multiply']))
-    expect([...tagsOf('Your turn')]).toEqual(expect.arrayContaining(['sign_error', 'combined_unlike_terms', 'power_confused_with_multiply']))
+    expect([...tagsOf('Your turn')]).toEqual(expect.arrayContaining([
+      'sign_error', 'combined_unlike_terms', 'power_confused_with_multiply', 'steps_in_wrong_order', 'added_instead_of_operating',
+    ]))
     expect([...tagsOf('On your own')]).toEqual(expect.arrayContaining(['combined_unlike_terms', 'answered_a_different_quantity']))
   })
 
@@ -322,9 +375,13 @@ describe('simplifying expressions: the wrong answers', () => {
       const [a1, b1, a2, b2] = SIMPLIFYING_SETS.S2[p.s2]
       // The x terms' sign lost (6x − 4x read as 10x), and the y terms' sign dropped.
       expect(values('Now finish one')).toEqual(expect.arrayContaining([`${a1 + a2}x + ${b2 - b1}y`, `${b1 + b2}y`, `−${b1 + b2}y`]))
-      const [q1, r1, q2, r2] = SIMPLIFYING_SETS.S6[p.s6]
-      // 4x² + 3x as 7x² and as 7x³.
-      expect(values('Your turn')).toEqual(expect.arrayContaining([`${q1 + r1}x²`, `${q1 + r1}x³`, `${q1 + q2}x² + ${r1 + r2}x`]))
+      const [ma, mb, mc, md] = SIMPLIFYING_SETS.S6[p.s6]
+      const P = ma * mb + mc
+      // 2x × 7x read as 9x² or 14x, the x term taken before multiplying, and the
+      // x term put in with the x² terms, or its minus dropped.
+      expect(values('Your turn')).toEqual(expect.arrayContaining([
+        `${ma + mb}x²`, `${ma * mb}x`, `${mb - md}x`, `${ma * (mb - md) + mc}x²`, `${P - md}x²`, `${P}x² + ${md}x`,
+      ]))
       const [l, w] = SIMPLIFYING_SETS.S7[p.s3]
       expect(values('On your own')).toEqual(expect.arrayContaining([`${l + w}xy`, `${l * w}xy`]))
     }
@@ -354,11 +411,11 @@ describe('simplifying expressions: the wrong answers', () => {
           const answer = s.ask.answer
           for (const w of s.ask.wrong ?? []) { read++; if (mentions(w.why, answer)) problems.push(`${where}: "${w.why}"`) }
           // Anything nobody named gets the move.
-          const other = typedReply(s, '99q')!.why
+          const other = typedReply(s, '99z')!.why
           read++
           if (mentions(other, answer)) problems.push(`${where}: "${other}"`)
           // Equal but not simplified, or written number last: neither says it.
-          for (const typed of [`${answer} + q − q`, 'q12']) {
+          for (const typed of [`${answer} + z − z`, 'z12']) {
             const said = typedReply(s, typed)!.why
             if (mentions(said.replace(typed, ''), answer)) problems.push(`${where}: "${said}"`)
           }
@@ -408,7 +465,7 @@ describe('simplifying expressions: the wrong answers', () => {
     expect(tried).toBeGreaterThan(100)
   })
 
-  it('answers Jo\'s 5ba as 5ab where the student types it', () => {
+  it('answers the unlike terms put into one with the letters the other way round, yx for xy, as itself', () => {
     // Numbers from the first draw: combined like Jo, with the letters the other way round.
     const b = we.build(draws[0]).find(x => x.label === 'Now finish one')!
     const final = typedSteps(b)[1]
