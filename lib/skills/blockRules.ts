@@ -129,6 +129,12 @@ export function checkBlock(b: Block, where: string, problems: string[]) {
   if (b.kind === 'solve') {
     if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
     b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))
+    b.steps.forEach((s, k) => {
+      if (s.opens === undefined) return
+      if (k === 0) problems.push(`${where}: the first step opens an example, but the question already does`)
+      if (s.ask) problems.push(`${where} step ${k + 1}: a step that opens an example is asked`)
+      if (!s.opens.trim()) problems.push(`${where} step ${k + 1}: an example opened with no question`)
+    })
   }
   if (b.kind === 'mistake') {
     if (b.wrongAt < 0 || b.wrongAt >= b.lines.length) problems.push(`${where}: the slip is not one of the lines`)

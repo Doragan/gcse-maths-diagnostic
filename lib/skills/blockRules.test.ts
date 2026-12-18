@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { Block, TypeExpressionAsk } from '../../data/investigations/types'
+import type { Block, SolveStep, TypeExpressionAsk } from '../../data/investigations/types'
 import { checkBlock } from './blockRules'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,5 +68,31 @@ describe('an expression step\'s rules', () => {
   it('needs a response and a known misconception for each', () => {
     expect(problemsWith({ wrong: [{ value: '6ab', why: 'short', misconception: 'not_a_real_one' }] }))
       .toEqual(expect.arrayContaining(['here step 1: 6ab has no response', 'here step 1: unknown misconception "not_a_real_one"']))
+  })
+})
+
+describe('a second example opened in a solution', () => {
+  /** A solution of two steps, the second example opened at step ${opensAt + 1}, and that step asked or not. */
+  const solution = (opensAt: number, asked = false): Block => {
+    const steps: SolveStep[] = [
+      { move: 'Multiply', line: '3p × 4q = 12pq' },
+      { move: 'Multiply', line: '2x × 5x = 10x²' },
+    ]
+    if (asked) steps[1] = { ...steps[1], ask: { kind: 'choose', wrong: [{ line: '2x × 5x = 7x', why: '7x adds the numbers.', misconception: '' }] } }
+    steps[opensAt] = { ...steps[opensAt], opens: opensAt === 0 ? 'Simplify 3p × 4q' : 'Simplify 2x × 5x' }
+    return { kind: 'solve', label: 'l', intro: 'i', start: 'Simplify 3p × 4q', steps }
+  }
+  const problems = (b: Block) => { const out: string[] = []; checkBlock(b, 'here', out); return out }
+
+  it('passes one opened part way, on a step shown', () => {
+    expect(problems(solution(1))).toEqual([])
+  })
+
+  it('refuses one opened at the first step, where the question already opens it', () => {
+    expect(problems(solution(0))).toEqual(['here: the first step opens an example, but the question already does'])
+  })
+
+  it('refuses one opened on a step the student is asked', () => {
+    expect(problems(solution(1, true))).toEqual(['here step 2: a step that opens an example is asked'])
   })
 })

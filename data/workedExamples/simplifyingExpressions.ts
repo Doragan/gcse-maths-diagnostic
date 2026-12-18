@@ -11,12 +11,14 @@ import type { WorkedBlock, WorkedExample } from './types'
 //
 //   1. a worked example, narrated: collect like terms, and why it stops there;
 //   2. a faded one: a minus in front of a term means it is taken away;
-//   3. a worked example, narrated: multiplying terms, letters and all;
+//   3. two worked examples, narrated: multiplying terms, letters and all;
 //   4. adding and multiplying the same two terms side by side;
 //   5. Jo's 3a + 2b = 5ab, checked with numbers;
 //   6. one that is all the student's, multiplying and adding together, with
 //      choices to help (added in review, 2026-12-18);
-//   7. the question on its own: a rectangle's perimeter.
+//   7. a question on its own, in the page's own "Simplify …" style;
+//   8. the same in words: a rectangle's perimeter (7 and 8 split in review,
+//      2026-12-18, so the worded question is not the first of its kind).
 //
 // Answers are typed as expressions and marked by the bank's own grader in
 // their simplest form (lib/skills/typedExpression.ts), so `12ba` is right and
@@ -86,6 +88,13 @@ const S6 = [[2, 7, 5, 3], [3, 6, 5, 4], [2, 8, 4, 3], [4, 5, 6, 3]] as const
  * makes the area's number (5 × 2) the perimeter's (2 × 5).
  */
 const S7 = [[5, 3], [4, 3], [7, 4], [6, 5]] as const
+
+/**
+ * [a, b, c, d]: ax − by + cx − dy, which is (a + c)x − (b + d)y. Brute-forced so
+ * that none of a, b, c, d, a + c, b + d, b − d and (a + c) − (b + d) — the answer's
+ * numbers and the named wrong ones — is another.
+ */
+const S8 = [[4, 7, 8, 2], [5, 6, 8, 4], [9, 5, 4, 2], [6, 5, 9, 2]] as const
 
 // ─── The steps ───────────────────────────────────────────────────────────────
 
@@ -236,8 +245,10 @@ function multiplying(p: Params): WorkedBlock {
     // A new idea, so narrated like the first example, and the fading starts
     // again from it (lib/skills/workedExample.ts, fadingProblems).
     intro: 'Multiplying terms works differently from adding them. The plan: multiply the numbers, then '
-      + 'multiply the letters. Read each step, then show the next.',
-    start: `Simplify ${a}p × ${b}q, then ${c}x × ${d}x`,
+      + 'multiply the letters. First an example with different letters, then one with the same letter: read each step, '
+      + 'then show the next.',
+    // Each example its own question, under its own heading (review, 2026-12-18).
+    start: `Simplify ${a}p × ${b}q`,
     explained: true,
     steps: [
       {
@@ -251,7 +262,8 @@ function multiplying(p: Params): WorkedBlock {
         line: `${a}p × ${b}q = ${a * b}pq`,
       },
       {
-        move: 'The same again. This time both letters are x.',
+        opens: `Simplify ${c}x × ${d}x`,
+        move: 'The same method. This time both letters are x.',
         line: `${c}x × ${d}x = ${c} × ${d} × x × x`,
       },
       {
@@ -435,6 +447,59 @@ function own(p: Params): WorkedBlock {
   }
 }
 
+function bare(p: Params): WorkedBlock {
+  // The page's own "Simplify …" style, unscaffolded, before the rectangle asks
+  // the same in words: a worded question nothing on the page had looked like
+  // came out of nowhere (review, 2026-12-18). s4 draws this set too, as s3 does
+  // the rectangle's: a new parameter would make the draws too many to walk.
+  const [a, b, c, d] = S8[p.s4]
+  const X = a + c
+  const Y = b + d
+  const start = expr([[a, 'x'], [-b, 'y'], [c, 'x'], [-d, 'y']])
+  const answer = `${X}x − ${Y}y`
+  return {
+    kind: 'solve',
+    label: 'On your own',
+    intro: 'Just the question this time. Work it out, on paper if it helps, and type the answer.',
+    start: `Simplify ${start}`,
+    showMe: true,
+    steps: [
+      {
+        // The method without its numbers, as the rectangle's is.
+        move: 'Collect the x terms, then the y terms, each with the sign in front of it',
+        line: `${start} = ${answer}`,
+        ask: {
+          kind: 'type',
+          expression: true,
+          before: `${start} = `,
+          answer,
+          after: '',
+          wrong: [
+            {
+              value: `${X}x + ${Y}y`,
+              why: `${X}x + ${Y}y adds the y terms, but there is a minus in front of each of them: both are taken away.`,
+              misconception: 'sign_error',
+            },
+            {
+              value: `${X}x − ${b - d}y`,
+              why: `${X}x − ${b - d}y takes ${term(d, 'y')} from ${b}y, but there is a minus in front of the `
+                + `${term(d, 'y')} too: it is taken away as well, not given back.`,
+              misconception: 'sign_error',
+            },
+            {
+              value: `${X - Y}xy`,
+              why: `${X - Y}xy puts the x terms and the y terms into a single term. x and y stand for different `
+                + 'numbers, so they are not like terms: they stay as separate terms.',
+              misconception: 'combined_unlike_terms',
+            },
+          ],
+        },
+      },
+    ],
+    after: `So ${start} = ${answer}. The x terms and the y terms are not like terms, so that is as simple as it gets.`,
+  }
+}
+
 function alone(p: Params): WorkedBlock {
   // s3 draws this set too: a seventh parameter would make 16,384 draws, too
   // many to walk (the pilot's note). Each block reads only its own set.
@@ -442,8 +507,9 @@ function alone(p: Params): WorkedBlock {
   const answer = `${2 * l}x + ${2 * w}y`
   return {
     kind: 'solve',
-    label: 'On your own',
-    intro: 'Just the question this time. Work it out, on paper if it helps, and type the answer.',
+    label: 'In context',
+    intro: 'Now a question in words, as the paper sometimes asks it: the same skill, put into context. Work it '
+      + 'out, and type the answer.',
     start: `A rectangle is ${l}x long and ${w}y wide. Write an expression for its perimeter, as simply as you can.`,
     showMe: true,
     steps: [
@@ -514,8 +580,8 @@ export const simplifyingExpressionsWorkedExample: WorkedExample = {
       s6: [0, 1, 2, 3],
     },
   },
-  build: p => [worked(p), finish(p), multiplying(p), sideBySide(p), jo(p), own(p), alone(p)],
+  build: p => [worked(p), finish(p), multiplying(p), sideBySide(p), jo(p), own(p), bare(p), alone(p)],
 }
 
 /** For the tests: the number sets, so every one can be checked for coincidences. */
-export const SIMPLIFYING_SETS = { S1, S2, S3, S4, S5, S6, S7 } as const
+export const SIMPLIFYING_SETS = { S1, S2, S3, S4, S5, S6, S7, S8 } as const
