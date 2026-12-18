@@ -1180,7 +1180,7 @@ export default function InvestigatePage() {
                             <thead>
                               <tr>
                                 {stage.observe.headers.map(h => (
-                                  <th key={h} style={styles.th}>{h}</th>
+                                  <th key={h} style={stage.observe!.asWritten ? { ...styles.th, textTransform: 'none', letterSpacing: 'normal' } : styles.th}>{h}</th>
                                 ))}
                               </tr>
                             </thead>

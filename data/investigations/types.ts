@@ -489,7 +489,15 @@ export type Stage = {
   /** Absent on a stage with nothing to vary — stage 3 of the pilot. */
   control?: Control
   /** Absent when there is no control to tabulate. */
-  observe?: { headers: readonly string[] }
+  observe?: {
+    headers: readonly string[]
+    /**
+     * Print the headers as written, not in the page's small capitals. For a
+     * header with letters in it as algebra: "5a − 2b" in capitals reads as
+     * 5A − 2B, a different expression (substitution, 2026-12-18).
+     */
+    asWritten?: true
+  }
   /**
    * Other kinds of step, in order, after the prediction and the control (when
    * there are any) and before the rule (when there is one). See `Block`.
