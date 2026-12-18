@@ -566,27 +566,36 @@ function stageLetters(p: Params): Stage {
     figure: machineGrid([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
     axes: axesFor([{ boxes: plusFirst.map(opText), values: ['n', '', '?'] }]),
     conclude: {
-      sentence: ['Whatever number n stands for, the expression and the machine give ', '.'],
+      sentence: ['A letter goes through the boxes ', '. What comes out is an expression that ', '.'],
       slots: [
         {
-          options: ['the same answer', 'different answers'],
+          options: ['just as a number does', 'only once you know what number it is'],
           correct: 0,
           diagnosis: [
             '',
-            `The working put ${at} in both ways, and the machine and ${e} came to the same number. The expression `
-              + 'does what the machine does, in the same order.',
+            `The working never needed to know what n is. The first box added ${b} to it, giving n + ${b}, and the `
+              + `second multiplied all of that by ${a}, giving ${e}.`,
+          ],
+          misconception: ['', ''],
+        },
+        {
+          options: ['does the same job as the machine, whatever n is', 'only works for one value of n'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `n stands for any number. The working tried ${at} in place of n, and ${e} gave what the machine gives; `
+              + 'any other number would match the machine in the same way.',
           ],
           misconception: ['', ''],
         },
       ],
-      because: `${e} is the machine on one line: add ${b} to n, then multiply all of it by ${a}. Working out the `
-        + 'expression does the same boxes in the same order, so whatever n stands for, it comes to the same answer as '
-        + 'the machine.',
+      because: `n went through both boxes the way a number would. Nothing could be worked out, so each step was `
+        + `written down instead: n + ${b}, then ${e}. That is the machine on one line, so whatever number n stands `
+        + 'for, the expression gives what the machine would.',
     },
     naming: {
       term: 'an expression',
-      means: `What comes out of the machine when a letter goes in. ${e} is the whole machine on one line, its boxes `
-        + 'in order.',
+      means: `What comes out of a machine when a letter goes in: here, ${e}.`,
       elsewhere: '*Express* means to put into words, as in *expressing an opinion*: an expression puts the machine '
         + 'into letters and numbers.',
       onThePaper: '"The input is n. Write an expression for the output." And when the paper gives the output too, the '
@@ -608,7 +617,6 @@ export const functionMachinesInvestigation: Investigation = {
   title: 'Function Machines',
   invite: 'you put numbers through machines forwards and backwards, find a missing box, and see what comes out '
     + 'when a letter goes in.',
-  underConstruction: 'New, and still being checked.',
   outcomes: {
     lead: 'A function machine does the same operations, in order, to whatever goes in. It is on almost every '
       + 'Foundation paper: find the output, find the input, fill in a missing box, or write what comes out when a '
