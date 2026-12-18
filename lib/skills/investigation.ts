@@ -190,7 +190,8 @@ export function lineOptions(step: SolveStep, seed: string): LineOption[] {
  * so the student is never left with only "no".
  */
 export function typedResponse(step: SolveStep, typed: number): { right: boolean; why: string; misconception: string } {
-  if (step.ask?.kind !== 'type') return { right: false, why: '', misconception: '' }
+  // An expression step is marked by expressionReply (lib/skills/typedExpression.ts).
+  if (step.ask?.kind !== 'type' || step.ask.expression) return { right: false, why: '', misconception: '' }
   if (Math.abs(typed - step.ask.answer) < 1e-9) return { right: true, why: '', misconception: '' }
   const named = step.ask.wrong?.find(w => Math.abs(w.value - typed) < 1e-9)
   if (named) return { right: false, why: named.why, misconception: named.misconception }

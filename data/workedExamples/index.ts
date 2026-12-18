@@ -1,4 +1,5 @@
 import { fractionsOfAmountsWorkedExample } from './fractionsOfAmounts'
+import { simplifyingExpressionsWorkedExample } from './simplifyingExpressions'
 import type { WorkedExample } from './types'
 
 export type { WorkedExample, WorkedBlock, ResolvedWorkedExample } from './types'
@@ -10,6 +11,7 @@ export type { WorkedExample, WorkedBlock, ResolvedWorkedExample } from './types'
 
 export const workedExamples: Readonly<Record<string, WorkedExample>> = {
   [fractionsOfAmountsWorkedExample.skillId]: fractionsOfAmountsWorkedExample,
+  [simplifyingExpressionsWorkedExample.skillId]: simplifyingExpressionsWorkedExample,
 }
 
 export const hasWorkedExample = (skillId: string): boolean => skillId in workedExamples

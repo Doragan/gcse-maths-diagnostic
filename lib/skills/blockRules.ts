@@ -1,5 +1,8 @@
 import { misconceptions } from '../../data/misconceptions'
 import type { Block, BlockChoice, SolveStep } from '../../data/investigations/types'
+import { normalise } from '../questions/answerChecker'
+import { sameAlgebraicValue } from '../questions/expressionEquivalence'
+import { expressionReply } from './typedExpression'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The rules every block keeps, wherever it is used — a section of an
@@ -38,7 +41,31 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
     }
   }
-  if (ask?.kind === 'type') {
+  if (ask?.kind === 'type' && ask.expression) {
+    if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
+      problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)
+    }
+    // Read as algebra, or an answer in another form, or equal but not
+    // simplified, is never recognised: the grader would only match it as text.
+    if (sameAlgebraicValue(normalise(ask.answer), normalise(ask.answer)) === null) {
+      problems.push(`${where}: the grader cannot read the answer ${ask.answer} as algebra`)
+    }
+    const wrong = ask.wrong ?? []
+    wrong.forEach((w, k) => {
+      if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+      // Readable by the grader, and not the answer in another form.
+      const same = sameAlgebraicValue(normalise(w.value), normalise(ask.answer))
+      if (same === null) problems.push(`${where}: the grader cannot read ${w.value}`)
+      if (same) problems.push(`${where}: a named wrong answer, ${w.value}, is equal to the answer`)
+      if (wrong.some((o, j) => j < k && sameAlgebraicValue(normalise(o.value), normalise(w.value)))) {
+        problems.push(`${where}: ${w.value} named twice`)
+      }
+      // Typed as it is written, it gets its own words.
+      if (expressionReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
+    })
+  }
+  if (ask?.kind === 'type' && !ask.expression) {
     // The box sits where the number goes, so the line has to read the same.
     if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
       problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)

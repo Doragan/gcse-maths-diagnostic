@@ -599,14 +599,38 @@ export type WrongLine = {
 export type SolveStep = WorkingLine & {
   ask?:
     | { kind: 'choose'; wrong: readonly WrongLine[] }
-    | {
-        kind: 'type'
-        before: string
-        answer: number
-        after: string
-        /** Wrong numbers worth naming, with what each one did. Anything else gets the move. */
-        wrong?: readonly { value: number; why: string; misconception: string }[]
-      }
+    | TypeNumberAsk
+    | TypeExpressionAsk
+}
+
+/** A wrong answer worth naming, with what it did and its misconception ('' where none fits). */
+export type NamedWrong<V> = { value: V; why: string; misconception: string }
+
+/** A typed step whose box takes a number. */
+export type TypeNumberAsk = {
+  kind: 'type'
+  expression?: undefined
+  before: string
+  answer: number
+  after: string
+  /** Wrong numbers worth naming, with what each one did. Anything else gets the move. */
+  wrong?: readonly NamedWrong<number>[]
+}
+
+/**
+ * A typed step whose box takes an algebraic expression, marked by the bank's
+ * own grader in its simplest form: `12ba` is `12ab`, and `3a + 2b + a` is equal
+ * but not simplified yet (simplifying expressions, 2026-12-16). `answer` is
+ * written as the line shows it — `6x² + 2x` — and each named wrong one too, so
+ * `5ba` is answered as `5ab` is (lib/skills/typedExpression.ts).
+ */
+export type TypeExpressionAsk = {
+  kind: 'type'
+  expression: true
+  before: string
+  answer: string
+  after: string
+  wrong?: readonly NamedWrong<string>[]
 }
 
 /** A choice with one right option, a response per wrong one, and their misconceptions. */
