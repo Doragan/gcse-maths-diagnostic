@@ -605,6 +605,13 @@ export type WrongLine = {
  * Mixing them is a faded example: the first lines shown, the rest theirs.
  */
 export type SolveStep = WorkingLine & {
+  /**
+   * A second example starts at this step: its question, 'Simplify 3x × 2x',
+   * shown under an "Example 2" heading with a rule above it, so two examples
+   * in one part are seen to be two (review, 2026-12-18). Never on the first
+   * step, nor on a step the student is asked.
+   */
+  opens?: string
   ask?:
     | { kind: 'choose'; wrong: readonly WrongLine[] }
     | TypeNumberAsk

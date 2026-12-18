@@ -42,6 +42,7 @@ function texts(b: WorkedBlock): string[] {
   if (b.kind === 'solve') {
     for (const s of b.steps) {
       out.push(s.move, s.line)
+      if (s.opens) out.push(s.opens)
       if (s.ask?.kind === 'choose') for (const w of s.ask.wrong) out.push(w.line, w.why)
       if (s.ask?.kind === 'type') for (const w of s.ask.wrong ?? []) out.push(w.why)
     }
@@ -185,7 +186,7 @@ describe('simplifying expressions: the numbers', () => {
       seen.set(v, k)
     })
   }
-  const { S1, S2, S3, S4, S5, S6, S7 } = SIMPLIFYING_SETS
+  const { S1, S2, S3, S4, S5, S6, S7, S8 } = SIMPLIFYING_SETS
 
   it('never lets one number stand for two things in a step (lesson 6)', () => {
     for (const [p, q, r, s] of S1) sameTwice(`${p} ${q} ${r} ${s}`, [p, q, r, s, p + r, q - s])
@@ -205,6 +206,12 @@ describe('simplifying expressions: the numbers', () => {
       const P = a * b + c
       sameTwice(`${a}x × ${b}x + ${c}x² − ${d}x`, [a, b, c, d, a * b, P, a + b, P - d, a * b - d, b - d, a * (b - d) + c])
       expect(b - d, 'the x term taken first leaves a number in front').toBeGreaterThan(1)
+    }
+    // ax − by + cx − dy: the answer's numbers and every named wrong one.
+    for (const [a, b, c, d] of S8) {
+      sameTwice(`${a}x − ${b}y + ${c}x − ${d}y`, [a, b, c, d, a + c, b + d, b - d, a + c - b - d])
+      expect(b - d).toBeGreaterThan(1)
+      expect(a + c - b - d).toBeGreaterThan(1)
     }
     // A width of 2y would make the area's number the perimeter's.
     for (const [l, w] of S7) sameTwice(`${l}x by ${w}y`, [l, w, 2 * l, 2 * w, l + w, l * w])
@@ -260,6 +267,13 @@ describe('simplifying expressions: the steps', () => {
       expect(b.steps[1].line).toMatch(/^\d+p × \d+q = \d+pq$/)
       expect(b.steps[3].line).toMatch(/^\d+x × \d+x = \d+x²$/)
       expect(b.steps[3].move).toMatch(/x × x is x squared, written x²/)
+      // Two examples, each its own question: the second opens at its first line.
+      expect(b.start).toMatch(/^Simplify \d+p × \d+q$/)
+      expect(b.steps.map(s => s.opens !== undefined)).toEqual([false, false, true, false])
+      const second = /^Simplify (\d+x × \d+x)$/.exec(b.steps[2].opens ?? '')
+      expect(second, b.steps[2].opens).not.toBeNull()
+      expect(b.steps.slice(2).every(s => s.line.startsWith(`${second![1]} = `))).toBe(true)
+      expect(b.steps.slice(0, 2).every(s => s.line.startsWith(b.start.replace('Simplify ', '') + ' = '))).toBe(true)
     }
   })
 
@@ -304,8 +318,15 @@ describe('simplifying expressions: the steps', () => {
     }
   })
 
-  it('ends on the perimeter alone: one box, a move with no working in it', () => {
+  it('asks one in the page\'s own style on its own, then the same in words: each one box, a move with no working in it', () => {
     for (const b of labelled('On your own')) {
+      expect(unscaffolded(b)).toBe(true)
+      if (b.kind !== 'solve') throw new Error('not a solve')
+      expect(b.start).toMatch(/^Simplify \d+x − \d+y \+ \d+x − \d+y$/)
+      expect(b.steps[0].move).not.toMatch(/\d/)
+    }
+    for (const p of draws) expect(we.build(p).map(b => b.label).slice(-2)).toEqual(['On your own', 'In context'])
+    for (const b of labelled('In context')) {
       expect(unscaffolded(b)).toBe(true)
       if (b.kind !== 'solve') throw new Error('not a solve')
       expect(b.start).toMatch(/^A rectangle is \d+x long and \d+y wide\./)
@@ -362,7 +383,8 @@ describe('simplifying expressions: the wrong answers', () => {
     expect([...tagsOf('Your turn')]).toEqual(expect.arrayContaining([
       'sign_error', 'combined_unlike_terms', 'power_confused_with_multiply', 'steps_in_wrong_order', 'added_instead_of_operating',
     ]))
-    expect([...tagsOf('On your own')]).toEqual(expect.arrayContaining(['combined_unlike_terms', 'answered_a_different_quantity']))
+    expect([...tagsOf('On your own')]).toEqual(expect.arrayContaining(['sign_error', 'combined_unlike_terms']))
+    expect([...tagsOf('In context')]).toEqual(expect.arrayContaining(['combined_unlike_terms', 'answered_a_different_quantity']))
   })
 
   it('names the design\'s traps by value on every draw', () => {
@@ -383,7 +405,12 @@ describe('simplifying expressions: the wrong answers', () => {
         `${ma + mb}x²`, `${ma * mb}x`, `${mb - md}x`, `${ma * (mb - md) + mc}x²`, `${P - md}x²`, `${P}x² + ${md}x`,
       ]))
       const [l, w] = SIMPLIFYING_SETS.S7[p.s3]
-      expect(values('On your own')).toEqual(expect.arrayContaining([`${l + w}xy`, `${l * w}xy`]))
+      expect(values('In context')).toEqual(expect.arrayContaining([`${l + w}xy`, `${l * w}xy`]))
+      const [ba, bb, bc, bd] = SIMPLIFYING_SETS.S8[p.s4]
+      // Both y terms added, the second given back, and everything put into one term.
+      expect(values('On your own')).toEqual(expect.arrayContaining([
+        `${ba + bc}x + ${bb + bd}y`, `${ba + bc}x − ${bb - bd}y`, `${ba + bc - bb - bd}xy`,
+      ]))
     }
   })
 

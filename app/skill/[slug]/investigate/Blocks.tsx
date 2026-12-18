@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
@@ -870,6 +870,9 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
         return <LineBars line={latest} {...b} prose={prose} styles={styles} />
       })()}
       <div style={own.working}>
+        {/* Two examples in one part, each under its own heading: run together,
+            the second read as more working on the first (review, 2026-12-18). */}
+        {block.steps.some(s => s.opens !== undefined) && <p style={own.exampleLabel}>Example 1</p>}
         <Line line={block.start} prose={prose} emphasis="given" />
         {/* The picture INSIDE the working, between the question and its lines,
             and the line it has just drawn marked in the shading's blue: above
@@ -882,14 +885,21 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
           </figure>
         )}
         {block.steps.slice(0, state.at).map((s, k) => (
-          <Line
-            key={k}
-            line={s.line}
-            move={s.move}
-            prose={prose}
-            emphasis={block.figure && k === state.at - 1 ? 'drawn' : undefined}
-            explained={block.explained}
-          />
+          <Fragment key={k}>
+            {s.opens !== undefined && (
+              <div style={own.exampleBreak}>
+                <p style={own.exampleLabel}>{`Example ${1 + block.steps.slice(0, k + 1).filter(x => x.opens !== undefined).length}`}</p>
+                <Line line={s.opens} prose={prose} emphasis="given" />
+              </div>
+            )}
+            <Line
+              line={s.line}
+              move={s.move}
+              prose={prose}
+              emphasis={block.figure && k === state.at - 1 ? 'drawn' : undefined}
+              explained={block.explained}
+            />
+          </Fragment>
         ))}
         {step?.ask?.kind === 'type' && (
           <div style={own.line}>
@@ -1242,6 +1252,14 @@ const own: Record<string, CSSProperties> = {
   },
   /** The box on the square key: whatever is being squared. */
   squareBox: { color: colors.textHint, fontWeight: 400 },
+  /** "Example 1", "Example 2": over each question when a part holds two. */
+  exampleLabel: {
+    // In line with the lines under it: a line is padded 8px inside a 1px border.
+    margin: '0 0 2px', padding: '0 9px', fontSize: font.sm, fontWeight: 700, letterSpacing: '0.06em',
+    textTransform: 'uppercase', color: colors.textSecondary,
+  },
+  /** Where a second example starts: a rule and some room, so it reads as a new question. */
+  exampleBreak: { borderTop: `1px solid ${colors.border}`, marginTop: '14px', paddingTop: '14px' },
   /** Under the box with the ² key: what the key is for. */
   squareHint: { fontSize: font.sm, color: colors.textSecondary, margin: '6px 0 0' },
   methodName: { fontSize: font.base, fontWeight: 700, margin: '0 0 2px', color: colors.textPrimary },
