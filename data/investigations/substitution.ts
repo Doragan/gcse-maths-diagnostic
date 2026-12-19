@@ -1,4 +1,4 @@
-import type { Block, Investigation, Params, Stage } from './types'
+import type { Block, Investigation, NamedWrong, Params, Stage } from './types'
 import type { RenderedAxis } from '../../lib/questions/gridDraw'
 import { fmt, machineGrid, opText, run, type MachineRow, type Op } from '../../lib/skills/machine'
 
@@ -274,15 +274,20 @@ function stageReading(p: Params): Stage {
 // ─── Stage 2: negative numbers in ────────────────────────────────────────────
 //
 // The paper's commonest form: a two-term expression, one letter positive and
-// the other negative. The try-it changes b alone — a is the same throughout,
-// so what moves the answer is b — and the table writes each line out with the
-// negative in its brackets. A negative b always gives more than pa, a positive
-// one less: taking away a negative adds.
+// the other negative. The try-it keeps a and takes b down a row at a time,
+// the student working each row: the answers go up by q every row, and the
+// pattern does not stop at 0 — below it, taking away a negative carries on
+// going up. That is WHY taking away a negative number is like adding it
+// (review, 2026-12-19: the first version let the student choose b and filled
+// the table in for them, so all they did was watch).
 
 /** [p, q, a, b]: pa − qb, with a positive and b negative. */
 export const S2 = [[5, 2, 3, -4], [4, 3, 5, -2], [3, 5, 6, -2], [2, 3, 7, -5]] as const
 
-export const S2_DOMAIN = { min: -10, max: 10, step: 1 }
+/** b down the table, a row at a time: through 0 and three rows below it. */
+export const S2_ROWS = [2, 1, 0, -1, -2, -3] as const
+/** How many rows are worked before the change between rows is asked for: down to b = 0. */
+export const S2_STEP_AFTER = 3
 
 /** The wrong values section 2 names, for pa − qb. */
 export function negativeTraps(p: number, q: number, a: number, b: number) {
@@ -296,6 +301,39 @@ export function negativeTraps(p: number, q: number, a: number, b: number) {
     /** Left to right: pa − q first, then × b. */
     leftToRight: (p * a - q) * b,
   }
+}
+
+/**
+ * A row's wrong answers worth naming, for pa − qb at this b: left to right at
+ * any b, and below 0 the sign dropped or the bracket left out. Only those that
+ * are not the answer and not each other.
+ */
+function patternWrong(p: number, q: number, a: number, v: number) {
+  const t = negativeTraps(p, q, a, v)
+  const pa = p * a
+  const all: NamedWrong<number>[] = [{
+    value: t.leftToRight,
+    why: `${fmt(t.leftToRight)} works from left to right: ${pa} − ${q} first, then × ${put(v)}. Only the b is `
+      + `multiplied by ${q}.`,
+    misconception: 'steps_in_wrong_order',
+  }]
+  if (v < 0) {
+    all.unshift(
+      {
+        value: t.signDropped,
+        why: `${fmt(t.signDropped)} takes away ${q * -v}, as if b were ${-v}. b is ${fmt(v)} here, so ${q}b is `
+          + `${fmt(q * v)}: it is a negative that is taken away. Look at the pattern in the rows above, too.`,
+        misconception: 'sign_error',
+      },
+      {
+        value: t.noBracket,
+        why: `${fmt(t.noBracket)} reads − ${q} × (${fmt(v)}) as − ${q} − ${-v}: two take-aways. ${q}b means ${q} × b.`,
+        misconception: 'sign_error',
+      },
+    )
+  }
+  const answer = pa - q * v
+  return all.filter((w, k) => w.value !== answer && all.findIndex(o => o.value === w.value) === k)
 }
 
 function stageNegative(p: Params): Stage {
@@ -348,22 +386,35 @@ function stageNegative(p: Params): Stage {
         `Then the take-away: ${pa} − (${fmt(q * b)}) = ${pa} + ${-q * b} = ${answer}.`,
       ],
     },
-    control: {
-      name: 'b',
-      prompt: `Keep a = ${a}, and choose b yourself. Watch what ${e} does as b goes below 0.`,
-      hint: `Any whole number from ${fmt(S2_DOMAIN.min)} to ${S2_DOMAIN.max}, negatives too.`,
-      domain: S2_DOMAIN,
-      suggest: [3, -6],
-      label: v => `b = ${fmt(v)}`,
-      row: v => [fmt(v), line(v), fmt(q * v), fmt(pa - q * v)],
-      coverage: drawn => {
-        if (!drawn.some(v => v < 0)) return 'Now try a negative b.'
-        if (!drawn.some(v => v > 0)) return 'Now try a positive b, to compare.'
-        return new Set(drawn).size < 3 ? 'Try one more b.' : null
+    blocks: [{
+      kind: 'pattern',
+      label: 'Try it yourself',
+      intro: `Keep a = ${a}, and take b down a row at a time: to 0, then below it. Work out ${e} on each row.`,
+      start: `${e}, with a = ${a}`,
+      letter: 'b',
+      rows: S2_ROWS.map(v => ({ value: v, line: line(v), answer: pa - q * v, wrong: patternWrong(pp, q, a, v) })),
+      stepAfter: S2_STEP_AFTER,
+      step: {
+        prompt: `How does ${e} change from one row to the next? Choose + or −, and type the number.`,
+        op: plus(q),
+        wrong: [
+          {
+            value: { kind: '−', by: q },
+            why: `− ${q} is how ${q}b changes: it goes down by ${q} each row. ${e} takes ${q}b away, so look at `
+              + 'the answers themselves.',
+            misconception: 'sign_error',
+          },
+          {
+            value: { kind: '−', by: 1 },
+            why: '− 1 is how b changes from row to row. Look at the answers, not b.',
+            misconception: '',
+          },
+        ],
+        other: 'Look down the answers: how far is each one from the one above it?',
       },
-      found: () => `Every negative b you tried gave more than ${pa}, which is ${pp}a on its own, and every positive b less.`,
-    },
-    observe: { headers: ['b', 'with the numbers in', `${q}b`, e], asWritten: true },
+      after: `The answers go up by ${q} every row, and the pattern does not stop at 0: `
+        + [1, 2, 3].map(k => `${pa} − (${fmt(-q * k)}) = ${pa + q * k}`).join(', ') + '.',
+    }],
     conclude: {
       // Review, 2026-12-19: "put a negative in brackets" was a slot here, but it
       // is a habit for the working, not a rule — it moved to onThePaper.
@@ -374,19 +425,19 @@ function stageNegative(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `With b = ${fmt(b)}, the one you worked out first, ${q}b is ${fmt(q * b)}, and ${pa} − (${fmt(q * b)}) came to `
-              + `${answer}, which is ${pa} + ${-q * b}, not ${pa} − ${-q * b}.`,
+            `The table went up by ${q} a row, past 0 as well: with b = −1, ${pa} − (${fmt(-q)}) came to ${pa + q}, `
+              + `which is ${pa} + ${q}, not ${pa} − ${q}.`,
           ],
           misconception: ['', 'sign_error'],
         },
       ],
-      because: `With b = ${fmt(b)}, the one you worked out first, ${q}b is ${fmt(q * b)}, and ${pa} − (${fmt(q * b)}) came to ${answer}: the same as `
-        + `${pa} + ${-q * b}. Every negative b in your table did the same: each gave more than ${pa}, not less.`,
+      because: `Each row of the table went up by ${q}, and the pattern carried on past 0: ${pa} − (${fmt(-q)}) = ${pa + q}, `
+        + `the same as ${pa} + ${q}. Your first one did it too: ${pa} − (${fmt(q * b)}) = ${pa} + ${-q * b} = ${answer}.`,
     },
     naming: {
       term: 'a term',
       means: `${pp}a and ${q}b are the terms of ${e}: the parts it is built from, joined by its + and − signs. `
-        + `Your table worked out the ${q}b term for every b you tried.`,
+        + `Down your table only the ${q}b term changed: the ${pp}a term was ${pa} on every row.`,
       elsewhere: '*Term* is from the Latin *terminus*, an end or boundary, as in the terminus at the end of a railway '
         + 'line: each term of an expression runs until a + or − sign ends it.',
       onThePaper: `"Work out the value of ${e} when a = ${a} and b = ${fmt(b)}." Write the line with the numbers in, `
