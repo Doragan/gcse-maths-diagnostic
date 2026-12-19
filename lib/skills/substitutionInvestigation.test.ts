@@ -256,8 +256,27 @@ describe('section 1: reading the machine', () => {
         }
       })
       expect(machineSteps(block)).toBe(4)
+      // The whole machine's output typed for the first box is named, not "isn't it".
+      const whole = valueResponse(block, 0, String(b + a * y))
+      if (!('right' in whole) || whole.right || whole.misconception !== 'answered_a_different_quantity'
+        || !whole.why.startsWith(`${b + a * y} has been through both boxes`)) {
+        problems.push(`out of box 1: ${b + a * y}, the whole machine, ${JSON.stringify(whole)}`)
+      }
     }
     expectNone(problems)
+  })
+
+  it('labels the number going in with its letter, at every step', () => {
+    for (const [k, s] of stages(0).entries()) {
+      const y = S1_OWN[k][2]
+      const block = s.blocks![0]
+      if (block.kind !== 'machine') throw new Error('expected a machine to build')
+      for (let at = 0; at <= 4; at++) {
+        const texts = (machineFigure(block, at).labels ?? []).map(l => l.text)
+        expect(texts).toContain(`y = ${y}`)
+        expect(texts).not.toContain(String(y))
+      }
+    }
   })
 
   it('draws a box only once it is found, the numbers only once they are typed, and runs it at the end', () => {
@@ -288,6 +307,19 @@ describe('section 1: reading the machine', () => {
 })
 
 describe('section 2: negative numbers in', () => {
+  it('states the rule as taking away a negative is like adding, and leaves the brackets to the working', () => {
+    for (const [k, s] of stages(1).entries()) {
+      const [p, q, a, b] = S2[k]
+      const c = s.conclude!
+      expect(c.sentence.join('…')).toBe('Taking away a negative number is like … that number.')
+      expect(c.slots).toHaveLength(1)
+      expect(c.slots[0].options[c.slots[0].correct]).toBe('adding')
+      expect(s.naming!.onThePaper).toContain(`${p} × ${a} − ${q} × (${fmt(b)})`)
+      expect(s.naming!.onThePaper).toMatch(/negative number in brackets/)
+      expect(s.naming!.elsewhere).not.toMatch(/school/)
+    }
+  })
+
   it('names four different wrong values, none of them the answer or a number in the question', () => {
     const problems: string[] = []
     for (const [p, q, a, b] of S2) {

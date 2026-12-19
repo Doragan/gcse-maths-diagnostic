@@ -57,6 +57,7 @@ export function valueResponse(b: MachineBlock, j: number, typed: string): Reply 
 export function machineFigure(b: MachineBlock, at: number, start = 0.3): RenderedGrid {
   const n = b.ops.length
   const values = machineValues(b).map(fmt)
+  values[0] = `${b.letter} = ${values[0]}`
   const found = Math.min(at, n)
   const boxes = b.ops.map((op, k) => (k < found ? opText(op) : '?'))
   const unknown = b.ops.flatMap((_, k) => (k < found ? [] : [k]))

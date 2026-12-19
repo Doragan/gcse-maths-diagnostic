@@ -156,6 +156,9 @@ function checkMachine(b: Extract<Block, { kind: 'machine' }>, where: string, pro
   if (b.wrongBoxes.length !== n || b.otherBox.length !== n || b.wrongValues.length !== n) {
     problems.push(`${where}: wrongBoxes, otherBox and wrongValues do not line up with the boxes`)
   }
+  if (!/^[a-z]$/.test(b.letter) || !b.start.includes(`${b.letter} = ${fmt(b.input)}`)) {
+    problems.push(`${where}: the letter going in is not one letter given its value in the start`)
+  }
   const values = run(b.ops, b.input)
   if (values.some(v => !Number.isInteger(v))) problems.push(`${where}: a number along the machine is not whole`)
   for (const w of [...b.wrongBoxes, ...b.wrongValues].flat()) {
