@@ -211,21 +211,29 @@ describe('time calculations: the numbers', () => {
       seen.set(v, k)
     })
   }
-  const { S1, S2, S3, S4, S5, S6, S7 } = TIME_SETS
+  const { S1, S2, S3, S4, S5, S6, S7, S8, S9 } = TIME_SETS
   const naive = (sh: number, sm: number, eh: number, em: number) => (eh * 100 + em) - (sh * 100 + sm)
 
   it('never lets one number stand for two things in a part (lesson 6)', () => {
     for (const [sh, sm, eh, em] of S1) {
       const [a, H] = [60 - sm, eh - sh - 1]
       const total = a + 60 * H + em
-      sameTwice(`worked ${sh}:${sm}–${eh}:${em}`, [sh, sm, eh, em, sh + 1, a, H, 60 * H, a + em, total, naive(sh, sm, eh, em)])
+      sameTwice(`worked ${sh}:${sm}–${eh}:${em}`, [sh, sm, eh, em, sh + 1, a, H, 60 * H, total, naive(sh, sm, eh, em)])
     }
-    for (const [sh, sm, eh, em] of S2) {
-      const [a, H] = [60 - sm, eh - sh - 1]
-      const total = a + 60 * H + em
-      const [th, tm] = [Math.floor(total / 60), total % 60]
-      sameTwice(`finish ${sh}:${sm}–${eh}:${em}`, [sh, sm, eh, em, sh + 1, a, H, total, a + H + em, th * 100 + tm, a + em, eh - sh, 60 * H, 60 - em])
+    // The faded count and the count all the student's: the times, the hops,
+    // the total and every named wrong answer.
+    const counted = (label: string, sets: readonly (readonly number[])[], first: boolean) => {
+      for (const [sh, sm, eh, em] of sets) {
+        const [a, H] = [60 - sm, eh - sh - 1]
+        const total = a + 60 * H + em
+        sameTwice(`${label} ${sh}:${sm}–${eh}:${em}`, [
+          sh, sm, eh, em, sh + 1, a, H, 60 * H, total, a + em, (eh - sh) * 60, 100 * H, 60 - em,
+          ...(first ? [100 - sm, naive(sh, sm, eh, em)] : []),
+        ])
+      }
     }
+    counted('finish', S2, false)
+    counted('count', S8, true)
     for (const [h1, h2, q, mins] of S3) {
       const [h3, m3] = [Math.floor(mins / 60), mins % 60]
       sameTwice(`decimal ${h1} ${h2} ${q} ${mins}`, [h1, 30, 50, h2, q * 60, Math.round(q * 100), mins, h3, m3, h3 * 60, 60])
@@ -244,6 +252,16 @@ describe('time calculations: the numbers', () => {
       // The minutes go past the hour, so the hour they make has to be carried.
       expect(m + M).toBeGreaterThan(59)
     }
+    for (const [h, m, ah, am] of S9) {
+      sameTwice(`am and pm ${h}:${m} ${ah}:${am}`, [h, m, h + 12, ah, am, 12])
+      // A pm time in the afternoon or evening, and am hours of a single figure, so the 0 in front shows.
+      // Never 1 pm: the narration's own example, 1 pm is 13:00.
+      expect(h).toBeGreaterThan(1)
+      expect(h).toBeLessThan(12)
+      expect(ah).toBeLessThan(10)
+    }
+    // The pm time is never the film's, drawn beside it.
+    S9.forEach(([h, m], k) => expect([h, m]).not.toEqual([S5[k][0], S5[k][1]]))
     for (const [sh, sm, eh, em] of S6) {
       const [a, H] = [60 - sm, eh - sh - 1]
       const total = a + 60 * H + em
@@ -265,21 +283,48 @@ describe('time calculations: the numbers', () => {
   })
 
   it('crosses the hour on every count, with the minutes of the hops adding to less than an hour', () => {
-    for (const [sh, sm, eh, em] of [...S1, ...S2, ...S6]) {
+    for (const [sh, sm, eh, em] of [...S1, ...S2, ...S6, ...S8]) {
       expect(sm, `${sh}:${sm}`).toBeGreaterThan(em)
       expect(60 - sm + em, `${sh}:${sm}–${eh}:${em}`).toBeLessThan(60)
     }
     for (const [sh, , eh] of S1) expect(eh - sh - 1).toBe(2)
     for (const [sh, , eh] of S2) expect(eh - sh - 1).toBe(1)
+    // The count all the student's: in the afternoon, so 24-hour times are met
+    // before the film, and never 100 minutes in all.
+    for (const [sh, sm, eh, em] of S8) {
+      expect(sh).toBeGreaterThan(10)
+      expect(60 - sm + 60 * (eh - sh - 1) + em).not.toBe(100)
+      // Counted up to 100, 40 past would give 60: the minutes in an hour, beside the reply that says so.
+      expect(100 - sm).not.toBe(60)
+    }
   })
 })
 
 describe('time calculations: the parts', () => {
-  it('is the design\'s seven parts, in order', () => {
+  it('is the design\'s parts, with the count all the student\'s before the harder film', () => {
     expect(we.build(draws[0]).map(b => b.label)).toEqual([
       'Worked example', 'Now finish one', 'Worked example: decimal hours', 'Spot the mistake', 'Your turn',
-      'On your own', 'In context',
+      'Worked example: am and pm', 'A harder one', 'On your own', 'In context',
     ])
+  })
+
+  /** The lengths each line of a count finds: the right of its last equals sign. */
+  const found = (b: ReturnType<typeof solveOf>) => b.steps.map(s => s.line.split(' = ').at(-1))
+  const counts = () => ['Worked example', 'Now finish one', 'Your turn'].flatMap(l => labelled(l).map(solveOf))
+
+  it('counts in minutes all the way, the answer being in minutes: never an hour in a line or on the timeline', () => {
+    // Review, 2026-12-19: the hops were 2 h and 2 h 29 min, turned into
+    // minutes at the end.
+    expect(counts().length).toBeGreaterThan(8)
+    for (const b of counts()) {
+      expect(b.start, b.label).toMatch(/^How many minutes is it from \d{2}:\d{2} to \d{2}:\d{2}\?$/)
+      expect(found(b), b.label).toEqual(Array(4).fill(expect.stringMatching(/^\d+ min$/)))
+      // The last line adds the hops as numbers.
+      expect(b.steps[3].line, b.label).toMatch(/^\d+ \+ \d+ \+ \d+ = \d+ min$/)
+      for (let at = 0; at <= b.steps.length; at++) {
+        for (const t of (b.figure!(at).labels ?? []).map(l => l.text)) expect(t, `${b.label} at ${at}`).not.toMatch(/\d h\b/)
+      }
+    }
   })
 
   it('narrates the first example: the plan in one sentence, counting on, and why times do not take away', () => {
@@ -290,22 +335,32 @@ describe('time calculations: the parts', () => {
       expect(b.intro.split('. ')).toHaveLength(2)
       expect(b.intro).toMatch(/count on along a timeline/)
       expect(b.steps[0].move).toMatch(/an hour is 60 minutes, not 100/)
-      expect(b.steps.map(s => s.line.split(' = ')[1])).toEqual([
-        expect.stringMatching(/^\d+ min$/), '2 h', expect.stringMatching(/^\d+ min$/),
-        expect.stringMatching(/^2 h \d+ min$/), expect.stringMatching(/^\d+ min$/),
-      ])
+      // The whole hours turned into minutes as they are counted.
+      expect(b.steps[1].move).toMatch(/Each hour is 60 minutes, so that is 2 × 60 = 120 minutes\.$/)
       // And the wrong way, said once the answer is in: 100 minutes in an hour.
       expect(b.after).toMatch(/\d+ − \d+ = \d+, which is wrong: it counts 100 minutes in every hour/)
     }
   })
 
-  it('finishes one with the next natural step each time: the first hop shown, then the hours, the minutes, the total in minutes', () => {
+  it('finishes one with the next natural step each time: the first hop shown, then the hours, the minutes, the total', () => {
     for (const b of labelled('Now finish one').map(solveOf)) {
       expect(b.steps[0].ask).toBeUndefined()
       expect(b.steps.slice(1).map(s => (s.ask?.kind === 'type' && !s.ask.clock && !s.ask.expression ? s.ask.after : null)))
-        .toEqual([' h', ' min', ' min'])
-      expect(b.start).toMatch(/Give the answer in minutes\.$/)
+        .toEqual([' min', ' min', ' min'])
       expect(b.showMe).toBe(true)
+    }
+  })
+
+  it('then has the student do the same count, every hop theirs, with the timeline to fill', () => {
+    const turns = labelled('Your turn').map(solveOf)
+    expect(turns).toHaveLength(4)
+    for (const b of turns) {
+      expect(shareAsked(b)).toBe(1)
+      expect(b.steps.map(s => s.ask?.kind === 'type' && !s.ask.clock && !s.ask.expression && s.ask.after)).toEqual(Array(4).fill(' min'))
+      // The same moves as the faded part, so the steps are the ones it showed.
+      const finish = labelled('Now finish one').map(solveOf)[0]
+      expect(b.steps.map(s => s.move)).toEqual(finish.steps.map(s => s.move))
+      expect(b.figure).toBeDefined()
     }
   })
 
@@ -329,8 +384,36 @@ describe('time calculations: the parts', () => {
     }
   })
 
+  it('works am and pm on the 24-hour clock before the film asks for it: narrated, an example of each', () => {
+    // Review, 2026-12-19: the film was the first the page saw of the 24-hour clock.
+    const parts = we.build(draws[0]).map(b => b.label)
+    expect(parts.indexOf('Worked example: am and pm')).toBe(parts.indexOf('A harder one') - 1)
+    const examples = labelled('Worked example: am and pm').map(solveOf)
+    expect(examples).toHaveLength(4)
+    for (const b of examples) {
+      expect(b.explained).toBe(true)
+      expect(shareAsked(b)).toBe(0)
+      expect(b.figure).toBeUndefined()
+      expect(b.steps.map(s => s.opens === undefined)).toEqual([true, false])
+      // pm: 12 added to the hours, the minutes kept.
+      const [, h, m, H, M] = /^(\d{1,2}):(\d{2}) pm = (\d{2}):(\d{2})$/.exec(b.steps[0].line)!.map(Number)
+      expect([H, M]).toEqual([h + 12, m])
+      expect(b.start).toBe(`Write ${h}:${String(m).padStart(2, '0')} pm on the 24-hour clock`)
+      expect(b.steps[0].move).toContain(`${h} + 12 = ${h + 12}`)
+      // am: the same hours, with a 0 in front.
+      const am = /^(\d):(\d{2}) am = (0\d):(\d{2})$/.exec(b.steps[1].line)!
+      expect([am[3], am[4]]).toEqual([`0${am[1]}`, am[2]])
+      expect(b.steps[1].opens).toBe(`Write ${am[1]}:${am[2]} am on the 24-hour clock`)
+      expect(b.after).toMatch(/Noon itself is 12:00, and midnight is 00:00\.$/)
+    }
+  })
+
   it('gives the student the film: choose the 24-hour start, then type the end as a clock time', () => {
-    for (const b of labelled('Your turn').map(solveOf)) {
+    const films = labelled('A harder one').map(solveOf)
+    expect(films).toHaveLength(4)
+    for (const b of films) {
+      // It says what is new: the end asked for, and a pm time.
+      expect(b.intro).toMatch(/asks when something ends, from a pm time/)
       expect(b.steps.map(s => s.ask?.kind)).toEqual(['choose', 'type'])
       expect(b.steps[0].line).toMatch(/^\d{1,2}:\d{2} pm = \d{2}:\d{2}$/)
       const last = b.steps[1].ask
@@ -392,14 +475,20 @@ describe('time calculations: the wrong answers', () => {
       // meets data/misconceptions.ts's bar), and 75 minutes left uncarried.
       const [h, m, H, M] = TIME_SETS.S5[p.s5]
       const end = (h + 12) * 60 + m + H * 60 + M
-      want('Your turn', `${Math.floor(end / 60) - 12}:${String(end % 60).padStart(2, '0')}`, '')
-      want('Your turn', `${h + 12 + H}:${m + M}`, 'converted_with_the_wrong_factor')
-      want('Your turn', clockText(end - M), 'stopped_at_an_intermediate')
-      // The faded one: the hour added as a minute, and hours where minutes were asked.
+      want('A harder one', `${Math.floor(end / 60) - 12}:${String(end % 60).padStart(2, '0')}`, '')
+      want('A harder one', `${h + 12 + H}:${m + M}`, 'converted_with_the_wrong_factor')
+      want('A harder one', clockText(end - M), 'stopped_at_an_intermediate')
+      // The faded one: the hour left in hours, or counted as 100 minutes; and
+      // the hour left out of the total.
       const [s2h, s2m, e2h, e2m] = TIME_SETS.S2[p.s2]
-      const t2 = (e2h * 60 + e2m) - (s2h * 60 + s2m)
-      want('Now finish one', fmt(60 - s2m + 1 + e2m), 'unit_not_converted')
-      want('Now finish one', fmt(Math.floor(t2 / 60) + (t2 % 60) / 100), 'unit_not_converted')
+      want('Now finish one', fmt(e2h - s2h - 1), 'answer_not_in_requested_form')
+      want('Now finish one', fmt(100 * (e2h - s2h - 1)), 'converted_with_the_wrong_factor')
+      want('Now finish one', fmt(60 - s2m + e2m), 'omitted_a_final_step')
+      // The count all the student's: the first hop counted up to 100 as well.
+      const [s8h, s8m, e8h] = TIME_SETS.S8[p.s4]
+      want('Your turn', fmt(100 - s8m), 'converted_with_the_wrong_factor')
+      want('Your turn', fmt(e8h - s8h - 1), 'answer_not_in_requested_form')
+      want('Your turn', fmt(100 * (e8h - s8h - 1)), 'converted_with_the_wrong_factor')
     }
     expect(problems.slice(0, 20)).toEqual([])
   })
@@ -477,24 +566,22 @@ describe('time calculations: the wrong answers', () => {
 
 describe('time calculations: the timeline', () => {
   const k = AX.step / CELL  // axis units per viewBox unit
-  const worked = labelled('Worked example').map(solveOf)
-  const film = labelled('Your turn').map(solveOf)
+  const counts = ['Worked example', 'Now finish one', 'Your turn'].flatMap(l => labelled(l).map(solveOf))
+  const film = labelled('A harder one').map(solveOf)
   const textsAt = (b: ReturnType<typeof solveOf>, at: number) => (b.figure!(at).labels ?? []).map(l => l.text)
 
   it('fills in with the working: the two times, then a hop a line, then the total', () => {
-    for (const b of worked) {
+    for (const b of counts) {
       const [from, to] = /from (\d{2}:\d{2}) to (\d{2}:\d{2})/.exec(b.start)!.slice(1)
       expect(textsAt(b, 0)).toEqual([from, to])
       expect(b.figure!(0).background).not.toContain('<line')
-      for (let at = 1; at <= 3; at++) {
-        // The hop this line found, inside its piece, and the time it reached.
-        const [hop] = b.steps[at - 1].line.split(' = ').slice(1)
-        expect(textsAt(b, at), `${b.start} at ${at}`).toContain(hop)
+      for (let at = 1; at <= 4; at++) {
+        // The hop this line found, inside its piece, and the time it reached;
+        // then the total above the bar.
+        const hop = b.steps[at - 1].line.split(' = ').at(-1)!
+        expect(textsAt(b, at), `${b.label} ${b.start} at ${at}`).toContain(hop)
         expect(textsAt(b, at - 1)).not.toContain(hop)
       }
-      const total = b.steps[4].line
-      expect(textsAt(b, 3).some(t => /min$/.test(t) && t.includes(' h '))).toBe(false)
-      expect(textsAt(b, 5)).toContain(total)
     }
   })
 

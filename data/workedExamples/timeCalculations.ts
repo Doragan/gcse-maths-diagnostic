@@ -1,7 +1,7 @@
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, fitLabel, fmt, type BarPiece } from '../../lib/skills/investigationFigures'
 import { clockText } from '../../lib/skills/clockTime'
-import type { NamedWrong, Params } from '../investigations/types'
+import type { NamedWrong, Params, SolveStep } from '../investigations/types'
 import type { WorkedBlock, WorkedExample } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -14,14 +14,22 @@ import type { WorkedBlock, WorkedExample } from './types'
 // Two of the parts take a clock time as the answer, so the stop has a box for
 // one (lib/skills/clockTime.ts): `9:05` and `09:05` alike.
 //
-//   1. a worked example, narrated: count on along a timeline, and why times
-//      do not take away like ordinary numbers;
+//   1. a worked example, narrated: count on along a timeline in minutes, and
+//      why times do not take away like ordinary numbers;
 //   2. a faded one: the first hop given, the rest and the total the student's;
 //   3. worked examples of decimal hours, narrated: 2.5 hours is not 2 h 50;
 //   4. Jo's 3.4 hours = 3 h 40 min;
-//   5. a film, all the student's with a choice to help, ending on the 24-hour clock;
-//   6. a question on its own, in minutes;
-//   7. the same in words, worked back to a clock time.
+//   5. the count of parts 1 and 2 again, every hop the student's;
+//   6. worked examples of am and pm on the 24-hour clock, narrated;
+//   7. a harder one: a film's end, from a pm time put on the 24-hour clock,
+//      with a choice to help;
+//   8. a question on its own, in minutes;
+//   9. the same in words, worked back to a clock time.
+//
+// Parts 1, 2 and 5 count in minutes all the way, because the answer is in
+// minutes (review, 2026-12-19); and the film is no longer the first question
+// all the student's, since it asks for something new, with the 24-hour clock
+// worked before it (review, 2026-12-19).
 //
 // The picture is a timeline drawn as a bar, as the fractions stop draws its
 // bar: each hop a piece labelled with its length, the clock times at the
@@ -141,6 +149,21 @@ const S1 = [[10, 46, 13, 15], [9, 41, 12, 25], [11, 43, 14, 25], [8, 37, 11, 15]
 const S2 = [[9, 35, 11, 20], [8, 45, 10, 20], [11, 45, 13, 10], [13, 40, 15, 10]] as const
 
 /**
+ * [start h, start min, end h, end min]: the same count, every hop the
+ * student's. Afternoon times, so the 24-hour clock is met before the film;
+ * and never 40 minutes past, which counted up to 100 would give 60, the minutes
+ * in an hour.
+ */
+const S8 = [[11, 45, 14, 35], [14, 35, 16, 20], [12, 55, 15, 20], [12, 35, 14, 5]] as const
+
+/**
+ * [pm h, pm min, am h, am min]: a pm time and an am time to write on the
+ * 24-hour clock. The am hours a single figure, so the 0 in front shows; and
+ * never 1 pm, the example the narration gives.
+ */
+const S9 = [[4, 25, 9, 5], [3, 10, 8, 45], [2, 35, 9, 20], [8, 15, 7, 50]] as const
+
+/**
  * [hours, hours, quarter, minutes]: hours + 0.5 to write in hours and minutes,
  * then hours + 0.25 or 0.75, then minutes to write the other way. None of the
  * three the same time, and none of the minutes the 50 that 2.5 hours is not.
@@ -187,9 +210,12 @@ function hopsOf(sh: number, sm: number, eh: number, em: number) {
   return { a: 60 - sm, hours: eh - sh - 1, b: em, total: at(eh, em) - at(sh, sm) }
 }
 
-/** The timeline of a count from one time to another, a line of working per hop, then the total. */
-function countOn(sh: number, sm: number, eh: number, em: number, totals: readonly Mark[]) {
-  const { a, hours, b } = hopsOf(sh, sm, eh, em)
+/**
+ * The timeline of a count from one time to another, in minutes: a line of
+ * working per hop, then the total in minutes above the bar.
+ */
+function countOn(sh: number, sm: number, eh: number, em: number) {
+  const { a, hours, b, total } = hopsOf(sh, sm, eh, em)
   return (now: number) => timeline({
     at: now,
     joins: [
@@ -199,13 +225,16 @@ function countOn(sh: number, sm: number, eh: number, em: number, totals: readonl
       { text: clockText(at(eh, em)), at: 0 },
     ],
     hops: [
-      { text: dur(a), at: 1, weight: 1 },
-      { text: dur(hours * 60), at: 2, weight: 2 },
-      { text: dur(b), at: 3, weight: 1 },
+      { text: `${a} min`, at: 1, weight: 1 },
+      { text: `${hours * 60} min`, at: 2, weight: 2 },
+      { text: `${b} min`, at: 3, weight: 1 },
     ],
-    total: totals,
+    total: [{ text: `${total} min`, at: 4 }],
   })
 }
+
+/** The last line of a count: the hops added, all in minutes. */
+const addHops = (a: number, hours: number, b: number) => `${a} + ${hours * 60} + ${b} = `
 
 // ─── The steps ───────────────────────────────────────────────────────────────
 
@@ -221,37 +250,35 @@ function worked(p: Params): WorkedBlock {
     // Said the way a teacher at the front of the class would say it, as the
     // other stops' first examples are (review, 2026-12-16), with the plan in
     // one sentence.
-    intro: 'To find how long it is from one time to another, count on along a timeline: up to the next whole hour, '
-      + 'then the whole hours, then the minutes left. Read each step, then show the next.',
-    start: `How long is it from ${from} to ${to}?`,
-    figure: countOn(sh, sm, eh, em, [{ text: dur(total), at: 4 }, { text: `${dur(total)} = ${total} min`, at: 5 }]),
+    intro: 'To find how many minutes it is from one time to another, count on along a timeline: up to the next whole '
+      + 'hour, then the whole hours, then the minutes left. Read each step, then show the next.',
+    start: `How many minutes is it from ${from} to ${to}?`,
+    figure: countOn(sh, sm, eh, em),
     explained: true,
     steps: [
       {
         move: 'You can\'t take one time from the other as you would ordinary numbers, because an hour is 60 minutes, '
           + `not 100. So count on instead, a hop at a time. First, from ${from} up to the next whole hour, ${hour1}: `
           + `that is ${a} minutes, because ${sm} + ${a} = 60.`,
-        line: `${from} to ${hour1} = ${dur(a)}`,
+        line: `${from} to ${hour1} = ${a} min`,
       },
       {
-        move: `Next, the whole hours. From ${hour1} to ${hourN} is ${hours} hours: count them, ${between}.`,
-        line: `${hour1} to ${hourN} = ${dur(hours * 60)}`,
+        // In minutes as it goes, because the answer is in minutes: no hours
+        // to turn into minutes at the end (review, 2026-12-19).
+        move: `Next, the whole hours. From ${hour1} to ${hourN} is ${hours} hours: count them, ${between}. Each hour `
+          + `is 60 minutes, so that is ${hours} × 60 = ${hours * 60} minutes.`,
+        line: `${hour1} to ${hourN} = ${hours * 60} min`,
       },
       {
         move: `Last, the minutes past the hour. From ${hourN} to ${to} is ${b} minutes.`,
-        line: `${hourN} to ${to} = ${dur(b)}`,
+        line: `${hourN} to ${to} = ${b} min`,
       },
       {
-        move: `Add the hops. The hours stay as hours, and the minutes come to ${a} + ${b} = ${a + b}.`,
-        line: `${dur(a)} + ${dur(hours * 60)} + ${dur(b)} = ${dur(total)}`,
-      },
-      {
-        move: `A question often wants the answer in minutes. Each hour is 60 minutes, so ${hours} hours is `
-          + `${hours} × 60 = ${hours * 60} minutes, and ${hours * 60} + ${a + b} = ${total}.`,
-        line: `${dur(total)} = ${total} min`,
+        move: 'Add the hops. They are all in minutes, so they add as ordinary numbers.',
+        line: `${addHops(a, hours, b)}${total} min`,
       },
     ],
-    after: `So it is ${dur(total)} from ${from} to ${to}, which is ${total} minutes. Taken away as ordinary numbers, `
+    after: `So it is ${total} minutes from ${from} to ${to}. Taken away as ordinary numbers, `
       + `${asNumber(at(eh, em))} − ${asNumber(at(sh, sm))} = ${asNumber(at(eh, em)) - asNumber(at(sh, sm))}, which is wrong: `
       + 'it counts 100 minutes in every hour.',
   }
@@ -261,99 +288,155 @@ function finish(p: Params): WorkedBlock {
   const [sh, sm, eh, em] = S2[p.s2]
   const { a, hours, b, total } = hopsOf(sh, sm, eh, em)
   const [from, to] = [clockText(at(sh, sm)), clockText(at(eh, em))]
-  const [hour1, hourN] = [clockText(at(sh + 1, 0)), clockText(at(eh, 0))]
-  const [th, tm] = [Math.floor(total / 60), total % 60]
-  const sum = `${dur(a)} + ${dur(hours * 60)} + ${dur(b)} = `
   return {
     kind: 'solve',
     label: 'Now finish one',
     // The same hops as the worked example, each the next natural step (the
     // pilot's lesson): the whole hours, the minutes past, then the total.
-    intro: 'The same hops as before. The first one is done for you: work out the next hops, then the total in minutes.',
-    start: `How long is it from ${from} to ${to}? Give the answer in minutes.`,
-    figure: countOn(sh, sm, eh, em, [{ text: `${total} min`, at: 4 }]),
+    intro: 'The same hops as before, in minutes. The first one is done for you: work out the next hops, then the total.',
+    start: `How many minutes is it from ${from} to ${to}?`,
+    figure: countOn(sh, sm, eh, em),
     showMe: true,
     steps: [
-      { move: 'Up to the next whole hour', line: `${from} to ${hour1} = ${dur(a)}` },
-      {
-        move: 'Then the whole hours',
-        line: `${hour1} to ${hourN} = ${dur(hours * 60)}`,
-        ask: {
-          kind: 'type',
-          before: `${hour1} to ${hourN} = `,
-          answer: hours,
-          after: ' h',
-          wrong: named(hours, [
-            {
-              value: hours * 60,
-              why: `${hours * 60} is this hop in minutes. The line counts it in whole hours: how many hours is that?`,
-              misconception: 'answer_not_in_requested_form',
-            },
-            {
-              value: eh - sh,
-              why: `${eh - sh} is ${eh} − ${sh}, counting from ${clockText(at(sh, 0))}. This hop starts at ${hour1}.`,
-              misconception: '',
-            },
-          ]),
-        },
-      },
-      {
-        move: 'Then the minutes past the last whole hour',
-        line: `${hourN} to ${to} = ${dur(b)}`,
-        ask: {
-          kind: 'type',
-          before: `${hourN} to ${to} = `,
-          answer: b,
-          after: ' min',
-          wrong: named(b, [
-            {
-              value: 60 - b,
-              why: `${60 - b} minutes is from ${to} on to ${clockText(at(eh + 1, 0))}. This hop goes from ${hourN} up to ${to}.`,
-              misconception: '',
-            },
-          ]),
-        },
-      },
-      {
-        move: 'Add the hops, with the hour turned into minutes',
-        line: `${sum}${total} min`,
-        ask: {
-          kind: 'type',
-          before: sum,
-          answer: total,
-          after: ' min',
-          wrong: named(total, [
-            {
-              value: a + hours + b,
-              why: `${a + hours + b} adds the ${dur(hours * 60)} as if it were ${hours} minute. An hour is 60 minutes.`,
-              misconception: 'unit_not_converted',
-            },
-            {
-              value: th * 100 + tm,
-              why: `${th * 100 + tm} is ${dur(total)} written as one number, as if an hour were 100 minutes. An hour is 60 minutes.`,
-              misconception: 'converted_with_the_wrong_factor',
-            },
-            {
-              value: th + tm / 100,
-              why: `${fmt(th + tm / 100)} writes ${dur(total)} with a point, but ${fmt(th + tm / 100)} hours is not ${dur(total)}: `
-                + 'the figures after the point are not minutes. The question asks for minutes.',
-              misconception: 'unit_not_converted',
-            },
-            {
-              value: total / 60,
-              why: `${fmt(total / 60)} is the time in hours. The question asks for minutes.`,
-              misconception: 'unit_not_converted',
-            },
-            {
-              value: a + b,
-              why: `${a + b} leaves out the hour in the middle. Add all the hops.`,
-              misconception: 'omitted_a_final_step',
-            },
-          ]),
-        },
-      },
+      { move: 'Up to the next whole hour', line: `${from} to ${clockText(at(sh + 1, 0))} = ${a} min` },
+      hoursHop(sh, eh, hours),
+      minutesHop(eh, em),
+      addStep(a, hours, b, total),
     ],
-    after: `So it is ${total} minutes from ${from} to ${to}: that is ${dur(total)}.`,
+    after: `So it is ${total} minutes from ${from} to ${to}.`,
+  }
+}
+
+// The hops of a count as steps for the student to type, all in minutes: the
+// faded part asks for the last three, the count on its own for all four.
+
+/** Up to the next whole hour, from a time some minutes past. */
+function firstHop(sh: number, sm: number): SolveStep {
+  const [from, hour1] = [clockText(at(sh, sm)), clockText(at(sh + 1, 0))]
+  const a = 60 - sm
+  return {
+    move: 'Up to the next whole hour',
+    line: `${from} to ${hour1} = ${a} min`,
+    ask: {
+      kind: 'type',
+      before: `${from} to ${hour1} = `,
+      answer: a,
+      after: ' min',
+      wrong: named(a, [
+        {
+          value: sm,
+          why: `${sm} is the minutes past ${clockText(at(sh, 0))} at the start. This hop is the minutes still to go, from `
+            + `${from} up to ${hour1}.`,
+          misconception: '',
+        },
+        {
+          value: 100 - sm,
+          why: `${100 - sm} counts up to 100, as if an hour were 100 minutes. An hour is 60 minutes.`,
+          misconception: 'converted_with_the_wrong_factor',
+        },
+      ]),
+    },
+  }
+}
+
+/** The whole hours, in minutes. */
+function hoursHop(sh: number, eh: number, hours: number): SolveStep {
+  const [hour1, hourN] = [clockText(at(sh + 1, 0)), clockText(at(eh, 0))]
+  return {
+    move: 'Then the whole hours, in minutes',
+    line: `${hour1} to ${hourN} = ${hours * 60} min`,
+    ask: {
+      kind: 'type',
+      before: `${hour1} to ${hourN} = `,
+      answer: hours * 60,
+      after: ' min',
+      wrong: named(hours * 60, [
+        {
+          value: hours,
+          why: `${hours} is this hop in hours. The line counts it in minutes.`,
+          misconception: 'answer_not_in_requested_form',
+        },
+        {
+          value: hours * 100,
+          why: `${hours * 100} counts 100 minutes in each hour. Think how many minutes an hour really has.`,
+          misconception: 'converted_with_the_wrong_factor',
+        },
+        {
+          value: (eh - sh) * 60,
+          why: `${(eh - sh) * 60} is the minutes from ${clockText(at(sh, 0))} to ${hourN}. This hop starts at ${hour1}.`,
+          misconception: '',
+        },
+      ]),
+    },
+  }
+}
+
+/** The minutes past the last whole hour. */
+function minutesHop(eh: number, em: number): SolveStep {
+  const [hourN, to] = [clockText(at(eh, 0)), clockText(at(eh, em))]
+  return {
+    move: 'Then the minutes past the last whole hour',
+    line: `${hourN} to ${to} = ${em} min`,
+    ask: {
+      kind: 'type',
+      before: `${hourN} to ${to} = `,
+      answer: em,
+      after: ' min',
+      wrong: named(em, [
+        {
+          value: 60 - em,
+          why: `${60 - em} minutes is from ${to} on to ${clockText(at(eh + 1, 0))}. This hop goes from ${hourN} up to ${to}.`,
+          misconception: '',
+        },
+      ]),
+    },
+  }
+}
+
+/** The hops added. */
+function addStep(a: number, hours: number, b: number, total: number): SolveStep {
+  return {
+    move: 'Add the hops',
+    line: `${addHops(a, hours, b)}${total} min`,
+    ask: {
+      kind: 'type',
+      before: addHops(a, hours, b),
+      answer: total,
+      after: ' min',
+      wrong: named(total, [
+        {
+          value: total / 60,
+          why: `${fmt(total / 60)} is the time in hours. The question asks for minutes.`,
+          misconception: 'unit_not_converted',
+        },
+        {
+          value: a + b,
+          why: `${a + b} leaves out the ${hours * 60} minutes in the middle. Add all the hops.`,
+          misconception: 'omitted_a_final_step',
+        },
+      ]),
+    },
+  }
+}
+
+function count(p: Params): WorkedBlock {
+  // s4 draws this set too, as s3 draws Sam's: a seventh parameter would be
+  // too many draws to walk.
+  const [sh, sm, eh, em] = S8[p.s4]
+  const { a, hours, b, total } = hopsOf(sh, sm, eh, em)
+  const [from, to] = [clockText(at(sh, sm)), clockText(at(eh, em))]
+  return {
+    kind: 'solve',
+    label: 'Your turn',
+    // The count of the first two parts, all of it the student's, before the
+    // film asks for something new (review, 2026-12-19, as the simplifying
+    // stop's round 2 put a question in its own style first).
+    intro: 'The same hops again, all of them yours this time: each hop in minutes, then the total.',
+    start: `How many minutes is it from ${from} to ${to}?`,
+    figure: countOn(sh, sm, eh, em),
+    showMe: true,
+    steps: [firstHop(sh, sm), hoursHop(sh, eh, hours), minutesHop(eh, em), addStep(a, hours, b, total)],
+    after: `So it is ${total} minutes from ${from} to ${to}.`,
   }
 }
 
@@ -456,6 +539,41 @@ function jo(p: Params): WorkedBlock {
   }
 }
 
+function twentyFour(p: Params): WorkedBlock {
+  // s5 draws this set too, beside the film it leads into; no pm time is the
+  // film's own.
+  const [h, m, ah, am] = S9[p.s5]
+  const amText = `${ah}:${String(am).padStart(2, '0')} am`
+  return {
+    kind: 'solve',
+    label: 'Worked example: am and pm',
+    // A new idea, so narrated, and the fading starts again from it, as the
+    // decimal hours do (review, 2026-12-19: the film was the first time the
+    // 24-hour clock was asked for). No figures in the intro or the label, as
+    // in every stop: the numbers are the question's.
+    intro: 'A time with am or pm can be written on a clock with no am or pm, the way timetables write it. The plan: '
+      + 'an am time keeps its hours, and a pm time carries on counting the hours from noon. Read each step, then '
+      + 'show the next.',
+    start: `Write ${pm(h, m)} on the 24-hour clock`,
+    explained: true,
+    steps: [
+      {
+        move: `pm means after 12 noon. After noon the 24-hour clock doesn't go back to 1: it carries on counting, so `
+          + `1 pm is 13:00. So add 12 to the hours: ${h} + 12 = ${h + 12}. The minutes stay as they are.`,
+        line: `${pm(h, m)} = ${clockText(at(h + 12, m))}`,
+      },
+      {
+        opens: `Write ${amText} on the 24-hour clock`,
+        move: `am means before 12 noon, so the hours stay as they are. The 24-hour clock writes the hours with 2 `
+          + `figures, so ${ah} is written 0${ah}.`,
+        line: `${amText} = ${clockText(at(ah, am))}`,
+      },
+    ],
+    after: 'So add 12 to the hours of a pm time, and keep the hours of an am time, with a 0 in front of a single '
+      + 'figure. Noon itself is 12:00, and midnight is 00:00.',
+  }
+}
+
 function film(p: Params): WorkedBlock {
   const [h, m, H, M] = S5[p.s5]
   const start = at(h + 12, m)
@@ -465,8 +583,11 @@ function film(p: Params): WorkedBlock {
   const noCarry = `${h + 12 + H}:${m + M}`
   return {
     kind: 'solve',
-    label: 'Your turn',
-    intro: 'All of it this time: choose the first step, then type the answer.',
+    label: 'A harder one',
+    // Something new on two counts, so it comes after the count all the
+    // student's, with a choice to help (review, 2026-12-19): the time at the
+    // end is asked for, not the length, and the start is a pm time.
+    intro: 'This time the question asks when something ends, from a pm time. Choose the first step, then type the answer.',
     start: `A film starts at ${pm(h, m)} and lasts ${dur(H * 60 + M)}. When does it end? Give the time on the 24-hour clock.`,
     figure: now => timeline({
       at: now,
@@ -699,8 +820,8 @@ export const timeCalculationsWorkedExample: WorkedExample = {
       s6: [0, 1, 2, 3],
     },
   },
-  build: p => [worked(p), finish(p), decimalHours(p), jo(p), film(p), minutesAlone(p), inContext(p)],
+  build: p => [worked(p), finish(p), decimalHours(p), jo(p), count(p), twentyFour(p), film(p), minutesAlone(p), inContext(p)],
 }
 
 /** For the tests: the number sets, so every one can be checked for coincidences. */
-export const TIME_SETS = { S1, S2, S3, S4, S5, S6, S7 } as const
+export const TIME_SETS = { S1, S2, S3, S4, S5, S6, S7, S8, S9 } as const
