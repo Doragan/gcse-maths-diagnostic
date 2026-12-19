@@ -108,9 +108,9 @@ const mentions = (text: string, value: string) => {
   return new RegExp(`(?<![\\w.−-])${esc}(?![\\w²³⁴])`).test(text)
 }
 
-describe('simplifying expressions: under construction', () => {
-  it('says so above the page until it has been reviewed', () => {
-    expect(we.underConstruction).toBe('This page is new and still being reviewed, so it may change.')
+describe('simplifying expressions: finished', () => {
+  it('has no under-construction notice: reviewed in two rounds (#414, #416)', () => {
+    expect(we.underConstruction).toBeUndefined()
   })
 })
 

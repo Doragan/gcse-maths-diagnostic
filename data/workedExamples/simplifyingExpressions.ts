@@ -572,7 +572,6 @@ export const simplifyingExpressionsWorkedExample: WorkedExample = {
     + 'question on algebra.',
   invite: 'you see how like terms are collected and how terms are multiplied, then do more of it yourself '
     + 'each time, until the last one is all yours.',
-  underConstruction: 'This page is new and still being reviewed, so it may change.',
   letters: 'pqxy',
   parameters: {
     values: {
