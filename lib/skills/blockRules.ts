@@ -3,6 +3,7 @@ import type { Block, BlockChoice, SolveStep } from '../../data/investigations/ty
 import { normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { expressionReply } from './typedExpression'
+import { clockReply, clockText, minutesOf, readClock } from './clockTime'
 import { fmt, opText, run } from './machine'
 import { BOX_KINDS } from './machineBlock'
 
@@ -67,7 +68,33 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       if (expressionReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
     })
   }
-  if (ask?.kind === 'type' && !ask.expression) {
+  if (ask?.kind === 'type' && ask.clock) {
+    if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
+      problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)
+    }
+    // Written as the 24-hour clock writes it, so the line shows it that way.
+    const answer = minutesOf(readClock(ask.answer))
+    if (answer === null || clockText(answer) !== ask.answer) problems.push(`${where}: the answer ${ask.answer} is not a 24-hour time`)
+    const wrong = ask.wrong ?? []
+    wrong.forEach((w, k) => {
+      if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+      // Read as hours and minutes, with no am or pm (the box is the 24-hour
+      // clock's), and not the answer written another way.
+      const read = readClock(w.value)
+      if (read.kind !== 'time' || read.meridiem !== null) problems.push(`${where}: ${w.value} cannot be read as hours and minutes`)
+      if (answer !== null && minutesOf(read) === answer) problems.push(`${where}: a named wrong time, ${w.value}, is the answer`)
+      if (wrong.some((o, j) => {
+        const before = readClock(o.value)
+        return j < k && read.kind === 'time' && before.kind === 'time' && before.h === read.h && before.m === read.m
+      })) {
+        problems.push(`${where}: ${w.value} named twice`)
+      }
+      // Typed as it is written, it gets its own words.
+      if (clockReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
+    })
+  }
+  if (ask?.kind === 'type' && !ask.expression && !ask.clock) {
     // The box sits where the number goes, so the line has to read the same.
     if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
       problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)

@@ -609,7 +609,8 @@ export type WrongLine = {
  * With no `ask` the line is SHOWN when the student asks for the next one: a
  * worked example. 'choose' — the student picks the next line from it and the
  * `wrong` lines (shuffled) before it appears. 'type' — the line is shown with
- * one number missing, `before` [box] `after`, and the student types it.
+ * one number missing, `before` [box] `after`, and the student types it (or
+ * an expression, or a clock time).
  * Mixing them is a faded example: the first lines shown, the rest theirs.
  */
 export type SolveStep = WorkingLine & {
@@ -624,6 +625,7 @@ export type SolveStep = WorkingLine & {
     | { kind: 'choose'; wrong: readonly WrongLine[] }
     | TypeNumberAsk
     | TypeExpressionAsk
+    | TypeClockAsk
 }
 
 /** A wrong answer worth naming, with what it did and its misconception ('' where none fits). */
@@ -633,6 +635,7 @@ export type NamedWrong<V> = { value: V; why: string; misconception: string }
 export type TypeNumberAsk = {
   kind: 'type'
   expression?: undefined
+  clock?: undefined
   before: string
   answer: number
   after: string
@@ -650,6 +653,25 @@ export type TypeNumberAsk = {
 export type TypeExpressionAsk = {
   kind: 'type'
   expression: true
+  clock?: undefined
+  before: string
+  answer: string
+  after: string
+  wrong?: readonly NamedWrong<string>[]
+}
+
+/**
+ * A typed step whose box takes a time on the 24-hour clock, read as minutes
+ * past midnight: `9:05` and `09:05` are the same answer (time calculations,
+ * 2026-12-19). `answer` is written as the line shows it, `22:15`, and each
+ * named wrong one as a student would type it: `10:15` (the 12-hour clock
+ * left), or `21:75`, which is no time at all but is what an hour of 100
+ * minutes gives (lib/skills/clockTime.ts).
+ */
+export type TypeClockAsk = {
+  kind: 'type'
+  clock: true
+  expression?: undefined
   before: string
   answer: string
   after: string

@@ -237,7 +237,7 @@ describe('section 3: half a power', () => {
       const d = base(own.start)
       expect(d, where).not.toBe(thirds.base)
       const ask = own.steps[0].ask
-      if (ask?.kind !== 'type' || ask.expression) throw new Error('expected a typed step')
+      if (ask?.kind !== 'type' || ask.expression || ask.clock) throw new Error('expected a typed step')
       expect(ask.answer ** 3, where).toBe(d)
       for (const w of ask.wrong ?? []) expect(w.value, where).not.toBe(ask.answer)
     })
@@ -267,15 +267,15 @@ describe('section 4: root first', () => {
   it('types only whole numbers in their own two, and each comes to the right value', () => {
     each((stages, where) => {
       const [own, neg] = blocks(stages[3]).slice(1).map(solve)
-      const typed = [...own.steps, ...neg.steps].flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression ? [s.ask.answer] : []))
+      const typed = [...own.steps, ...neg.steps].flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock ? [s.ask.answer] : []))
       for (const t of typed) expect(Number.isInteger(t), `${where}: ${t}`).toBe(true)
       // own: root then power: e^(m/n) = r^m.
-      const [r, value] = own.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression ? [s.ask.answer] : []))
+      const [r, value] = own.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock ? [s.ask.answer] : []))
       const e = base(own.start)
       expect(own.after, where).toBe(`${e}^{${own.start.match(/\^\{([^}]+)\}/)![1]}} = ${value}`)
       expect(value, where).toBeGreaterThan(r)
       // The negative one ends on 1 over the positive answer.
-      const [nr, nvalue] = neg.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression ? [s.ask.answer] : []))
+      const [nr, nvalue] = neg.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock ? [s.ask.answer] : []))
       expect(neg.steps.at(-1)!.line, where).toBe(`= {1/${nvalue}}`)
       expect(nvalue, where).toBeGreaterThan(nr)
     })

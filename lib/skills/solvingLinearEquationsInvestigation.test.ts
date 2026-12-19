@@ -352,7 +352,7 @@ describe('every block\'s lines', () => {
                 if (holdsAt(w.line, 'x', x)) problems.push(`${at} step ${j + 1}: "${w.line}" is offered as wrong but is TRUE`)
               }
             }
-            if (s.ask?.kind === 'type' && !s.ask.expression) {
+            if (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock) {
               for (const w of s.ask.wrong ?? []) {
                 const line = `${s.ask.before}${w.value < 0 ? `−${-w.value}` : w.value}${s.ask.after}`
                 if (holdsAt(line, 'x', x)) problems.push(`${at} step ${j + 1}: ${w.value} is offered as wrong but is TRUE`)

@@ -168,7 +168,7 @@ describe('fractions of amounts: the wrong answers', () => {
       if (first.kind !== 'solve' || faded.kind !== 'solve') throw new Error('not solves')
       expect(faded.steps).toHaveLength(first.steps.length)
       const typed = faded.steps[1]
-      if (typed.ask?.kind !== 'type' || typed.ask.expression) throw new Error('the second step is not typed')
+      if (typed.ask?.kind !== 'type' || typed.ask.expression || typed.ask.clock) throw new Error('the second step is not typed')
       // One part from the given line; the answer is n of them.
       const one = Number(faded.steps[0].line.split(' = ')[1])
       const n = typed.ask.answer / one
@@ -199,7 +199,7 @@ describe('fractions of amounts: the wrong answers', () => {
       for (const b of we.build(p)) {
         if (b.kind !== 'solve') continue
         for (const s of b.steps) {
-          if (s.ask?.kind === 'type' && !s.ask.expression) {
+          if (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock) {
             for (const w of s.ask.wrong ?? []) {
               // Money keeps its pound sign: "£9 is one eighth…".
               if (!w.why.startsWith(`${fmt(w.value)} `) && !w.why.startsWith(`£${fmt(w.value)} `)) problems.push(`${b.label}: "${w.why}" for ${w.value}`)
@@ -223,7 +223,7 @@ describe('fractions of amounts: the wrong answers', () => {
       for (const b of we.build(p)) {
         if (b.kind !== 'solve') continue
         for (const s of b.steps) {
-          if (s.ask?.kind === 'type' && !s.ask.expression) {
+          if (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock) {
             const answer = s.ask.answer
             for (const w of s.ask.wrong ?? []) if (mentions(w.why, answer)) problems.push(`${b.label}: "${w.why}"`)
             // An answer nobody named gets the move instead.
@@ -243,7 +243,7 @@ describe('fractions of amounts: the wrong answers', () => {
   it('marks the right answer right and a named one with its own response', () => {
     const b = we.build(draws[0]).find(x => x.label === 'Now finish one')!
     const s = typedSteps(b)[0]
-    if (s.ask?.kind !== 'type' || s.ask.expression) throw new Error('no typed step')
+    if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock) throw new Error('no typed step')
     expect(typedResponse(s, s.ask.answer).right).toBe(true)
     const one = s.ask.wrong!.find(w => w.misconception === 'stopped_at_an_intermediate')!
     expect(typedResponse(s, one.value)).toEqual({ right: false, why: one.why, misconception: one.misconception })
@@ -302,7 +302,7 @@ describe('fractions of amounts: the bar model', () => {
         if (b.kind !== 'solve' || !b.figure || seen.has(`${b.label}|${b.start}`)) continue
         seen.add(`${b.label}|${b.start}`)
         const last = b.steps[b.steps.length - 1]
-        const answer = last.ask?.kind === 'type' && !last.ask.expression ? last.ask.answer : Number(last.line.split(' = ').pop())
+        const answer = last.ask?.kind === 'type' && !last.ask.expression && !last.ask.clock ? last.ask.answer : Number(last.line.split(' = ').pop())
         const labels = (b.figure(b.steps.length).labels ?? []).map(l => l.text)
         // "3/5 = 24", or the whole found: "50 people".
         expect(labels.some(t => t.endsWith(`= ${fmt(answer)}`) || t.startsWith(`${fmt(answer)} `)), `${b.label} ${JSON.stringify(p)}: ${labels.join(' | ')}`)

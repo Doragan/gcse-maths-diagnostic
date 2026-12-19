@@ -2,6 +2,7 @@ import type { SolveStep, TypeExpressionAsk } from '../../data/investigations/typ
 import { checkAnswer, normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { typedResponse, typedSum } from './investigation'
+import { clockReply } from './clockTime'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Marking what was typed at a solution's 'type' step — a number, or an
@@ -100,12 +101,14 @@ export function expressionReply(ask: TypeExpressionAsk, move: string, typed: str
 
 /**
  * The reply to what was typed at a 'type' step, or null for an empty box or a
- * step that is not typed. Numbers keep the investigations' replies exactly.
+ * step that is not typed. Numbers keep the investigations' replies exactly; a
+ * clock time is marked by lib/skills/clockTime.ts.
  */
 export function typedReply(step: SolveStep, raw: string): TypedReply | null {
   const typed = raw.trim()
   if (step.ask?.kind !== 'type' || typed === '') return null
   if (step.ask.expression) return expressionReply(step.ask, step.move, typed)
+  if (step.ask.clock) return clockReply(step.ask, step.move, typed)
   const v = Number(typed.replace(/−/g, '-'))
   if (!Number.isFinite(v)) {
     // A sum typed out — 11+7 — is the line before, not its answer. The box

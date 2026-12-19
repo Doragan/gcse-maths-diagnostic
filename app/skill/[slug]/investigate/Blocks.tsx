@@ -960,6 +960,10 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   }
 
   const expression = step?.ask?.kind === 'type' && step.ask.expression === true
+  // A time on the 24-hour clock needs a colon, which a phone's number pad does
+  // not have: a text keyboard, and "hh:mm" in the box to say how to write it.
+  const clock = step?.ask?.kind === 'type' && step.ask.clock === true
+  const words = expression || clock
 
   return (
     <>
@@ -1012,16 +1016,17 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
               {prose(step.ask.before)}
               <input
                 ref={typedRef}
-                aria-label={expression ? 'The missing expression' : 'The missing number'}
+                aria-label={expression ? 'The missing expression' : clock ? 'The missing time' : 'The missing number'}
                 type="text"
-                inputMode={expression ? 'text' : 'decimal'}
-                autoCapitalize={expression ? 'off' : undefined}
-                autoCorrect={expression ? 'off' : undefined}
-                spellCheck={expression ? false : undefined}
+                inputMode={words ? 'text' : 'decimal'}
+                autoCapitalize={words ? 'off' : undefined}
+                autoCorrect={words ? 'off' : undefined}
+                spellCheck={words ? false : undefined}
+                placeholder={clock ? 'hh:mm' : undefined}
                 value={state.typed}
                 onChange={e => update({ typed: e.target.value })}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }}
-                style={{ ...styles.numberInput, width: expression ? '150px' : '84px' }}
+                style={{ ...styles.numberInput, width: expression ? '150px' : clock ? '96px' : '84px' }}
               />
               {wantsSquareKey(step.ask) && (
                 <button type="button" aria-label="Type a square, ²" aria-describedby="square-key-hint" onClick={typeSquare} style={own.squareKey}>
