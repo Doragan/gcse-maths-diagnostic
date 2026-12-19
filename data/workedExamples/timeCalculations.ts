@@ -20,14 +20,16 @@ import type { WorkedBlock, WorkedExample } from './types'
 //   3. worked examples of decimal hours, narrated: 2.5 hours is not 2 h 50;
 //   4. Jo's 3.4 hours = 3 h 40 min;
 //   5. the count of parts 1 and 2 again, every hop the student's;
-//   6. a harder one: a film's end, from a pm time put on the 24-hour clock,
+//   6. worked examples of am and pm on the 24-hour clock, narrated;
+//   7. a harder one: a film's end, from a pm time put on the 24-hour clock,
 //      with a choice to help;
-//   7. a question on its own, in minutes;
-//   8. the same in words, worked back to a clock time.
+//   8. a question on its own, in minutes;
+//   9. the same in words, worked back to a clock time.
 //
 // Parts 1, 2 and 5 count in minutes all the way, because the answer is in
 // minutes (review, 2026-12-19); and the film is no longer the first question
-// all the student's, since it asks for something new (review, 2026-12-19).
+// all the student's, since it asks for something new, with the 24-hour clock
+// worked before it (review, 2026-12-19).
 //
 // The picture is a timeline drawn as a bar, as the fractions stop draws its
 // bar: each hop a piece labelled with its length, the clock times at the
@@ -153,6 +155,13 @@ const S2 = [[9, 35, 11, 20], [8, 45, 10, 20], [11, 45, 13, 10], [13, 40, 15, 10]
  * in an hour.
  */
 const S8 = [[11, 45, 14, 35], [14, 35, 16, 20], [12, 55, 15, 20], [12, 35, 14, 5]] as const
+
+/**
+ * [pm h, pm min, am h, am min]: a pm time and an am time to write on the
+ * 24-hour clock. The am hours a single figure, so the 0 in front shows; and
+ * never 1 pm, the example the narration gives.
+ */
+const S9 = [[4, 25, 9, 5], [3, 10, 8, 45], [2, 35, 9, 20], [8, 15, 7, 50]] as const
 
 /**
  * [hours, hours, quarter, minutes]: hours + 0.5 to write in hours and minutes,
@@ -530,6 +539,41 @@ function jo(p: Params): WorkedBlock {
   }
 }
 
+function twentyFour(p: Params): WorkedBlock {
+  // s5 draws this set too, beside the film it leads into; no pm time is the
+  // film's own.
+  const [h, m, ah, am] = S9[p.s5]
+  const amText = `${ah}:${String(am).padStart(2, '0')} am`
+  return {
+    kind: 'solve',
+    label: 'Worked example: am and pm',
+    // A new idea, so narrated, and the fading starts again from it, as the
+    // decimal hours do (review, 2026-12-19: the film was the first time the
+    // 24-hour clock was asked for). No figures in the intro or the label, as
+    // in every stop: the numbers are the question's.
+    intro: 'A time with am or pm can be written on a clock with no am or pm, the way timetables write it. The plan: '
+      + 'an am time keeps its hours, and a pm time carries on counting the hours from noon. Read each step, then '
+      + 'show the next.',
+    start: `Write ${pm(h, m)} on the 24-hour clock`,
+    explained: true,
+    steps: [
+      {
+        move: `pm means after 12 noon. After noon the 24-hour clock doesn't go back to 1: it carries on counting, so `
+          + `1 pm is 13:00. So add 12 to the hours: ${h} + 12 = ${h + 12}. The minutes stay as they are.`,
+        line: `${pm(h, m)} = ${clockText(at(h + 12, m))}`,
+      },
+      {
+        opens: `Write ${amText} on the 24-hour clock`,
+        move: `am means before 12 noon, so the hours stay as they are. The 24-hour clock writes the hours with 2 `
+          + `figures, so ${ah} is written 0${ah}.`,
+        line: `${amText} = ${clockText(at(ah, am))}`,
+      },
+    ],
+    after: 'So add 12 to the hours of a pm time, and keep the hours of an am time, with a 0 in front of a single '
+      + 'figure. Noon itself is 12:00, and midnight is 00:00.',
+  }
+}
+
 function film(p: Params): WorkedBlock {
   const [h, m, H, M] = S5[p.s5]
   const start = at(h + 12, m)
@@ -543,8 +587,7 @@ function film(p: Params): WorkedBlock {
     // Something new on two counts, so it comes after the count all the
     // student's, with a choice to help (review, 2026-12-19): the time at the
     // end is asked for, not the length, and the start is a pm time.
-    intro: 'This time the question asks when something ends, and the start is a pm time: the first step writes it the '
-      + 'way the answer has to be given. Choose that step, then type the answer.',
+    intro: 'This time the question asks when something ends, from a pm time. Choose the first step, then type the answer.',
     start: `A film starts at ${pm(h, m)} and lasts ${dur(H * 60 + M)}. When does it end? Give the time on the 24-hour clock.`,
     figure: now => timeline({
       at: now,
@@ -777,8 +820,8 @@ export const timeCalculationsWorkedExample: WorkedExample = {
       s6: [0, 1, 2, 3],
     },
   },
-  build: p => [worked(p), finish(p), decimalHours(p), jo(p), count(p), film(p), minutesAlone(p), inContext(p)],
+  build: p => [worked(p), finish(p), decimalHours(p), jo(p), count(p), twentyFour(p), film(p), minutesAlone(p), inContext(p)],
 }
 
 /** For the tests: the number sets, so every one can be checked for coincidences. */
-export const TIME_SETS = { S1, S2, S3, S4, S5, S6, S7, S8 } as const
+export const TIME_SETS = { S1, S2, S3, S4, S5, S6, S7, S8, S9 } as const

@@ -211,7 +211,7 @@ describe('time calculations: the numbers', () => {
       seen.set(v, k)
     })
   }
-  const { S1, S2, S3, S4, S5, S6, S7, S8 } = TIME_SETS
+  const { S1, S2, S3, S4, S5, S6, S7, S8, S9 } = TIME_SETS
   const naive = (sh: number, sm: number, eh: number, em: number) => (eh * 100 + em) - (sh * 100 + sm)
 
   it('never lets one number stand for two things in a part (lesson 6)', () => {
@@ -252,6 +252,16 @@ describe('time calculations: the numbers', () => {
       // The minutes go past the hour, so the hour they make has to be carried.
       expect(m + M).toBeGreaterThan(59)
     }
+    for (const [h, m, ah, am] of S9) {
+      sameTwice(`am and pm ${h}:${m} ${ah}:${am}`, [h, m, h + 12, ah, am, 12])
+      // A pm time in the afternoon or evening, and am hours of a single figure, so the 0 in front shows.
+      // Never 1 pm: the narration's own example, 1 pm is 13:00.
+      expect(h).toBeGreaterThan(1)
+      expect(h).toBeLessThan(12)
+      expect(ah).toBeLessThan(10)
+    }
+    // The pm time is never the film's, drawn beside it.
+    S9.forEach(([h, m], k) => expect([h, m]).not.toEqual([S5[k][0], S5[k][1]]))
     for (const [sh, sm, eh, em] of S6) {
       const [a, H] = [60 - sm, eh - sh - 1]
       const total = a + 60 * H + em
@@ -294,7 +304,7 @@ describe('time calculations: the parts', () => {
   it('is the design\'s parts, with the count all the student\'s before the harder film', () => {
     expect(we.build(draws[0]).map(b => b.label)).toEqual([
       'Worked example', 'Now finish one', 'Worked example: decimal hours', 'Spot the mistake', 'Your turn',
-      'A harder one', 'On your own', 'In context',
+      'Worked example: am and pm', 'A harder one', 'On your own', 'In context',
     ])
   })
 
@@ -374,12 +384,36 @@ describe('time calculations: the parts', () => {
     }
   })
 
+  it('works am and pm on the 24-hour clock before the film asks for it: narrated, an example of each', () => {
+    // Review, 2026-12-19: the film was the first the page saw of the 24-hour clock.
+    const parts = we.build(draws[0]).map(b => b.label)
+    expect(parts.indexOf('Worked example: am and pm')).toBe(parts.indexOf('A harder one') - 1)
+    const examples = labelled('Worked example: am and pm').map(solveOf)
+    expect(examples).toHaveLength(4)
+    for (const b of examples) {
+      expect(b.explained).toBe(true)
+      expect(shareAsked(b)).toBe(0)
+      expect(b.figure).toBeUndefined()
+      expect(b.steps.map(s => s.opens === undefined)).toEqual([true, false])
+      // pm: 12 added to the hours, the minutes kept.
+      const [, h, m, H, M] = /^(\d{1,2}):(\d{2}) pm = (\d{2}):(\d{2})$/.exec(b.steps[0].line)!.map(Number)
+      expect([H, M]).toEqual([h + 12, m])
+      expect(b.start).toBe(`Write ${h}:${String(m).padStart(2, '0')} pm on the 24-hour clock`)
+      expect(b.steps[0].move).toContain(`${h} + 12 = ${h + 12}`)
+      // am: the same hours, with a 0 in front.
+      const am = /^(\d):(\d{2}) am = (0\d):(\d{2})$/.exec(b.steps[1].line)!
+      expect([am[3], am[4]]).toEqual([`0${am[1]}`, am[2]])
+      expect(b.steps[1].opens).toBe(`Write ${am[1]}:${am[2]} am on the 24-hour clock`)
+      expect(b.after).toMatch(/Noon itself is 12:00, and midnight is 00:00\.$/)
+    }
+  })
+
   it('gives the student the film: choose the 24-hour start, then type the end as a clock time', () => {
     const films = labelled('A harder one').map(solveOf)
     expect(films).toHaveLength(4)
     for (const b of films) {
       // It says what is new: the end asked for, and a pm time.
-      expect(b.intro).toMatch(/asks when something ends, and the start is a pm time: the first step writes it/)
+      expect(b.intro).toMatch(/asks when something ends, from a pm time/)
       expect(b.steps.map(s => s.ask?.kind)).toEqual(['choose', 'type'])
       expect(b.steps[0].line).toMatch(/^\d{1,2}:\d{2} pm = \d{2}:\d{2}$/)
       const last = b.steps[1].ask
