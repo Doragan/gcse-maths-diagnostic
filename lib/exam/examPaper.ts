@@ -12,6 +12,7 @@
 import { skillsById } from '../skills/skillGraph'
 import { renderQuestion, renderMultiPartQuestion, type Parameters } from '../questions/paramEngine'
 import { checkAnswer } from '../questions/answerChecker'
+import { roundingContext } from '../questions/rounding'
 import { resolveQuestionMarks, methodMarkShare } from './markEvidence'
 import { bandedMarks, bandedMax, type QuestionPart, type MarkBand } from '../questions/parts'
 import { checkMultiBlank } from '../questions/multiBlank'
@@ -36,6 +37,13 @@ export type Unit = {
    * answer is built from π, which gates the poor-π-estimate check.
    */
   answerTemplate?: string
+  /**
+   * Whether the rendered answer is a rounding on this draw (see
+   * RenderedQuestion.answerRounded). With skillIds it tells the grader whether
+   * a value that rounds to the answer forgot to round, missed, or skipped the
+   * skill being tested.
+   */
+  answerRounded?: boolean
   /**
    * The quantity the answer IS, in every spelling that is correct. Carried
    * so the grader can tell a student who named a different one — still
@@ -273,6 +281,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
             .filter(Boolean).join(' '),
           correctAnswer: rb[b]?.answer ?? '',
           answerTemplate: blank.answer_template,
+          answerRounded: rb[b]?.answerRounded,
           answerType: blank.answer_type,
           tolerance: blank.tolerance,
           requiresSimplest: blank.requires_simplest ?? false,
@@ -321,6 +330,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
         promptHtml: stripLeadingLetter(r.parts[i].prompt, i),
         correctAnswer: r.parts[i].answer,
         answerTemplate: p.answer_template,
+        answerRounded: r.parts[i].answerRounded,
         answerSubjects: p.answer_subjects,
         answerType: p.answer_type,
         tolerance: p.tolerance,
@@ -372,6 +382,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
       promptHtml: '',
       correctAnswer: r.answer,
       answerTemplate: q.answer_template,
+      answerRounded: r.answerRounded,
       answerSubjects: q.answer_subjects,
       answerType: q.answer_type,
       tolerance: q.tolerance,
@@ -415,6 +426,7 @@ function gradeBlankGroup(
     requires_simplest: u.requiresSimplest,
     requires_fraction_form: u.requiresFractionForm,
     traps: u.traps,
+    rounding: roundingContext(u.skillIds, u.answerRounded),
     ...(u.blank!.ecf ? { ecf: u.blank!.ecf } : {}),
   })))
 
@@ -537,7 +549,7 @@ export function gradeUnits(
         }
         continue
       }
-      const check = checkAnswer(raw, u.correctAnswer, u.answerType, u.tolerance, u.traps, u.requiresSimplest, u.answerTemplate, u.answerSubjects, u.requiresFractionForm)
+      const check = checkAnswer(raw, u.correctAnswer, u.answerType, u.tolerance, u.traps, u.requiresSimplest, u.answerTemplate, u.answerSubjects, u.requiresFractionForm, roundingContext(u.skillIds, u.answerRounded))
       if (check.correct) {
         // Units missing or wrong. The maths is sound, so it stays `correct`
         // and the skill map credits it in full — the unit is rarely the skill

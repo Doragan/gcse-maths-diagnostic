@@ -12,6 +12,7 @@ import { skillsById, getPrerequisiteTree, getDependentTree } from '../../../lib/
 import { studentMastery, placementGapIds, type AttemptKind } from '../../../lib/skills/masteryEngine'
 import { renderQuestion, type RenderedQuestion } from '../../../lib/questions/paramEngine'
 import { checkAnswer } from '../../../lib/questions/answerChecker'
+import { roundingContext } from '../../../lib/questions/rounding'
 import { buildOptions, renderMcOptions } from '../../../lib/questions/multipleChoice'
 import MathInput from '../../../components/practice/MathInput'
 import { trackEvent } from '../../../lib/analytics'
@@ -349,6 +350,7 @@ export default function StudentDiagnosticPage() {
       item.question.answer_template,
       item.question.answer_subjects,
       item.question.requires_fraction_form,
+      roundingContext(item.question.skill_ids, item.rendered.answerRounded),
     )
 
     setAnswer(chosen)

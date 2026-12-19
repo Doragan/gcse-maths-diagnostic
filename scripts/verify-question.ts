@@ -1,7 +1,8 @@
 import './env'
 import { createClient } from '@supabase/supabase-js'
 import { skills } from '../data/skills'
-import { evaluateTemplate, generateValues, satisfiesAllConstraints, type Parameters } from '../lib/questions/paramEngine'
+import { evaluateTemplate, generateValues, satisfiesAllConstraints, renderedAnswerIsRounded, type Parameters } from '../lib/questions/paramEngine'
+import { roundingContext, unroundedProbes, type RoundingContext } from '../lib/questions/rounding'
 import { checkAnswer, normalise } from '../lib/questions/answerChecker'
 import { SCALAR_ANSWER_TYPES, type FractionForm } from '../lib/questions/answerTypes'
 import { checkGridDraw, type RenderedGrid } from '../lib/questions/gridDraw'
@@ -77,6 +78,10 @@ type Unit = {
   // Set for the blank-units of one multi_blank part ("part-2"), so the
   // cross-blank ambiguity check knows which units belong together.
   group?: string
+  /** The skills this unit credits — the part's, or the question's. */
+  skill_ids: string[]
+  /** Every template whose wording can ask for a rounding: stem, part prompt, blank prompt. */
+  wording: string
 }
 type Q = Record<string, any>
 
@@ -189,6 +194,8 @@ function unitsOf(q: Q): Unit[] {
           explanation: bi === 0 ? (p.explanation ?? '') : '',
           marks: Number(b.marks) || 1,
           group: `part-${i}`,
+          skill_ids: p.skill_ids ?? q.skill_ids ?? [],
+          wording: [q.question_template ?? '', p.prompt ?? '', b.prompt ?? ''].join(' '),
         }))
       }
       return [{
@@ -202,6 +209,8 @@ function unitsOf(q: Q): Unit[] {
         traps: p.traps ?? [],
         explanation: p.explanation ?? '',
         marks: Number(p.marks) || 1,
+        skill_ids: p.skill_ids ?? q.skill_ids ?? [],
+        wording: [q.question_template ?? '', p.prompt ?? ''].join(' '),
       }]
     })
   }
@@ -218,6 +227,8 @@ function unitsOf(q: Q): Unit[] {
     // Single-part questions are priced by the evidence unless the author
     // overrode it — the same number the exam layer will use.
     marks: resolveQuestionMarks(q as any).marks,
+    skill_ids: q.skill_ids ?? [],
+    wording: q.question_template ?? '',
   }]
 }
 
@@ -768,9 +779,28 @@ function verifyQuestion(q: Q, label: string, draws: number): { fails: string[]; 
       })
       for (const t of rt) if (BAD_RENDER.test(t.answer) || BAD_RENDER.test(t.response)) fail(`${k}:trap-render:${t.tpl}`, `${k}: trap "${t.tpl}" renders badly at ${JSON.stringify(c)}`)
 
+      // What the student surfaces tell the grader about rounding on this draw.
+      const wording = (() => { try { return evaluateTemplate(u.wording, c) } catch { return '' } })()
+      const rounding: RoundingContext = roundingContext(u.skill_ids,
+        renderedAnswerIsRounded(u.answer_template, ans, c, wording))
+
       const graded = checkAnswer(ans, ans, u.answer_type as any, u.tolerance, rt, u.requires_simplest,
-        undefined, undefined, u.requires_fraction_form)
+        undefined, undefined, u.requires_fraction_form, rounding)
       if (!graded.correct) fail(`${k}:self`, `${k}: canonical answer "${ans}" NOT accepted by grader at ${JSON.stringify(c)}`)
+
+      // Where rounding is the skill, a value that only ROUNDS to the answer
+      // must not pass — by the grader's nudge or by a tolerance wide enough to
+      // swallow it. Either way the question would credit rounding the student
+      // never did.
+      if (u.answer_type === 'numeric' && rounding.assessed) {
+        for (const probe of unroundedProbes(ans, wording)) {
+          if (checkAnswer(probe, ans, 'numeric', u.tolerance, rt, u.requires_simplest,
+            undefined, undefined, u.requires_fraction_form, rounding).correct) {
+            fail(`${k}:unrounded`, `${k}: rounding is the skill, but the unrounded value "${probe}" is marked correct for "${ans}" at ${JSON.stringify(c)} — tolerance ${u.tolerance ?? 'null'} is too wide`)
+            break
+          }
+        }
+      }
 
       if (u.group) {
         const list = groupAns.get(u.group) ?? []
@@ -788,7 +818,7 @@ function verifyQuestion(q: Q, label: string, draws: number): { fails: string[]; 
         }
         if (!t.answer.trim() || BAD_RENDER.test(t.answer)) continue
         const res = checkAnswer(t.answer, ans, u.answer_type as any, u.tolerance, rt, u.requires_simplest,
-          undefined, undefined, u.requires_fraction_form)
+          undefined, undefined, u.requires_fraction_form, rounding)
         const key = `${k}|${t.tpl}`
         if (res.correct) {
           trapCollisions.set(key, (trapCollisions.get(key) ?? 0) + 1)

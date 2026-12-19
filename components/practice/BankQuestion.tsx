@@ -6,6 +6,7 @@ import {
   renderQuestion, type Parameters, type RenderedQuestion, type TrapTemplate,
 } from '../../lib/questions/paramEngine'
 import { checkAnswer, checkerAdvice } from '../../lib/questions/answerChecker'
+import { roundingContext } from '../../lib/questions/rounding'
 import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
 import { isScalarAnswerType, type FractionForm, type ScalarAnswerType } from '../../lib/questions/answerTypes'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../lib/styles'
@@ -42,6 +43,8 @@ type Row = {
   traps: TrapTemplate[] | null
   explanation: string | null
   answer_subjects: string[] | null
+  /** For the grader: an unrounded answer is wrong where rounding is the skill. */
+  skill_ids: string[] | null
   parts: unknown
   question_type: string | null
   mc_options: string[] | null
@@ -152,7 +155,7 @@ export default function BankQuestion({
         .from('questions')
         .select('id, question_template, answer_template, answer_type, tolerance, '
           + 'requires_simplest, requires_fraction_form, parameters, traps, parts, explanation, '
-          + 'answer_subjects, question_type, mc_options')
+          + 'answer_subjects, skill_ids, question_type, mc_options')
         .eq('id', questionId)
         .eq('is_published', true)
         .maybeSingle()
@@ -191,6 +194,7 @@ export default function BankQuestion({
       row.answer_template,
       row.answer_subjects ?? undefined,
       row.requires_fraction_form,
+      roundingContext(row.skill_ids, rendered.answerRounded),
     )
     setVerdict({
       correct: result.correct,

@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { skillsById } from '../../lib/skills/skillGraph'
 import { renderMultiPartQuestion } from '../../lib/questions/paramEngine'
 import { checkAnswer } from '../../lib/questions/answerChecker'
+import { roundingContext } from '../../lib/questions/rounding'
 import { checkMultiBlank, type BlankCheck } from '../../lib/questions/multiBlank'
 import { checkGridDraw, formatGridPoints, type GridPoint, type GridDrawMode } from '../../lib/questions/gridDraw'
 import GridCanvas from './GridCanvas'
@@ -317,6 +318,7 @@ export default function MultiPartQuestion({
         requires_fraction_form: b.requires_fraction_form,
         traps: renderedBlanks[i]?.traps ?? [],
         ecf: renderedBlanks[i]?.ecf,
+        rounding: roundingContext(part.skill_ids, renderedBlanks[i]?.answerRounded),
       })))
       outcome = {
         answer: result.blanks.map(b => `${b.label} = ${b.student}`).join(', '),
@@ -345,6 +347,7 @@ export default function MultiPartQuestion({
         part.answer_template,
         part.answer_subjects,
         part.requires_fraction_form,
+        roundingContext(part.skill_ids, renderedPart.answerRounded),
       )
       outcome = {
         answer, correct: result.correct, message: result.message,

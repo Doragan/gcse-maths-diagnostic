@@ -34,13 +34,15 @@ export type Rendered = {
   q: DemoQ
   questionHtml: string
   answer: string
+  /** See RenderedQuestion.answerRounded. */
+  answerRounded: boolean
   traps: { answer: string; response: string }[]
   explanationHtml: string
 }
 
 export function renderOne(q: DemoQ): Rendered {
   const r = renderQuestion(q.question_template, q.answer_template, q.traps ?? [], q.explanation, q.parameters ?? {})
-  return { q, questionHtml: r.question, answer: r.answer, traps: r.traps, explanationHtml: r.explanation }
+  return { q, questionHtml: r.question, answer: r.answer, answerRounded: r.answerRounded, traps: r.traps, explanationHtml: r.explanation }
 }
 
 const DEMO_COLUMNS =
