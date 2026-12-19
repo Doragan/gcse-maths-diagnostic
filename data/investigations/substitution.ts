@@ -17,8 +17,8 @@ import { fmt, machineGrid, opText, run, type MachineRow, type Op } from '../../l
 //      is done before the add however the expression is written. The working
 //      builds the machine as it goes.
 //   2. Negative numbers in — 5a − 2b with a = 3, b = −4: the paper's commonest
-//      form. A negative goes in inside brackets, and taking away a negative
-//      makes the answer bigger.
+//      form. Taking away a negative number is like adding that number; the
+//      negative goes into the working in brackets.
 //   3. Squares — 3x² when x = −4: only the x is squared, and a negative number
 //      squared is positive, so x and −x give the same 3x². The try-it is the
 //      paper's table of values.
@@ -118,6 +118,7 @@ function stageReading(p: Params): Stage {
       + `${oy} through it.`,
     start: `${own}, when y = ${oy}`,
     input: oy,
+    letter: 'y',
     ops: [times(oa), plus(ob)],
     wrongBoxes: [
       [
@@ -162,7 +163,15 @@ function stageReading(p: Params): Stage {
       'The first box has dealt with the y. What is left of the expression to do?',
     ],
     wrongValues: [
-      [{ value: oa + oy, why: `${oa + oy} adds ${oa} and ${oy}. The box multiplies.`, misconception: 'added_instead_of_operating' }],
+      [
+        { value: oa + oy, why: `${oa + oy} adds ${oa} and ${oy}. The box multiplies.`, misconception: 'added_instead_of_operating' },
+        {
+          value: ob + oa * oy,
+          why: `${ob + oa * oy} has been through both boxes, × ${oa} and then + ${ob}. This is the number between them: `
+            + `what comes out of × ${oa}, before anything is added?`,
+          misconception: 'answered_a_different_quantity',
+        },
+      ],
       [{ value: ob * oa * oy, why: `${ob * oa * oy} multiplies ${oa * oy} by ${ob}. The box adds.`, misconception: '' }],
     ],
     after: `${own} is ${ob + oa * oy} when y = ${oy}: in through × ${oa}, then + ${ob}. Written as working, that is `
@@ -336,8 +345,7 @@ function stageNegative(p: Params): Stage {
       explain: [
         `With the numbers in, and brackets round the negative: ${line(b)}.`,
         `${pp} × ${a} is ${pa}, and ${q} × (${fmt(b)}) is ${fmt(q * b)}.`,
-        `Taking away ${fmt(q * b)} is the same as adding ${-q * b}: ${pa} − (${fmt(q * b)}) = ${pa} + ${-q * b} `
-          + `= ${answer}.`,
+        `Then the take-away: ${pa} − (${fmt(q * b)}) = ${pa} + ${-q * b} = ${answer}.`,
       ],
     },
     control: {
@@ -357,39 +365,33 @@ function stageNegative(p: Params): Stage {
     },
     observe: { headers: ['b', 'with the numbers in', `${q}b`, e], asWritten: true },
     conclude: {
-      sentence: ['Put a negative number in ', '. Taking away a negative number makes the answer ', '.'],
+      // Review, 2026-12-19: "put a negative in brackets" was a slot here, but it
+      // is a habit for the working, not a rule — it moved to onThePaper.
+      sentence: ['Taking away a negative number is like ', ' that number.'],
       slots: [
         {
-          options: ['in brackets', 'without brackets'],
+          options: ['adding', 'taking away'],
           correct: 0,
           diagnosis: [
             '',
-            `Without brackets, ${q}b with b = ${fmt(b)} reads as − ${q} − ${Math.abs(b)}: two take-aways, giving `
-              + `${fmt(t.noBracket)}. The bracket keeps the minus sign with its number.`,
-          ],
-          misconception: ['', 'sign_error'],
-        },
-        {
-          options: ['bigger', 'smaller'],
-          correct: 0,
-          diagnosis: [
-            '',
-            `Every negative b in your table gave more than ${pa}, which is ${e} with nothing taken away.`,
+            `With b = ${fmt(b)}, the one you worked out first, ${q}b is ${fmt(q * b)}, and ${pa} − (${fmt(q * b)}) came to `
+              + `${answer}, which is ${pa} + ${-q * b}, not ${pa} − ${-q * b}.`,
           ],
           misconception: ['', 'sign_error'],
         },
       ],
-      because: `A positive number times a negative one is negative: with b = ${fmt(b)}, ${q}b is ${fmt(q * b)}. Taking away a `
-        + `negative undoes taking it away, so it adds instead, and the answer goes up. The brackets keep each minus `
-        + 'sign with its own number, so that is what the line shows.',
+      because: `With b = ${fmt(b)}, the one you worked out first, ${q}b is ${fmt(q * b)}, and ${pa} − (${fmt(q * b)}) came to ${answer}: the same as `
+        + `${pa} + ${-q * b}. Every negative b in your table did the same: each gave more than ${pa}, not less.`,
     },
     naming: {
       term: 'a term',
       means: `${pp}a and ${q}b are the terms of ${e}: the parts it is built from, joined by its + and − signs. `
         + `Your table worked out the ${q}b term for every b you tried.`,
-      elsewhere: 'A school year is split into terms; an expression is split into terms by its + and − signs.',
-      onThePaper: `"Work out the value of ${e} when a = ${a} and b = ${fmt(b)}." Work out each term, then put them `
-        + 'together. Simplifying expressions collects terms that are alike.',
+      elsewhere: '*Term* is from the Latin *terminus*, an end or boundary, as in the terminus at the end of a railway '
+        + 'line: each term of an expression runs until a + or − sign ends it.',
+      onThePaper: `"Work out the value of ${e} when a = ${a} and b = ${fmt(b)}." Write the line with the numbers in, `
+        + `${line(b)}, with the negative number in brackets: the brackets keep its minus sign with it, and the line `
+        + 'earns a mark on its own. Then work out each term and put them together.',
     },
     check: [{
       questionId: Q_NEGATIVE,

@@ -887,6 +887,8 @@ export type Block =
       start: string
       /** The letter's value, going in. */
       input: number
+      /** The letter, so the number going in is labelled "y = 4" and not a bare 4. */
+      letter: string
       /** The boxes, in order, each + − × or ÷. */
       ops: readonly Op[]
       /** Per box, wrong boxes worth naming; each `why` opens with the box as written: "+ 5 first…". */
