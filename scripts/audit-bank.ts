@@ -1,11 +1,11 @@
 import './env'
 import { createClient } from '@supabase/supabase-js'
 import { skills } from '../data/skills'
-import { evaluateTemplate, generateValues } from '../lib/questions/paramEngine'
+import { evaluateTemplate, generateValues, renderedAnswerIsRounded } from '../lib/questions/paramEngine'
 import { checkAnswer } from '../lib/questions/answerChecker'
 import { SCALAR_ANSWER_TYPES } from '../lib/questions/answerTypes'
 import { checkGridDraw } from '../lib/questions/gridDraw'
-import { demandedRounding } from '../lib/questions/rounding'
+import { demandedRounding, roundingContext, unroundedProbes } from '../lib/questions/rounding'
 import { evidenceFor, resolveQuestionMarks } from '../lib/exam/markEvidence'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -19,6 +19,8 @@ import { evidenceFor, resolveQuestionMarks } from '../lib/exam/markEvidence'
 //   • numeric answers that render unrounded (dp > 4) with a tight tolerance —
 //     likely unmatchable (the "irrational answer" worry), and the opposite:
 //     tolerances WIDER than the rounding the question's own wording demands
+//   • rounding-skill answers where a value that only ROUNDS to the answer is
+//     still marked correct (the round-it nudge or a wide tolerance)
 //   • skill-graph integrity (cycles / dupes / missing prereqs / dangling ids)
 //   • coverage: skills with no published question
 // Read-only — no writes.
@@ -91,6 +93,7 @@ async function auditBank() {
   // Keyed by answer slot, not by draw: the same slot flags on every draw with
   // a different rendered value, and 25 lines saying one thing is 24 too many.
   const slackTol = new Map<string, string>()
+  const unroundedPass = new Map<string, string>()
   const stubs: string[] = []
   const markOutliers: string[] = [], noMarkEvidence: string[] = []
   const usedSkills = new Set<string>()
@@ -130,11 +133,12 @@ async function auditBank() {
               rs: b.requires_simplest ?? false,
               traps: b.traps ?? [], label: `part ${'abcdefgh'[i]} blank ${b.label ?? bi + 1}`,
               text: `${q.question_template ?? ''} ${p.prompt ?? ''} ${b.prompt ?? ''}`,
+              skills: (p.skill_ids ?? q.skill_ids ?? []) as string[],
             }))
           : [{ ans: p.answer_template, type: p.answer_type ?? 'numeric', tol: p.tolerance ?? null, rs: p.requires_simplest ?? false, traps: p.traps ?? [], label: `part ${'abcdefgh'[i]}`,
-              text: `${q.question_template ?? ''} ${p.prompt ?? ''}` }])
+              text: `${q.question_template ?? ''} ${p.prompt ?? ''}`, skills: (p.skill_ids ?? q.skill_ids ?? []) as string[] }])
       : [{ ans: q.answer_template, type: q.answer_type, tol: q.tolerance, rs: q.requires_simplest ?? false, traps: q.traps ?? [], label: 'answer',
-          text: q.question_template ?? '' }]
+          text: q.question_template ?? '', skills: (q.skill_ids ?? []) as string[] }]
 
     // Grid parts: per draw, every axis/element must evaluate finite + on-grid
     // + on-lattice (tolerance 0), and the canonical must self-grade.
@@ -182,6 +186,20 @@ async function auditBank() {
           }
         }
 
+        // Rounding is the skill: a value that only rounds to the answer must be
+        // wrong. The grader refuses its own nudge here, so a pass means a
+        // tolerance wide enough to swallow the unrounded value.
+        const wording = (() => { try { return evaluateTemplate(u.text ?? '', vals) } catch { return '' } })()
+        const ctx = roundingContext(u.skills, renderedAnswerIsRounded(u.ans ?? '', ans, vals, wording))
+        if (u.type === 'numeric') {
+          const key = `${q.id}|${u.label}`
+          if (ctx.assessed && !unroundedPass.has(key)) {
+            const leak = unroundedProbes(ans, wording)
+              .find(p => checkAnswer(p, ans, 'numeric', u.tol, [], u.rs, undefined, undefined, undefined, ctx).correct)
+            if (leak) unroundedPass.set(key, `${q.id} ${u.label}: "${leak}" marked correct for "${ans}" (tol=${u.tol ?? 'null'})`)
+          }
+        }
+
         for (const t of u.traps) {
           const key = `${q.id}|${u.label}|${t.answer_template}`
           if (!trapHits.has(key)) trapHits.set(key, { hits: 0, total: 0, desc: `${q.id} ${u.label}: trap "${t.answer_template}"` })
@@ -200,7 +218,10 @@ async function auditBank() {
           // published bank question with requires_simplest set, 25 seeded draws
           // each: that trap is the ONLY (question, trap) pair whose verdict the two
           // settings disagree on, so this changes nothing else on the bank.
-          if (checkAnswer(ta, ans, u.type as any, u.tol, [], u.rs).correct) rec.hits++
+          // With the rounding context the live surfaces pass, so a trap the old
+          // nudge used to swallow (0.28 for an exact 0.3) is not reported as a
+          // collision it no longer is.
+          if (checkAnswer(ta, ans, u.type as any, u.tol, [], u.rs, undefined, undefined, undefined, ctx).correct) rec.hits++
         }
       }
 
@@ -254,6 +275,7 @@ async function auditBank() {
   report('empty rendered answers', emptyAns)
   report('🔶 unrounded numeric answers (tight tolerance — may be unmatchable)', unrounded)
   report('🔴 tolerance wider than the rounding the question asks for', [...slackTol.values()], 40)
+  report('🔴 rounding is the skill, but an unrounded value is marked correct', [...unroundedPass.values()])
   report('🔶 marks outside the range real papers award for that material', markOutliers)
   report('🔶 no coded exam evidence for these skills (marks from the kind average)', noMarkEvidence)
 

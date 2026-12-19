@@ -1,6 +1,7 @@
 import type { FractionForm, ScalarAnswerType } from './answerTypes'
 import { detectPiEstimate, usesSubstitutablePi } from './piEstimate'
 import { algebraicMatch, sameAlgebraicValue } from './expressionEquivalence'
+import type { RoundingContext } from './rounding'
 
 export type CheckResult = {
   correct: boolean
@@ -1333,6 +1334,21 @@ const ROUNDING_REMINDER = (dp: number) =>
 const ROUNDING_ERROR =
   'Not quite — your answer is one out in the last decimal place. Check which way you rounded.'
 
+/**
+ * An unrounded answer where rounding is the skill being tested. Wrong, not a
+ * nudge: the nudge would credit the one thing the question asks for. Names the
+ * student's own value first, as a trap response does, and does not name a
+ * number of decimal places, because on a significant-figures question the
+ * places in the answer are not the instruction.
+ */
+const UNROUNDED_ON_ROUNDING_SKILL = (studentAnswer: string) =>
+  `Not quite — ${escapeHtml(studentAnswer.trim())} is what you get if you stop before rounding. `
+  + 'The rounding is what this question is testing, so round your answer to the accuracy the question asks for.'
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
 const NOT_SIMPLEST =
   'Almost — that’s the right value, but give your answer in its simplest form.'
 
@@ -1514,6 +1530,16 @@ export function checkAnswer(
    * the schemes mark them "oe".
    */
   requireFractionForm?: FractionForm | null,
+  /**
+   * Whether the expected answer is a rounding on this draw, and whether rounding
+   * is the skill under test — see RoundingContext, and roundingContext() to
+   * build one from a rendered question and its skills.
+   *
+   * Optional: absent keeps the old behaviour, where every numeric answer with
+   * 1–4 decimal places is treated as a rounding nobody is assessing. Every
+   * surface a student answers on passes it.
+   */
+  roundingCtx?: RoundingContext | null,
 ): CheckResult {
   const tol         = tolerance ?? 0
   const usesPi      = usesSubstitutablePi(answerTemplate)
@@ -1763,11 +1789,20 @@ export function checkAnswer(
   // refines the message on a value that already missed the tolerance. A student
   // who gave the full / over-precise value (rounds to the canonical) is accepted
   // with a "round to N dp" nudge; the one-place-out case is handled after traps.
-  const rounding = answerType === 'numeric'
+  //
+  // Both assume the expected answer IS a rounding. When the caller says it is
+  // not (a probability of 0.3, a bound of 39.5), a value that rounds to it is
+  // only NEAR it — 0.28, 39.54 — and gets no rounding verdict either way: the
+  // traps and the plain "not quite" are what apply.
+  const rounding = answerType === 'numeric' && roundingCtx?.rounded !== false
     ? roundingRelation(studentAnswer, correctAnswer)
     : { rel: 'none' as RoundingRelation, dp: 0 }
 
-  if (rounding.rel === 'unrounded') {
+  // Where rounding is the skill under test, the unrounded answer is WRONG. Its
+  // verdict waits until after the authored traps (below): the student is wrong
+  // either way, and an author's words for this exact value are the more
+  // specific of the two.
+  if (rounding.rel === 'unrounded' && !roundingCtx?.assessed) {
     return { correct: true, trap: null, message: ROUNDING_REMINDER(rounding.dp) }
   }
 
@@ -1785,7 +1820,9 @@ export function checkAnswer(
   // wide enough to accept it on a large draw would accept 3.14 on a small one.
   // Hence the nudge rather than the mark — the π key removes the worry
   // entirely, on a question where it might matter more.
-  if (piEstimate?.acceptable) {
+  // Not on an unrounded answer to a rounding question: that one is wrong
+  // whatever value of π produced it.
+  if (piEstimate?.acceptable && rounding.rel !== 'unrounded') {
     return {
       correct: true,
       trap: null,
@@ -1936,6 +1973,16 @@ export function checkAnswer(
       message: `Not quite — your method looks right, but ${piEstimate.label} is not an accurate enough value for π, `
         + 'and the answer lands outside what the question accepts. Use the <strong>π</strong> key on your '
         + 'calculator; if you are working without one, 3.142 is the least you should use.',
+    }
+  }
+
+  // Unrounded where the rounding is what is assessed. Only reachable with
+  // roundingCtx.assessed — otherwise the nudge above has already returned.
+  if (rounding.rel === 'unrounded') {
+    return {
+      correct: false,
+      trap: { response: '', misconception: 'answer_not_in_requested_form' },
+      message: UNROUNDED_ON_ROUNDING_SKILL(studentAnswer),
     }
   }
 

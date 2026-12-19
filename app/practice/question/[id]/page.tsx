@@ -8,6 +8,7 @@ import { courseFor, higherOnlySkillsFor } from '../../../../data/courses'
 import { getQualification } from '../../../../lib/skills/qualificationPreference'
 import { renderQuestion, type RenderedQuestion } from '../../../../lib/questions/paramEngine'
 import { checkAnswer } from '../../../../lib/questions/answerChecker'
+import { roundingContext } from '../../../../lib/questions/rounding'
 import {
   colors, font, radius, card,
   primaryButton, secondaryButton,
@@ -753,6 +754,7 @@ function QuestionPage() {
       question.answer_template,
       question.answer_subjects,
       question.requires_fraction_form,
+      roundingContext(question.skill_ids, rendered.answerRounded),
     )
 
     setFeedback({
@@ -1129,6 +1131,7 @@ function QuestionPage() {
 						question.answer_template,
 						question.answer_subjects,
 						question.requires_fraction_form,
+						roundingContext(question.skill_ids, rendered.answerRounded),
 					  )
 					  setAnswer(opt)
 					  setFeedback({

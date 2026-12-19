@@ -9,6 +9,7 @@ import { trackEvent } from '../lib/analytics'
 import { investigatePath } from '../lib/skills/slug'
 import { HOME_INVESTIGATION_SKILL } from '../lib/homeInvestigation'
 import { renderOne, type DemoQ, type Rendered } from '../lib/demoQuestions'
+import { roundingContext } from '../lib/questions/rounding'
 import { checkAnswer } from '../lib/questions/answerChecker'
 import { skillsById } from '../lib/skills/skillGraph'
 import { PLANS } from '../lib/studentPlans'
@@ -74,6 +75,7 @@ function DemoQuestion({ initialPool, initialQuestion }: {
     const res = checkAnswer(
       raw, current.answer, current.q.answer_type, current.q.tolerance,
       current.traps, current.q.requires_simplest ?? false, current.q.answer_template,
+      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded),
     )
     setResult({
       correct: res.correct,

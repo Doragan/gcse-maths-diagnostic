@@ -7,7 +7,8 @@ import {
   primaryButton, secondaryButton, inputStyle, labelStyle, errorBox, sectionTitle,
 } from '../../lib/styles'
 import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
-import { generateValues, evaluateTemplate, renderMultiPartQuestion } from '../../lib/questions/paramEngine'
+import { generateValues, evaluateTemplate, renderMultiPartQuestion, renderedAnswerIsRounded } from '../../lib/questions/paramEngine'
+import { roundingContext } from '../../lib/questions/rounding'
 import {
   CalculatorMode, CALCULATOR_MODES, CALCULATOR_LABELS, DEFAULT_CALCULATOR_MODE,
 } from '../../lib/questions/calculator'
@@ -131,6 +132,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
   const [preview, setPreview] = useState<{
     question: string
     answer: string
+    answerRounded: boolean
     traps: { answer: string, response: string }[]
     explanation: string
     mcOptions: string[] | null
@@ -140,6 +142,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
     parts: {
       prompt: string
       answer: string
+      answerRounded: boolean
       traps: { answer: string, response: string }[]
       explanation: string
       blanks?: { label: string, answer: string, traps: { answer: string, response: string }[] }[]
@@ -477,6 +480,9 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       form.answer_type === 'numeric' ? parseFloat(form.tolerance) || 0 : null,
       preview.traps,
       form.requires_simplest,
+      form.answer_template, undefined, undefined,
+      // As the student surfaces grade it, so the author's test matches.
+      roundingContext(form.skill_ids, preview.answerRounded),
     )
     setGraderTestResult(result)
   }
@@ -493,6 +499,8 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       part.answer_type === 'numeric' ? parseFloat(String(part.tolerance ?? '0')) || 0 : null,
       partPrev.traps,
       part.requires_simplest ?? false,
+      part.answer_template, undefined, undefined,
+      roundingContext(part.skill_ids, partPrev.answerRounded),
     )
     setPartGraderResults(prev => ({ ...prev, [partIndex]: result }))
   }
@@ -581,7 +589,8 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       }
 
       setPartsPreview(null)
-      setPreview({ question, answer, traps, explanation, mcOptions })
+      const answerRounded = renderedAnswerIsRounded(form.answer_template, answer, generated, question)
+      setPreview({ question, answer, answerRounded, traps, explanation, mcOptions })
     } catch (e: any) {
       setPreviewError(e.message)
     }

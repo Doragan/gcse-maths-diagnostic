@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { trackEvent } from '../../lib/analytics'
 import { renderOne, type DemoQ, type Rendered } from '../../lib/demoQuestions'
+import { roundingContext } from '../../lib/questions/rounding'
 import { checkAnswer } from '../../lib/questions/answerChecker'
 import { skillsById } from '../../lib/skills/skillGraph'
 import { colors, font, radius } from '../../lib/styles'
@@ -35,7 +36,8 @@ export default function TourQuestion({ initialPool, initialQuestion }: {
     if (!current || !raw.trim()) return
     const res = checkAnswer(
       raw, current.answer, current.q.answer_type, current.q.tolerance,
-      current.traps, current.q.requires_simplest ?? false,
+      current.traps, current.q.requires_simplest ?? false, undefined,
+      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded),
     )
     setResult({
       correct: res.correct,

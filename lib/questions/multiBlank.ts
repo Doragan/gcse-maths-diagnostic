@@ -1,6 +1,7 @@
 import { checkAnswer, type CheckResult } from './answerChecker'
 import { evaluateTemplate } from './paramEngine'
 import type { FractionForm, ScalarAnswerType } from './answerTypes'
+import type { RoundingContext } from './rounding'
 
 /**
  * Grading for a `multi_blank` part: N labelled scalar blanks, each graded
@@ -29,6 +30,12 @@ export type BlankCheck = {
   // RENDERED errors-carried-forward formula: arithmetic over numbers and
   // [[SIBLING]] refs, e.g. '[[F]] - 4'. See Blank.ecf_template.
   ecf?: string
+  /**
+   * See checkAnswer's roundingCtx. Pass 1 only: a follow-through value is
+   * computed from the student's own earlier answer, so whether it is a rounding
+   * is not something the renderer knew.
+   */
+  rounding?: RoundingContext | null
 }
 
 export type BlankResult = CheckResult & {
@@ -139,7 +146,7 @@ export function checkMultiBlank(blanks: BlankCheck[]): MultiBlankResult {
     if (b.student.trim() === '') {
       return { label: b.label, student: b.student, correct: false, trap: null, message: 'Not answered.' }
     }
-    const res = checkAnswer(b.student, b.answer, b.answer_type, b.tolerance, b.traps, b.requires_simplest, b.answer_template, undefined, b.requires_fraction_form)
+    const res = checkAnswer(b.student, b.answer, b.answer_type, b.tolerance, b.traps, b.requires_simplest, b.answer_template, undefined, b.requires_fraction_form, b.rounding)
     return { label: b.label, student: b.student, ...res }
   })
 

@@ -1,3 +1,5 @@
+import { answerIsRounded } from './rounding'
+
 export type ConstraintConfig = {
   type: 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'multiple_of' | 'factor_of' | 'not_zero' | 'is_prime' | 'is_even' | 'is_odd'
   target?: string | number
@@ -232,14 +234,55 @@ export function evaluateTemplate(
   template: string,
   generated: Record<string, number>
 ): string {
+  return evaluateWith(template, generated, TEMPLATE_HELPERS)
+}
+
+/**
+ * The answer template's value with rounding as a no-op: what it computes before
+ * rounding. Both spellings the bank uses — the round() helper and
+ * Math.round(x * 1000) / 1000, which with Math.round a no-op gives x back. Math
+ * is shadowed rather than copied because its members are not enumerable; the
+ * rest (PI, sqrt, pow) resolve through the prototype. A Math.round used to make
+ * a whole number instead (a count) then reads as a rounding, which only keeps
+ * the old, lenient behaviour.
+ */
+const UNROUNDED_MATH: Math = Object.assign(Object.create(Math), { round: (n: number) => n })
+const UNROUNDED_HELPERS: Record<string, unknown> = { ...TEMPLATE_HELPERS, round: (n: number) => n, Math: UNROUNDED_MATH }
+
+/**
+ * Whether this draw's rendered answer is a ROUNDING of what its template
+ * computes, for the grader's round-it nudge. See answerIsRounded in rounding.ts,
+ * and RoundingContext for what the grader does with it.
+ */
+export function renderedAnswerIsRounded(
+  answerTemplate: string,
+  answer: string,
+  generated: Record<string, number>,
+  text: string,
+): boolean {
+  const raw = evaluateWith(answerTemplate, generated, UNROUNDED_HELPERS)
+  const m = raw.includes('[error') ? null : raw.replace(/,(?=\d{3}\b)/g, '').match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/i)
+  return answerIsRounded({
+    answerTemplate,
+    renderedAnswer: answer,
+    unroundedValue: m ? parseFloat(m[0]) : NaN,
+    text,
+  })
+}
+
+function evaluateWith(
+  template: string,
+  generated: Record<string, number>,
+  helpers: Record<string, unknown>,
+): string {
   const evaluated = template.replace(/\{\{([\s\S]+?)\}\}/g, (_, expr) => {
     try {
       const fn = new Function(
         ...Object.keys(generated),
-        ...Object.keys(TEMPLATE_HELPERS),
+        ...Object.keys(helpers),
         `return ${expr}`,
       )
-      return fn(...Object.values(generated), ...Object.values(TEMPLATE_HELPERS)).toString()
+      return fn(...Object.values(generated), ...Object.values(helpers)).toString()
     } catch {
       return `[error: ${expr}]`
     }
@@ -297,6 +340,12 @@ export function renderTrap(t: TrapTemplate, generated: Record<string, number>): 
 export type RenderedQuestion = {
   question: string
   answer: string
+  /**
+   * The answer is a rounding of a longer value on this draw, so a student who
+   * typed the longer value only forgot to round. False on an exact answer,
+   * where a value that merely rounds to it is simply wrong. See answerIsRounded.
+   */
+  answerRounded: boolean
   traps: RenderedTrap[]
   explanation: string
   generatedValues: Record<string, number>
@@ -311,9 +360,12 @@ export function renderQuestion(
   fixedValues?: Record<string, number>
 ): RenderedQuestion {
   const generated = fixedValues ?? generateValues(parameters)
+  const question = evaluateTemplate(questionTemplate, generated)
+  const answer = evaluateTemplate(answerTemplate, generated)
   return {
-    question: evaluateTemplate(questionTemplate, generated),
-    answer: evaluateTemplate(answerTemplate, generated),
+    question,
+    answer,
+    answerRounded: renderedAnswerIsRounded(answerTemplate, answer, generated, question),
     traps: traps.map(t => renderTrap(t, generated)),
     explanation: explanation ? evaluateTemplate(explanation, generated) : '',
     generatedValues: generated,
@@ -323,12 +375,14 @@ export function renderQuestion(
 export type RenderedPart = {
   prompt: string
   answer: string
+  /** See RenderedQuestion.answerRounded. */
+  answerRounded: boolean
   traps: RenderedTrap[]
   explanation: string
   // Only for multi_blank parts: each labelled blank's rendered prompt, answer + traps.
   // `ecf` is the errors-carried-forward formula with parameters already
   // substituted; its [[SIBLING]] refs survive to marking time.
-  blanks?: { label: string, prompt: string, answer: string, ecf?: string, traps: RenderedTrap[] }[]
+  blanks?: { label: string, prompt: string, answer: string, answerRounded: boolean, ecf?: string, traps: RenderedTrap[] }[]
   // Only for grid_draw parts: the grid spec with every template evaluated to a
   // number (a bad template renders to NaN — callers guard on finiteness).
   grid?: {
@@ -419,11 +473,17 @@ export function renderMultiPartQuestion(
   // canvas guard key on.
   const evalNum = (v: number | string): number =>
     typeof v === 'number' ? v : parseFloat(evaluateTemplate(v, generated))
+  const stem = evaluateTemplate(stemTemplate, generated)
   return {
-    stem: evaluateTemplate(stemTemplate, generated),
-    parts: parts.map(part => ({
-      prompt: evaluateTemplate(part.prompt, generated),
-      answer: evaluateTemplate(part.answer_template, generated),
+    stem,
+    parts: parts.map(part => {
+      const prompt = evaluateTemplate(part.prompt, generated)
+      const answer = evaluateTemplate(part.answer_template, generated)
+      return {
+      prompt,
+      answer,
+      // The wording that can ask for a rounding is the stem's and the part's.
+      answerRounded: renderedAnswerIsRounded(part.answer_template, answer, generated, `${stem} ${prompt}`),
       // `?? []` — a part legitimately has no traps (e.g. a multi_blank part
       // carries its traps on the blanks); an absent array must not throw and
       // take the whole question down at render time.
@@ -432,16 +492,21 @@ export function renderMultiPartQuestion(
       // Blanks render against the SAME shared value set as everything else, so
       // chained blanks (frequency trees: B = {{n - a}}) stay consistent.
       ...(part.blanks?.length ? {
-        blanks: part.blanks.map(b => ({
+        blanks: part.blanks.map(b => {
+          const blankPrompt = b.prompt ? evaluateTemplate(b.prompt, generated) : ''
+          const blankAnswer = evaluateTemplate(b.answer_template, generated)
+          return {
           label: b.label,
-          prompt: b.prompt ? evaluateTemplate(b.prompt, generated) : '',
-          answer: evaluateTemplate(b.answer_template, generated),
+          prompt: blankPrompt,
+          answer: blankAnswer,
+          answerRounded: renderedAnswerIsRounded(b.answer_template, blankAnswer, generated, `${stem} ${prompt} ${blankPrompt}`),
           // Parameters resolve now; [[SIBLING]] refs can't, since they stand
           // for answers the student hasn't given yet, and are left for the
           // grader to substitute.
           ...(b.ecf_template ? { ecf: evaluateTemplate(b.ecf_template, generated) } : {}),
           traps: (b.traps ?? []).map(t => renderTrap(t, generated)),
-        })),
+          }
+        }),
       } : {}),
       // Grid axes/elements evaluate against the same shared value set too.
       ...(part.grid ? {
@@ -486,7 +551,8 @@ export function renderMultiPartQuestion(
           })),
         },
       } : {}),
-    })),
+      }
+    }),
     generatedValues: generated,
   }
 }

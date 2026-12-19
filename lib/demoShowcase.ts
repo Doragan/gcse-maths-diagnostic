@@ -22,6 +22,7 @@ import {
   type Parameters,
 } from './questions/paramEngine'
 import { checkAnswer } from './questions/answerChecker'
+import { roundingContext, type RoundingContext } from './questions/rounding'
 import { buildGridSvg } from './questions/gridSvg'
 import type { RenderedGrid } from './questions/gridDraw'
 import type { QuestionPart } from './questions/parts'
@@ -371,13 +372,15 @@ function deriveProbes(
   tolerance: number | null,
   traps: { answer: string; response: string }[],
   requiresSimplest: boolean,
+  // What the live grader is told, so the shop window shows what a student gets.
+  rounding: RoundingContext,
   limit = 3,
 ): Probe[] {
   const probes: Probe[] = []
   for (const c of candidates(answer, type)) {
     let result
     try {
-      result = checkAnswer(c.input, answer, type, tolerance, traps, requiresSimplest)
+      result = checkAnswer(c.input, answer, type, tolerance, traps, requiresSimplest, undefined, undefined, undefined, rounding)
     } catch {
       continue
     }
@@ -492,6 +495,7 @@ function toShowcase(row: Row, c: Curated): ShowcaseQ {
         probes = deriveProbes(
           r.parts[i].answer, parts[i].answer_type as ScalarAnswerType,
           parts[i].tolerance, r.parts[i].traps, parts[i].requires_simplest ?? false,
+          roundingContext(parts[i].skill_ids ?? skillIds, r.parts[i].answerRounded),
         )
       }
     }
@@ -518,6 +522,7 @@ function toShowcase(row: Row, c: Curated): ShowcaseQ {
     if (c.probe && isScalarAnswerType(row.answer_type)) {
       probes = deriveProbes(
         r.answer, row.answer_type, row.tolerance, r.traps, row.requires_simplest ?? false,
+        roundingContext(skillIds, r.answerRounded),
       )
     }
   }
