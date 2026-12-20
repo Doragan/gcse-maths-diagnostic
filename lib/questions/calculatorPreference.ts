@@ -1,4 +1,4 @@
-import { CALCULATOR_FILTERS, type CalculatorFilter } from './calculator'
+import { CALCULATOR_FILTERS, type CalculatorFilter, type CalculatorMode } from './calculator'
 import { getQualification } from '../skills/qualificationPreference'
 import type { Qualification } from '../../data/courses'
 
@@ -30,6 +30,35 @@ export function calculatorFiltersFor(qualification: Qualification): CalculatorFi
   return qualification === 'igcse'
     ? CALCULATOR_FILTERS.filter(f => f !== 'non_calc')
     : CALCULATOR_FILTERS
+}
+
+/**
+ * The quiet label a STUDENT sees on a question card: "Non-calculator" on a
+ * question a calculator would trivialise, "Calculator" on one built for it,
+ * nothing on one where the question does not arise ('na').
+ *
+ * Practice defaults to Mixed, so without this a student met "Work out
+ * 7.56 ÷ 0.4" with no sign that reaching for a calculator defeats the point,
+ * and only one of the bank's non-calculator stems says so in words.
+ *
+ * Null on a qualification with no non-calculator paper (4MA1, see
+ * calculatorFiltersFor): "Non-calculator" there names a constraint that
+ * student's exam never imposes, and "Calculator" is true of every question,
+ * so neither tells them anything.
+ *
+ * Shown whatever the session's calculator filter. The filter is a sticky
+ * per-browser preference, often set in an earlier visit, so hiding the label
+ * under it would make the same question look different according to a
+ * setting the student cannot see from the card.
+ */
+export function calculatorCardLabel(
+  mode: CalculatorMode | null | undefined,
+  qualification: Qualification,
+): string | null {
+  if (!calculatorFiltersFor(qualification).includes('non_calc')) return null
+  if (mode === 'non_calc') return 'Non-calculator'
+  if (mode === 'calc') return 'Calculator'
+  return null
 }
 
 const LOCAL_KEY   = 'mathsense_calculator_mode'
