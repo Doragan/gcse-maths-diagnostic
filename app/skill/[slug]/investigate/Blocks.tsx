@@ -720,7 +720,7 @@ function PatternTable({ block, state, update, onMove, prose, styles }: Omit<Prop
   const live = step?.kind === 'row' ? step.row : null
   const stepFound = at > block.stepAfter
   const { inputRef, controlsRef } = useStepFocus(at, state.said)
-  const name = (r: number) => `${block.letter} = ${fmt(block.rows[r].value)}`
+  const name = (r: number) => (block.letter ? `${block.letter} = ${fmt(block.rows[r].value)}` : block.rows[r].line)
 
   function check() {
     if (!step) return
@@ -756,12 +756,12 @@ function PatternTable({ block, state, update, onMove, prose, styles }: Omit<Prop
             {/* Between two worked rows, the change once it is found: never above the live row, which it would answer. */}
             {r > 0 && stepFound && r !== live && <p style={lad.link}><span>↓ {opText(block.step.op)}</span></p>}
             <div style={{ ...lad.row, ...(r === live ? lad.live : {}) }}>
-              <span style={{ ...lad.power, minWidth: '4.2em' }}>{prose(name(r))}</span>
+              {block.letter && <span style={{ ...lad.power, minWidth: '4.2em' }}>{prose(name(r))}</span>}
               <span style={lad.working}>{prose(row.line)} =</span>
               {r === live ? (
                 <input
                   ref={inputRef}
-                  aria-label={`The value when ${name(r)}`}
+                  aria-label={block.letter ? `The value when ${name(r)}` : `${row.line}, as a number`}
                   aria-invalid={state.mark === false || undefined}
                   inputMode="decimal"
                   autoComplete="off"
