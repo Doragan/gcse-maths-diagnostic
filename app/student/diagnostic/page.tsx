@@ -14,6 +14,8 @@ import { renderQuestion, type RenderedQuestion } from '../../../lib/questions/pa
 import { checkAnswer } from '../../../lib/questions/answerChecker'
 import { roundingContext } from '../../../lib/questions/rounding'
 import { buildOptions, renderMcOptions } from '../../../lib/questions/multipleChoice'
+import type { CalculatorMode } from '../../../lib/questions/calculator'
+import { calculatorCardLabel } from '../../../lib/questions/calculatorPreference'
 import MathInput from '../../../components/practice/MathInput'
 import { trackEvent } from '../../../lib/analytics'
 import {
@@ -55,6 +57,8 @@ type Question = {
   explanation: string | null
   image_url: string | null
   mc_options?: string[] | null
+  /** Shown beside the skill name as a quiet label: see calculatorCardLabel. */
+  calculator?: CalculatorMode | null
 }
 
 type DiagnosticItem = {
@@ -786,6 +790,8 @@ export default function StudentDiagnosticPage() {
 
   if (!item) return null
 
+  const calculatorLabel = calculatorCardLabel(item.question.calculator, getQualification())
+
   return (
     <main style={styles.page}>
 
@@ -807,6 +813,7 @@ export default function StudentDiagnosticPage() {
       {/* Skill label */}
       <p style={{ fontSize: font.sm, color: colors.textHint, margin: 0 }}>
         {skillsById[item.skillId]?.name ?? ''}
+        {calculatorLabel && ` · ${calculatorLabel}`}
       </p>
 
       {/* Question */}

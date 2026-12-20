@@ -20,6 +20,9 @@ import ReportIssueButton from './ReportIssueButton'
 import FeedbackWidget from '../FeedbackWidget'
 import SignUpPrompt, { registerQuestionForNudge } from './SignUpPrompt'
 import ClassSessionBanner from './ClassSessionBanner'
+import type { CalculatorMode } from '../../lib/questions/calculator'
+import { calculatorCardLabel } from '../../lib/questions/calculatorPreference'
+import { getQualification } from '../../lib/skills/qualificationPreference'
 import { bumpSessionAnswered } from '../../lib/classSessions'
 import { appendPendingAttempt } from '../../lib/pendingPractice'
 import { startStopIfFocused } from '../../lib/track/paceClient'
@@ -33,6 +36,8 @@ type MultiPartQuestionData = {
   parameters: any
   image_url: string | null
   parts: QuestionPart[]
+  /** Shown beside the part count as a quiet label: see calculatorCardLabel. */
+  calculator?: CalculatorMode | null
 }
 
 type PartOutcome = {
@@ -422,6 +427,7 @@ export default function MultiPartQuestion({
   const stemSkillNames = question.skill_ids
     .map(id => skillsById[id]?.name ?? id)
     .join(', ')
+  const calculatorLabel = calculatorCardLabel(question.calculator, getQualification())
 
   return (
     <main style={styles.page}>
@@ -444,6 +450,7 @@ export default function MultiPartQuestion({
           <p style={{ fontSize: font.sm, color: colors.textHint, margin: '2px 0 0' }}>
             {'★'.repeat(question.difficulty)}{'☆'.repeat(5 - question.difficulty)}
             {' · '}{question.parts.length}-part question
+            {calculatorLabel && ` · ${calculatorLabel}`}
           </p>
         </div>
       </div>

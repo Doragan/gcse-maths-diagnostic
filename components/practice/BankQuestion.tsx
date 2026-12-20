@@ -11,6 +11,9 @@ import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoic
 import { isScalarAnswerType, type FractionForm, type ScalarAnswerType } from '../../lib/questions/answerTypes'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../lib/styles'
 import { REDRAWS, repeatsNumbers } from '../../lib/skills/checkValues'
+import type { CalculatorMode } from '../../lib/questions/calculator'
+import { calculatorCardLabel } from '../../lib/questions/calculatorPreference'
+import { getQualification } from '../../lib/skills/qualificationPreference'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // One question from the bank, rendered and marked wherever it is needed.
@@ -48,6 +51,8 @@ type Row = {
   parts: unknown
   question_type: string | null
   mc_options: string[] | null
+  /** Shown above the prompt as a quiet label: see calculatorCardLabel. */
+  calculator: CalculatorMode | null
 }
 
 export type BankQuestionOutcome = {
@@ -155,7 +160,7 @@ export default function BankQuestion({
         .from('questions')
         .select('id, question_template, answer_template, answer_type, tolerance, '
           + 'requires_simplest, requires_fraction_form, parameters, traps, parts, explanation, '
-          + 'answer_subjects, skill_ids, question_type, mc_options')
+          + 'answer_subjects, skill_ids, question_type, mc_options, calculator')
         .eq('id', questionId)
         .eq('is_published', true)
         .maybeSingle()
@@ -218,8 +223,11 @@ export default function BankQuestion({
     })
   }
 
+  const calculatorLabel = calculatorCardLabel(row.calculator, getQualification())
+
   return (
     <div style={styles.wrap}>
+      {calculatorLabel && <p style={styles.calculator}>{calculatorLabel}</p>}
       <div style={styles.prompt} dangerouslySetInnerHTML={{ __html: rendered.question }} />
 
       {options && (
@@ -334,6 +342,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: font.sm, fontWeight: '700', letterSpacing: '0.08em',
     textTransform: 'uppercase', color: colors.textHint, margin: '0 0 6px',
   },
+  // Quiet, like the practice card's star line: a fact about the question, not an instruction.
+  calculator: { fontSize: font.sm, color: colors.textHint, margin: 0 },
   prompt: { fontSize: font.base, color: colors.textPrimary, lineHeight: 1.5 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   options: { display: 'flex', flexDirection: 'column', gap: '8px' },

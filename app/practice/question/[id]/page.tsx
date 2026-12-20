@@ -25,8 +25,8 @@ import TeachingPrompt from '../../../../components/practice/TeachingPrompt'
 import { appendPendingAttempt } from '../../../../lib/pendingPractice'
 import { readJoinedSession, bumpSessionAnswered } from '../../../../lib/classSessions'
 import ClassSessionBanner from '../../../../components/practice/ClassSessionBanner'
-import { calculatorValuesFor, type CalculatorFilter } from '../../../../lib/questions/calculator'
-import { getCalculatorFilter } from '../../../../lib/questions/calculatorPreference'
+import { calculatorValuesFor, type CalculatorFilter, type CalculatorMode } from '../../../../lib/questions/calculator'
+import { getCalculatorFilter, calculatorCardLabel } from '../../../../lib/questions/calculatorPreference'
 import { isCheckpoint, closestToMastery, SESSION_LENGTH } from '../../../../lib/practice/session'
 import { computeWeeklyGoal, questionsToGoal, daysToGoal } from '../../../../lib/skills/weeklyGoal'
 import { pickStepUp, type StepUpCandidate } from '../../../../lib/skills/stepUp'
@@ -64,6 +64,8 @@ type Question = {
   kind?: 'mastery' | 'exam'
   parts?: QuestionPart[] | null
   mc_options?: string[] | null
+  /** Shown on the card as a quiet label: see calculatorCardLabel. */
+  calculator?: CalculatorMode | null
 }
 
 type FeedbackState = {
@@ -1041,6 +1043,7 @@ function QuestionPage() {
           parameters: question.parameters,
           image_url: question.image_url,
           parts: question.parts,
+          calculator: question.calculator,
         }}
         studentId={studentId}
         assignmentId={assignmentId}
@@ -1057,6 +1060,7 @@ function QuestionPage() {
   const skillNames = question.skill_ids
     .map(id => skillsById[id]?.name ?? id)
     .join(', ')
+  const calculatorLabel = calculatorCardLabel(question.calculator, getQualification())
 
   return (
     <main style={styles.page}>
@@ -1077,6 +1081,7 @@ function QuestionPage() {
           </p>
           <p style={{ fontSize: font.sm, color: colors.textHint, margin: '2px 0 0' }}>
             {'★'.repeat(question.difficulty)}{'☆'.repeat(5 - question.difficulty)}
+            {calculatorLabel && ` · ${calculatorLabel}`}
           </p>
         </div>
         {sessionStats.total > 0 && (
