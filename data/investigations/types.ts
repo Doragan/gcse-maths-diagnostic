@@ -626,6 +626,7 @@ export type SolveStep = WorkingLine & {
     | TypeNumberAsk
     | TypeExpressionAsk
     | TypeClockAsk
+    | TypeStandardFormAsk
 }
 
 /** A wrong answer worth naming, with what it did and its misconception ('' where none fits). */
@@ -636,6 +637,7 @@ export type TypeNumberAsk = {
   kind: 'type'
   expression?: undefined
   clock?: undefined
+  standardForm?: undefined
   before: string
   answer: number
   after: string
@@ -654,6 +656,7 @@ export type TypeExpressionAsk = {
   kind: 'type'
   expression: true
   clock?: undefined
+  standardForm?: undefined
   before: string
   answer: string
   after: string
@@ -672,6 +675,27 @@ export type TypeClockAsk = {
   kind: 'type'
   clock: true
   expression?: undefined
+  standardForm?: undefined
+  before: string
+  answer: string
+  after: string
+  wrong?: readonly NamedWrong<string>[]
+}
+
+/**
+ * A typed step whose box takes a number in standard form, laid out as two
+ * boxes, "□ × 10^□": the number, and a small raised one for the power
+ * (standard form, 2026-12-20). Compared exactly, so 3.2 × 10⁵ is right, 32 ×
+ * 10⁴ is the right value not yet in standard form, and 3.2 × 10⁴ is wrong.
+ * `answer` is written as the line shows it, `3.2 × 10⁵`, and each named wrong
+ * one too, matched only as written: `4.5 × 10⁴` names the sign left off, and
+ * `45 × 10³` is not it (lib/skills/standardForm.ts).
+ */
+export type TypeStandardFormAsk = {
+  kind: 'type'
+  standardForm: true
+  expression?: undefined
+  clock?: undefined
   before: string
   answer: string
   after: string

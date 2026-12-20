@@ -4,6 +4,7 @@ import { normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { expressionReply } from './typedExpression'
 import { clockReply, clockText, minutesOf, readClock } from './clockTime'
+import { inRange, numberText, ordinaryText, readStandardForm, sameValue, sfText, standardFormReply } from './standardForm'
 import { fmt, opText, run } from './machine'
 import { BOX_KINDS } from './machineBlock'
 import { signed, STEP_KINDS } from './patternBlock'
@@ -95,9 +96,38 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       if (clockReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
     })
   }
-  if (ask?.kind === 'type' && !ask.expression && !ask.clock) {
-    // The box sits where the number goes, so the line has to read the same.
+  if (ask?.kind === 'type' && ask.standardForm) {
     if (`${ask.before}${ask.answer}${ask.after}` !== s.line) {
+      problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)
+    }
+    // In standard form, and written as the page writes it, so the line shows it that way.
+    const answer = readStandardForm(ask.answer)
+    if (!answer || !inRange(answer.first)) problems.push(`${where}: the answer ${ask.answer} is not in standard form`)
+    else if (sfText(ordinaryText(answer.first), answer.power) !== ask.answer) problems.push(`${where}: the answer ${ask.answer} is not written as the page writes it`)
+    const wrong = ask.wrong ?? []
+    wrong.forEach((w, k) => {
+      if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+      // Read as a number times a power of 10, written as the page writes it,
+      // and not the answer's value: that one gets "not in standard form yet".
+      const read = readStandardForm(w.value)
+      if (!read) {
+        problems.push(`${where}: ${w.value} cannot be read as a number times a power of 10`)
+        return
+      }
+      if (sfText(ordinaryText(read.first), read.power) !== w.value) problems.push(`${where}: ${w.value} is not written as the page writes it`)
+      if (answer && sameValue(read.value, answer.value)) problems.push(`${where}: a named wrong answer, ${w.value}, has the answer's value`)
+      if (wrong.some((o, j) => j < k && o.value === w.value)) problems.push(`${where}: ${w.value} named twice`)
+      // Typed as it is written, it gets its own words.
+      if (standardFormReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
+    })
+  }
+  if (ask?.kind === 'type' && !ask.expression && !ask.clock && !ask.standardForm) {
+    // The box sits where the number goes, so the line has to read the same:
+    // the number as typed, or with its thousands grouped, 52 000, as a page
+    // that writes big numbers that way shows it (standard form, 2026-12-20).
+    const shown = [`${ask.before}${ask.answer}${ask.after}`, `${ask.before}${numberText(ask.answer)}${ask.after}`]
+    if (!shown.includes(s.line)) {
       problems.push(`${where}: "${ask.before}[${ask.answer}]${ask.after}" is not "${s.line}"`)
     }
     // A number a student can type exactly: no recurring decimals.
