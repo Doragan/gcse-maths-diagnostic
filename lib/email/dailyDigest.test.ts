@@ -375,14 +375,26 @@ describe('buildDailyDigestEmail', () => {
 
   it('leads the subject with the date and the three numbers that matter', () => {
     expect(buildDailyDigestEmail(input).subject).toBe(
-      'Mathsense daily — 16 October 2026: 12 engaged visits, 1 signup, 4 practised',
+      'Mathsense daily — 16 October 2026: 9 human visits, 1 signup, 4 practised',
     )
   })
 
-  it('singularises one engaged visit and reads plural at zero', () => {
-    const one = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0) } })
-    expect(one.subject).toContain('1 engaged visit,')
+  it('singularises one human visit and reads plural at zero', () => {
+    const one = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0, 1) } })
+    expect(one.subject).toContain('1 human visit,')
+    const none = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0, 0) } })
+    expect(none.subject).toContain('0 human visits,')
     expect(one.subject).toContain('0 signups')
+  })
+
+  it('falls back to engaged visits while no human signal has ever been recorded', () => {
+    // Before the event shipped there is nothing to count, and "0 human visits" would be a false report.
+    const { subject } = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, humanSince: null } })
+    expect(subject).toBe('Mathsense daily — 16 October 2026: 12 engaged visits, 1 signup, 4 practised')
+  })
+
+  it('keeps engaged visits in the body when the subject leads with human ones', () => {
+    expect(buildDailyDigestEmail(input).text).toContain('Engaged visits: 12')
   })
 
   describe('human visits line', () => {

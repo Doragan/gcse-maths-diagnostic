@@ -277,8 +277,15 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
   const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses } = input
   const { yesterday: ty, last7: t7, prev7: tp } = traffic
 
+  // Lead with HUMAN visits once they are being recorded: "engaged" still counts a crawler
+  // that follows a link and loads two pages, so on bot-heavy days it reads as a crowd.
+  // With no human_signal on record at all (before the event shipped) fall back to engaged,
+  // so the subject never reads "0 human visits" for a day the measure did not exist.
+  const lead = traffic.humanSince === null
+    ? plural(ty.engaged, 'engaged visit', 'engaged visits')
+    : plural(ty.human, 'human visit', 'human visits')
   const subject =
-    `Mathsense daily — ${dateLabel}: ${plural(ty.engaged, 'engaged visit', 'engaged visits')}, ` +
+    `Mathsense daily — ${dateLabel}: ${lead}, ` +
     `${plural(ty.signups, 'signup', 'signups')}, ${students.yesterday.practised} practised`
 
   const sections: { heading: string; lines: string[] }[] = [
