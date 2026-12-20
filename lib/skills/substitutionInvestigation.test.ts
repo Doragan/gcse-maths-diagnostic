@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
-  substitutionInvestigation as inv, S1, S1_OWN, S2, S2_DOMAIN, S3, S3_DOMAIN, S4, JO,
+  substitutionInvestigation as inv, S1, S1_OWN, S2, S2_ROWS, S2_STEP_AFTER, S3, S3_DOMAIN, S4, JO,
   readingTraps, negativeTraps, squareTraps, formulaTraps,
 } from '../../data/investigations/substitution'
 import { allDraws, markTyped } from './investigation'
 import { boxResponse, valueResponse, machineFigure, machineSteps } from './machineBlock'
+import { patternStep, patternSteps, rowResponse, rowsShown, stepResponse } from './patternBlock'
 import { apply, expressions, fmt, inverse, opText, run, type Op } from './machine'
 import type { Block, Stage, TypedPart } from '../../data/investigations/types'
 
@@ -67,6 +68,10 @@ function prose(stage: Stage): string[] {
     if (b.kind === 'solve') return [b.intro, b.after ?? '', ...b.steps.map(s => s.move)]
     // Jo's lines are wrong on purpose; her fix and the notes on each line are not.
     if (b.kind === 'mistake') return [b.intro, ...b.notHere, ...b.reason.wrong, ...b.fix]
+    if (b.kind === 'pattern') {
+      return [b.intro, b.after, b.step.prompt, b.step.other, ...b.step.wrong.map(w => w.why),
+        ...b.rows.flatMap(r => r.wrong.map(w => w.why))]
+    }
     if (b.kind === 'machine') return [b.intro, b.after, ...[...b.wrongBoxes, ...b.wrongValues].flatMap(ws => ws.map(w => w.why))]
     return []
   })
@@ -256,8 +261,27 @@ describe('section 1: reading the machine', () => {
         }
       })
       expect(machineSteps(block)).toBe(4)
+      // The whole machine's output typed for the first box is named, not "isn't it".
+      const whole = valueResponse(block, 0, String(b + a * y))
+      if (!('right' in whole) || whole.right || whole.misconception !== 'answered_a_different_quantity'
+        || !whole.why.startsWith(`${b + a * y} has been through both boxes`)) {
+        problems.push(`out of box 1: ${b + a * y}, the whole machine, ${JSON.stringify(whole)}`)
+      }
     }
     expectNone(problems)
+  })
+
+  it('labels the number going in with its letter, at every step', () => {
+    for (const [k, s] of stages(0).entries()) {
+      const y = S1_OWN[k][2]
+      const block = s.blocks![0]
+      if (block.kind !== 'machine') throw new Error('expected a machine to build')
+      for (let at = 0; at <= 4; at++) {
+        const texts = (machineFigure(block, at).labels ?? []).map(l => l.text)
+        expect(texts).toContain(`y = ${y}`)
+        expect(texts).not.toContain(String(y))
+      }
+    }
   })
 
   it('draws a box only once it is found, the numbers only once they are typed, and runs it at the end', () => {
@@ -288,6 +312,19 @@ describe('section 1: reading the machine', () => {
 })
 
 describe('section 2: negative numbers in', () => {
+  it('states the rule as taking away a negative is like adding, and leaves the brackets to the working', () => {
+    for (const [k, s] of stages(1).entries()) {
+      const [p, q, a, b] = S2[k]
+      const c = s.conclude!
+      expect(c.sentence.join('…')).toBe('Taking away a negative number is like … that number.')
+      expect(c.slots).toHaveLength(1)
+      expect(c.slots[0].options[c.slots[0].correct]).toBe('adding')
+      expect(s.naming!.onThePaper).toContain(`${p} × ${a} − ${q} × (${fmt(b)})`)
+      expect(s.naming!.onThePaper).toMatch(/negative number in brackets/)
+      expect(s.naming!.elsewhere).not.toMatch(/school/)
+    }
+  })
+
   it('names four different wrong values, none of them the answer or a number in the question', () => {
     const problems: string[] = []
     for (const [p, q, a, b] of S2) {
@@ -303,38 +340,82 @@ describe('section 2: negative numbers in', () => {
     expectNone(problems)
   })
 
-  it('writes every row with the negative in brackets, and it comes to the row\'s value', () => {
+  it('has the student work every row, the negative in brackets, and each row comes to its value', () => {
     const problems: string[] = []
     for (const [k, s] of stages(1).entries()) {
       const [p, q, a] = S2[k]
-      const c = s.control!
-      for (let v = S2_DOMAIN.min; v <= S2_DOMAIN.max; v++) {
-        const [, line, term, total] = c.row!(v)
-        if (v < 0 && !line.includes(`(${fmt(v)})`)) problems.push(`b = ${v}: "${line}" has no bracket`)
-        if (value(line) !== p * a - q * v) problems.push(`b = ${v}: "${line}" is not ${p * a - q * v}`)
-        if (term !== fmt(q * v) || total !== fmt(p * a - q * v)) problems.push(`b = ${v}: the row says ${term}, ${total}`)
+      const block = s.blocks![0]
+      if (block.kind !== 'pattern') throw new Error('expected the pattern table')
+      expect(s.control).toBeUndefined()
+      expect(block.rows.map(r => r.value)).toEqual([...S2_ROWS])
+      for (const row of block.rows) {
+        const v = row.value
+        if (v < 0 && !row.line.includes(`(${fmt(v)})`)) problems.push(`b = ${v}: "${row.line}" has no bracket`)
+        if (value(row.line) !== p * a - q * v || row.answer !== p * a - q * v) problems.push(`b = ${v}: "${row.line}" is not ${row.answer}`)
       }
     }
     expectNone(problems)
   })
 
-  it('says what is true of every b: a negative gives more than pa, a positive less', () => {
+  it('goes through 0 and below it, asking the change between rows at b = 0, and the change is + q all the way', () => {
+    for (const [k, s] of stages(1).entries()) {
+      const q = S2[k][1]
+      const block = s.blocks![0]
+      if (block.kind !== 'pattern') throw new Error('expected the pattern table')
+      expect(block.rows[S2_STEP_AFTER - 1].value).toBe(0)
+      expect(block.rows.slice(S2_STEP_AFTER).every(r => r.value < 0)).toBe(true)
+      expect(block.step.op).toEqual({ kind: '+', by: q })
+      expect(patternSteps(block)).toBe(S2_ROWS.length + 1)
+      expect(patternStep(block, S2_STEP_AFTER)).toEqual({ kind: 'step' })
+      expect(patternStep(block, S2_STEP_AFTER + 1)).toEqual({ kind: 'row', row: S2_STEP_AFTER })
+      // The rows past the step stay hidden until it is answered.
+      expect(rowsShown(block, S2_STEP_AFTER)).toBe(S2_STEP_AFTER)
+      expect(rowsShown(block, S2_STEP_AFTER + 1)).toBe(S2_STEP_AFTER + 1)
+    }
+  })
+
+  it('answers every row and step as itself: right, named, or pointed back at the line', () => {
     const problems: string[] = []
-    for (const [p, q, a] of S2) {
-      for (let v = S2_DOMAIN.min; v <= S2_DOMAIN.max; v++) {
-        const out = p * a - q * v
-        if ((v < 0 && out <= p * a) || (v > 0 && out >= p * a)) problems.push(`${[p, q, a]}, b = ${v}`)
-      }
+    for (const [k, s] of stages(1).entries()) {
+      const [p, q, a] = S2[k]
+      const block = s.blocks![0]
+      if (block.kind !== 'pattern') throw new Error('expected the pattern table')
+      block.rows.forEach((row, r) => {
+        const ok = rowResponse(block, r, String(row.answer))
+        if (!('right' in ok) || !ok.right) problems.push(`b = ${row.value}: ${row.answer} marked wrong`)
+        for (const w of row.wrong) {
+          const x = rowResponse(block, r, String(w.value))
+          if (!('right' in x) || x.right || x.why !== w.why) problems.push(`b = ${row.value}: ${w.value} not answered as itself`)
+        }
+        // Below 0, the sign dropped is named: the slip this section is about.
+        if (row.value < 0) {
+          const dropped = rowResponse(block, r, String(p * a + q * row.value))
+          if (!('right' in dropped) || dropped.misconception !== 'sign_error') problems.push(`b = ${row.value}: the sign dropped is not named`)
+        }
+        const other = rowResponse(block, r, '1000')
+        if (!('right' in other) || other.right || !other.why.startsWith('1000 isn\'t it.')) problems.push(`b = ${row.value}: any other`)
+      })
+      const right = stepResponse(block, '+', String(q))
+      if (!('right' in right) || !right.right) problems.push(`+ ${q} marked wrong`)
+      const down = stepResponse(block, '−', String(q))
+      if (!('right' in down) || down.right || !down.why.startsWith(`− ${q} is how ${q}b changes`)) problems.push(`− ${q}: ${JSON.stringify(down)}`)
+      expect('unread' in stepResponse(block, '', String(q))).toBe(true)
+      expect('unread' in stepResponse(block, '+', '')).toBe(true)
+      expect('unread' in rowResponse(block, 0, '')).toBe(true)
     }
     expectNone(problems)
   })
 
-  it('keeps the rule shut until a negative and a positive b are tried, three in all', () => {
-    const c = stages(1)[0].control!
-    expect(c.coverage([1, 2, 3])).toMatch(/negative/)
-    expect(c.coverage([-1, -2, -3])).toMatch(/positive/)
-    expect(c.coverage([-1, 2])).not.toBeNull()
-    expect(c.coverage([-1, 2, 0])).toBeNull()
+  it('carries the rule from the table, and says it in symbols before the rule is asked', () => {
+    for (const [k, s] of stages(1).entries()) {
+      const [p, q, a] = S2[k]
+      const pa = p * a
+      const block = s.blocks![0]
+      if (block.kind !== 'pattern') throw new Error('expected the pattern table')
+      expect(block.after).toContain(`${pa} − (${fmt(-q)}) = ${pa + q}`)
+      expect(block.after).not.toMatch(/adding/)
+      expect(s.conclude!.slots[0].diagnosis[1]).toContain(`${pa} − (${fmt(-q)}) came to ${pa + q}`)
+    }
   })
 })
 
@@ -441,7 +522,6 @@ describe('the tables', () => {
       })
     }
     expectNone(problems)
-    expect(stages(1)[0].observe!.asWritten).toBe(true)
     expect(stages(2)[0].observe!.asWritten).toBe(true)
   })
 })

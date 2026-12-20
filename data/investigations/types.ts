@@ -887,6 +887,8 @@ export type Block =
       start: string
       /** The letter's value, going in. */
       input: number
+      /** The letter, so the number going in is labelled "y = 4" and not a bare 4. */
+      letter: string
       /** The boxes, in order, each + − × or ÷. */
       ops: readonly Op[]
       /** Per box, wrong boxes worth naming; each `why` opens with the box as written: "+ 5 first…". */
@@ -896,6 +898,43 @@ export type Block =
       /** Per box, wrong numbers coming out of it worth naming, the boxes being right. */
       wrongValues: readonly (readonly NamedWrong<number>[])[]
       /** Said once the last number is in. */
+      after: string
+    }
+  /**
+   * A pattern carried on past where it is comfortable (substitution, review
+   * 2026-12-19 — the try-it before it let the student choose b and filled the
+   * table in for them, so all they did was watch). One letter goes down a row
+   * at a time; the student works out each row, then partway down says how the
+   * answer changes from row to row, then carries on — through 0 and below.
+   * lib/skills/patternBlock.ts marks it.
+   */
+  | {
+      kind: 'pattern'
+      label: string
+      intro: string
+      /** What every row shares: "4a − 3b, with a = 5". */
+      start: string
+      /** The letter that changes down the rows. */
+      letter: string
+      /** Top to bottom: the letter's value, the line with it in, and its answer. */
+      rows: readonly {
+        value: number
+        line: string
+        answer: number
+        /** Wrong answers worth naming; each `why` opens with the value. */
+        wrong: readonly NamedWrong<number>[]
+      }[]
+      /** How many rows are worked before the change between rows is asked for. */
+      stepAfter: number
+      step: {
+        prompt: string
+        /** The change from one row to the next: + 3. */
+        op: Op
+        wrong: readonly NamedWrong<Op>[]
+        /** Said after any other change: where to look, with no number in it. */
+        other: string
+      }
+      /** Said once the last row is in. */
       after: string
     }
 

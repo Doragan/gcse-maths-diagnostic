@@ -21,6 +21,10 @@ import {
 import {
   BOX_KINDS, boxResponse, valueResponse, machineFigure, machineSteps,
 } from '../../../../lib/skills/machineBlock'
+import {
+  STEP_KINDS, patternStep, patternSteps, rowResponse, rowsShown, stepResponse,
+} from '../../../../lib/skills/patternBlock'
+import { fmt, opText } from '../../../../lib/skills/machine'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The other kinds of step a section can be made of (data/investigations/types,
@@ -139,6 +143,7 @@ export default function BlockStep({ block, state, n, seed, update, onMove, prose
       {block.kind === 'ladder' && <LadderBlock {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'split' && <SplitBlock {...{ block, state, update, onMove, prose, styles }} />}
       {block.kind === 'machine' && <MachineBuild {...{ block, state, update, onMove, prose, styles }} />}
+      {block.kind === 'pattern' && <PatternTable {...{ block, state, update, onMove, prose, styles }} />}
     </>
   )
 }
@@ -692,6 +697,117 @@ function SplitBlock({ block, state, update, onMove, prose, styles }: Omit<Props,
             <p style={styles.explainLine}>{prose(state.note)}</p>
           </div>
         )}
+        {state.reached && (
+          <div style={styles.explain}>
+            <p style={styles.explainLine}>{prose(block.after)}</p>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * A pattern carried on past 0: one letter down a row at a time, each row
+ * worked by the student, then the change between rows, then the rest of the
+ * rows (substitution, review 2026-12-19). Marked in lib/skills/patternBlock.ts.
+ */
+function PatternTable({ block, state, update, onMove, prose, styles }: Omit<Props, 'n' | 'seed'> & { block: Extract<Block, { kind: 'pattern' }> }) {
+  const { at } = state
+  const steps = patternSteps(block)
+  const step = patternStep(block, at)
+  const shown = rowsShown(block, at)
+  const live = step?.kind === 'row' ? step.row : null
+  const stepFound = at > block.stepAfter
+  const { inputRef, controlsRef } = useStepFocus(at, state.said)
+  const name = (r: number) => `${block.letter} = ${fmt(block.rows[r].value)}`
+
+  function check() {
+    if (!step) return
+    const r = step.kind === 'row' ? rowResponse(block, step.row, state.typed) : stepResponse(block, state.op, state.typed)
+    if ('unread' in r) { update({ said: r.unread }); return }
+    onMove({ step: at + 1, correct: r.right, misconception: r.misconception || null })
+    if (r.right) update({ at: at + 1, typed: '', op: '', said: '', mark: null, reached: at + 1 >= steps })
+    else update({ said: r.why, mark: false })
+  }
+  function prompt(): string {
+    if (!step) return ''
+    if (step.kind === 'step') return block.step.prompt
+    if (step.row === 0) return `Work out the first row, ${name(0)}.`
+    if (step.row < block.stepAfter) return `Now the next row down, ${name(step.row)}.`
+    if (step.row === block.stepAfter) return `Now carry on down the table: ${name(step.row)}.`
+    return `Keep going: ${name(step.row)}.`
+  }
+  const marked: CSSProperties = {
+    borderWidth: '1px', borderStyle: 'solid',
+    borderColor: state.mark === false ? colors.danger : colors.primary,
+    background: state.mark === false ? colors.dangerLight : colors.card,
+  }
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); check() } }
+
+  return (
+    <>
+      <div style={own.working}>
+        <Line line={block.start} prose={prose} emphasis="given" />
+      </div>
+      <div style={lad.ladder}>
+        {block.rows.slice(0, shown).map((row, r) => (
+          <div key={row.value}>
+            {/* Between two worked rows, the change once it is found: never above the live row, which it would answer. */}
+            {r > 0 && stepFound && r !== live && <p style={lad.link}><span>↓ {opText(block.step.op)}</span></p>}
+            <div style={{ ...lad.row, ...(r === live ? lad.live : {}) }}>
+              <span style={{ ...lad.power, minWidth: '4.2em' }}>{prose(name(r))}</span>
+              <span style={lad.working}>{prose(row.line)} =</span>
+              {r === live ? (
+                <input
+                  ref={inputRef}
+                  aria-label={`The value when ${name(r)}`}
+                  aria-invalid={state.mark === false || undefined}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={state.typed}
+                  onChange={e => update({ typed: e.target.value, mark: null })}
+                  onKeyDown={enter}
+                  style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked }}
+                />
+              ) : (
+                <span style={lad.value}>{fmt(row.answer)}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div ref={controlsRef} style={lad.controls}>
+        {step && <p style={{ ...styles.prompt, fontWeight: 600 }}>{prose(prompt())}</p>}
+        {step?.kind === 'step' && (
+          <span style={own.times}>
+            <select
+              aria-label="Up or down"
+              value={state.op}
+              onChange={e => update({ op: e.target.value, mark: null })}
+              style={{ ...styles.select, ...marked }}
+            >
+              <option value="">choose…</option>
+              {STEP_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+            </select>
+            <input
+              ref={inputRef}
+              aria-label="By how much"
+              inputMode="decimal"
+              autoComplete="off"
+              value={state.typed}
+              onChange={e => update({ typed: e.target.value, mark: null })}
+              onKeyDown={enter}
+              style={{ ...styles.numberInput, border: undefined, width: '5rem', ...marked }}
+            />
+          </span>
+        )}
+        {step && (
+          <div style={styles.row}>
+            <button style={{ ...primaryButton, width: 'auto' }} onClick={check}>Check</button>
+          </div>
+        )}
+        {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
         {state.reached && (
           <div style={styles.explain}>
             <p style={styles.explainLine}>{prose(block.after)}</p>

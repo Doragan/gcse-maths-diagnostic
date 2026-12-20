@@ -56,6 +56,10 @@ const blockProse = (b: Block): string[] => {
   if (b.kind === 'ratioTable') return [b.intro, ...b.rows.flatMap(r => [r.name, r.unit]), ...b.after]
   if (b.kind === 'ladder') return [b.intro]
   if (b.kind === 'split') return [b.intro, b.after]
+  if (b.kind === 'pattern') {
+    return [b.intro, b.start, b.after, b.step.prompt, b.step.other, ...b.step.wrong.map(w => w.why),
+      ...b.rows.flatMap(r => [r.line, ...r.wrong.map(w => w.why)])]
+  }
   if (b.kind === 'machine') {
     return [b.intro, b.start, b.after, ...b.otherBox, ...[...b.wrongBoxes, ...b.wrongValues].flatMap(ws => ws.map(w => w.why))]
   }
