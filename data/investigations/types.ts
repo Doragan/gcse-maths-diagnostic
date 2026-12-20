@@ -914,8 +914,11 @@ export type Block =
       intro: string
       /** What every row shares: "4a − 3b, with a = 5". */
       start: string
-      /** The letter that changes down the rows. */
-      letter: string
+      /**
+       * The letter that changes down the rows, each row labelled "b = 2". Absent:
+       * the rows are bare sums, labelled by their own line ("4 × (−1)").
+       */
+      letter?: string
       /** Top to bottom: the letter's value, the line with it in, and its answer. */
       rows: readonly {
         value: number

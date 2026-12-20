@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  substitutionInvestigation as inv, S1, S1_OWN, S2, S2_ROWS, S2_STEP_AFTER, S3, S3_DOMAIN, S4, JO,
+  substitutionInvestigation as inv, S1, S1_OWN, S2, S2_ROWS, S2_STEP_AFTER, S3, S4, JO,
   readingTraps, negativeTraps, squareTraps, formulaTraps,
 } from '../../data/investigations/substitution'
 import { allDraws, markTyped } from './investigation'
@@ -437,33 +437,79 @@ describe('section 3: squares', () => {
     expectNone(problems)
   })
 
-  it('runs every x through square then × k, and gives a number and its negative the same row', () => {
+  it('works up to x × x in two tables: n × 2 … n × (−2), then x × 2 … x × x', () => {
     const problems: string[] = []
     for (const [k, s] of stages(2).entries()) {
-      const [kk] = S3[k]
-      const c = s.control!
-      for (let v = S3_DOMAIN.min; v <= S3_DOMAIN.max; v++) {
-        const labels = (c.render!([v], 0).labels ?? []).map(l => l.text)
-        if (!labels.includes(fmt(kk * v * v)) || !labels.includes('square')) problems.push(`x = ${v}: ${labels}`)
-        const [, sq, out] = c.row!(v)
-        if (out !== fmt(kk * v * v) || sq !== fmt(v * v)) problems.push(`x = ${v}: row ${c.row!(v)}`)
-        if (c.row!(-v)[2] !== out) problems.push(`x = ${v} and ${-v} differ`)
+      const x = S3[k][1]
+      const n = -x
+      expect(s.control).toBeUndefined()
+      const [first, second] = s.blocks!
+      if (first.kind !== 'pattern' || second.kind !== 'pattern') throw new Error('expected two pattern tables')
+      expect(first.rows.map(r => r.line)).toEqual([`${n} × 2`, `${n} × 1`, `${n} × 0`, `${n} × (−1)`, `${n} × (−2)`])
+      expect(first.step.op).toEqual({ kind: '−', by: n })
+      const last = second.rows[second.rows.length - 1]
+      expect(last.line).toBe(`(${fmt(x)}) × (${fmt(x)})`)
+      expect(last.answer).toBe(x * x)
+      expect(second.step.op).toEqual({ kind: '+', by: n })
+      // Both tables have every sign pairing their rows say: pos × neg in the first, neg × pos and neg × neg in the second.
+      for (const r of [...first.rows, ...second.rows]) {
+        if (value(r.line) !== r.answer) problems.push(`${r.line} is not ${r.answer}`)
+      }
+      for (const b of [first, second]) expect(b.letter).toBeUndefined()
+    }
+    expectNone(problems)
+  })
+
+  it('names the sign slip on every row with a sign, and anything × 0 kept', () => {
+    const problems: string[] = []
+    for (const s of stages(2)) {
+      for (const b of s.blocks!) {
+        if (b.kind !== 'pattern') continue
+        b.rows.forEach((r, i) => {
+          if (r.value === 0) {
+            if (!r.wrong.some(w => w.value !== 0 && /as if × 0 changed nothing/.test(w.why) && !w.why.includes(` is 0`))) problems.push(`${r.line}: × 0 kept not named`)
+            return
+          }
+          // Positive times positive has no sign to drop.
+          if (!r.line.includes('(')) return
+          const flipped = rowResponse(b, i, String(-r.answer))
+          if (!('right' in flipped) || flipped.right || flipped.misconception !== 'sign_error') problems.push(`${r.line}: ${-r.answer} not named`)
+          const right = rowResponse(b, i, String(r.answer))
+          if (!('right' in right) || !right.right) problems.push(`${r.line}: ${r.answer} marked wrong`)
+        })
       }
     }
     expectNone(problems)
   })
 
-  it('keeps the rule shut until a number and its negative are tried, and then says so', () => {
-    const c = stages(2)[0].control!
-    expect(c.coverage([3, 5])).toMatch(/negative/)
-    expect(c.coverage([3, -5])).toContain('5')
-    expect(c.coverage([0, -0])).not.toBeNull()
-    expect(c.coverage([3, -5, 5])).toBeNull()
-    expect(c.found!([3, -5, 5])).toMatch(/x = 5 and x = −5 gave the same/)
+  it('states the rule as negative times negative, and points it at the second table', () => {
+    for (const [k, s] of stages(2).entries()) {
+      const x = S3[k][1]
+      const c = s.conclude!
+      expect(c.sentence[1]).toBe(' squared. A negative number times a negative number is ')
+      expect(c.slots[1].options[c.slots[1].correct]).toBe('positive')
+      expect(c.slots[1].diagnosis[1]).toContain(`(${fmt(x)}) × (${fmt(x)}) to ${x * x}`)
+      expect(c.slots[0].diagnosis[1]).not.toMatch(/machine/)
+      // The working before the tables does not state the rule they are there to find.
+      expect(s.predict!.explain.join(' ')).not.toMatch(/negative times a negative|a plus|positive/)
+    }
   })
 })
 
 describe('section 4: formulas', () => {
+  it('puts "Work out a." on its own line', () => {
+    for (const s of stages(3)) expect(s.ask).toMatch(/ m\/s\.\nWork out a\.$/)
+  })
+
+  it('answers any other a by checking it in the formula, with the number that comes out', () => {
+    for (const [k, s] of stages(3).entries()) {
+      const [v, u, t] = S4[k]
+      const part = partOf(s)
+      expect(part.other('1')).toBe(`1 isn't it. Check it in the formula: with a = 1, u + at is ${u} + 1 × ${t} = ${u + t}, not ${v}.`)
+      expect(part.other('−2')).toContain(`= ${fmt(u - 2 * t)}, not ${v}.`)
+    }
+  })
+
   it('names six different wrong values for a, none of them the answer or a given', () => {
     const problems: string[] = []
     for (const [v, u, t] of S4) {
@@ -522,6 +568,5 @@ describe('the tables', () => {
       })
     }
     expectNone(problems)
-    expect(stages(2)[0].observe!.asWritten).toBe(true)
   })
 })

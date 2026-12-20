@@ -1,6 +1,5 @@
 import type { Block, Investigation, NamedWrong, Params, Stage } from './types'
-import type { RenderedAxis } from '../../lib/questions/gridDraw'
-import { fmt, machineGrid, opText, run, type MachineRow, type Op } from '../../lib/skills/machine'
+import { fmt, type Op } from '../../lib/skills/machine'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Substitution — the twelfth investigation, and the second stop on doc 35's
@@ -60,19 +59,9 @@ const Q_TAXI = '0f10dbc9-68d5-4dd6-ad64-eed2a1218ca5'
 
 const times = (by: number): Op => ({ kind: '×', by })
 const plus = (by: number): Op => ({ kind: '+', by })
-const square: Op = { kind: '²', by: 2 }
 
 /** A number as it goes into a line of working: a negative inside brackets. */
 const put = (v: number) => (v < 0 ? `(${fmt(v)})` : fmt(v))
-
-/** The axes a machine figure is drawn on. */
-const axesFor = (rows: readonly MachineRow[]): { x: RenderedAxis; y: RenderedAxis } => {
-  const g = machineGrid(rows)
-  return { x: g.x, y: g.y }
-}
-
-/** When a row's number sets off, after the figure appears. */
-const START = 0.3
 
 // ─── Stage 1: reading the machine ────────────────────────────────────────────
 //
@@ -455,16 +444,55 @@ function stageNegative(p: Params): Stage {
 // ─── Stage 3: squares ────────────────────────────────────────────────────────
 //
 // kx² with x negative. Two mistakes cover nearly every coded trap: (kx)², the
-// k squared with the x, and (−4)² taken as −16. The machine is x → square →
-// × k, so the square comes first and only x goes through it, and the try-it is
-// the paper's table of values: a number and its negative give the same row.
+// k squared with the x, and (−4)² taken as −16. The try-it works up to
+// (−4) × (−4) through two pattern tables (review, 2026-12-20 — it was the
+// machine run on any x, which showed x and −x giving one row but never why):
+// 4 × 2 down to 4 × (−2), positive times negative; then (−4) × 2 down to
+// (−4) × (−4), negative times positive and then negative times negative, the
+// last row being x² itself.
 // x = −2 is never used: there x² read as 2x gives −4, which is also (−2)² with
 // its sign kept, so two traps would be one number.
 
 /** [k, x]: kx² at a negative x. k ≠ |x|, and x is never −2. */
 export const S3 = [[3, -4], [2, -5], [5, -3], [2, -4]] as const
 
-export const S3_DOMAIN = { min: -10, max: 10, step: 1 }
+/** Where the first table stops: two rows below 0. The second goes on down to x itself. */
+export const S3_FIRST_LAST = -2
+
+/**
+ * One of section 3's tables: m × v, v from 2 down to `last`, each row with the
+ * slip worth naming — the minus sign dropped, m kept at × 0, or two negatives
+ * taken to give a negative.
+ */
+export function signRows(m: number, last: number) {
+  const rows: { value: number; line: string; answer: number; wrong: NamedWrong<number>[] }[] = []
+  for (let v = 2; v >= last; v--) {
+    const answer = m * v
+    const line = `${put(m)} × ${put(v)}`
+    const wrong: NamedWrong<number>[] = []
+    if (v === 0) {
+      wrong.push({ value: m, why: `${fmt(m)} keeps the ${fmt(m)}, as if × 0 changed nothing. That is what × 1 does, not × 0.`, misconception: '' })
+    } else if (answer < 0) {
+      const [count, each] = m > 0 ? [m, v] : [v, m]
+      wrong.push({
+        value: -answer,
+        why: count === 1
+          ? `${fmt(-answer)} drops the minus sign: multiplying by 1 leaves a number as it is.`
+          : `${fmt(-answer)} drops the minus sign: ${line} is ${count} lots of ${fmt(each)}.`,
+        misconception: 'sign_error',
+      })
+    } else if (m < 0 && v < 0) {
+      wrong.push({
+        value: -answer,
+        why: `${fmt(-answer)} is what you get if two negatives multiplied gave a negative. Look at the pattern in `
+          + 'the rows above.',
+        misconception: 'sign_error',
+      })
+    }
+    rows.push({ value: v, line, answer, wrong })
+  }
+  return rows
+}
 
 /** The wrong values section 3 names, for kx² at x. */
 export function squareTraps(k: number, x: number) {
@@ -485,12 +513,7 @@ function stageSquares(p: Params): Stage {
   const e = `${k}x²`
   const answer = k * x * x
   const t = squareTraps(k, x)
-  const ops = [square, times(k)]
-  const rows = (v: number, start?: number): MachineRow[] => [{
-    boxes: ops.map(opText),
-    values: run(ops, v).map(fmt),
-    ...(start !== undefined ? { start } : {}),
-  }]
+  const n = -x
   return {
     title: 'Squares',
     ask: `Work out ${e} when x = ${fmt(x)}.`,
@@ -529,47 +552,71 @@ function stageSquares(p: Params): Stage {
       right: `${e} is ${answer} when x = ${fmt(x)}.`,
       explain: [
         `${e} means ${k} × x²: the square is done before the multiply.`,
-        `x² = (${fmt(x)}) × (${fmt(x)}) = ${x * x}, since a negative times a negative is a plus.`,
+        `x² = (${fmt(x)}) × (${fmt(x)}) = ${x * x}, not ${fmt(-x * x)}: the tables below show why.`,
         `Then ${k} × ${x * x} = ${answer}.`,
       ],
     },
-    axes: axesFor(rows(x)),
-    control: {
-      name: 'x',
-      verb: 'try',
-      offAxes: true,
-      prompt: `Put any number in for x, and watch it go through the machine for ${e}: square, then × ${k}. `
-        + 'The table it fills in is a table of values.',
-      hint: `Any whole number from ${fmt(S3_DOMAIN.min)} to ${S3_DOMAIN.max}, negatives too.`,
-      domain: S3_DOMAIN,
-      suggest: [3, -2],
-      render: (drawn, current) => machineGrid(rows(drawn[current] ?? x, START)),
-      label: v => `x = ${fmt(v)}`,
-      row: v => [fmt(v), fmt(v * v), fmt(k * v * v)],
-      coverage: drawn => {
-        const neg = drawn.find(v => v < 0)
-        if (neg === undefined) return 'Now try a negative x.'
-        if (!drawn.some(v => v !== 0 && drawn.includes(-v))) {
-          return `Now try ${fmt(-neg)}: the same number as ${fmt(neg)}, without its minus sign.`
-        }
-        return null
+    blocks: [
+      {
+        kind: 'pattern',
+        label: 'Try it yourself',
+        intro: `x² with x = ${fmt(x)} is ${put(x)} × ${put(x)}: a negative times a negative. Work up to it. First, `
+          + `${n} times a number that goes down a row at a time, to 0 and then below it.`,
+        start: `${n} × a number, going down by 1 each row`,
+        rows: signRows(n, S3_FIRST_LAST),
+        stepAfter: 3,
+        step: {
+          prompt: 'How does the answer change from one row to the next? Choose + or −, and type the number.',
+          op: { kind: '−', by: n },
+          wrong: [
+            {
+              value: plus(n),
+              why: `+ ${n} would make each answer bigger than the one above it. Look down the answers.`,
+              misconception: 'sign_error',
+            },
+            { value: { kind: '−', by: 1 }, why: '− 1 is how the second number changes each row. Look at the answers.', misconception: '' },
+          ],
+          other: 'Look down the answers: how far is each one from the one above it?',
+        },
+        after: `The answers go down by ${n} every row, and carry on past 0: ${n} × (−1) = ${fmt(-n)}, `
+          + `${n} × (−2) = ${fmt(-2 * n)}. A positive number times a negative one is negative.`,
       },
-      found: drawn => {
-        const v = Math.abs(drawn.find(d => d !== 0 && drawn.includes(-d))!)
-        return `x = ${fmt(v)} and x = ${fmt(-v)} gave the same ${e}, ${fmt(k * v * v)}: squaring got rid of the minus sign.`
+      {
+        kind: 'pattern',
+        label: 'Now with a negative',
+        intro: `Now ${fmt(x)} times the same numbers, and on down to ${fmt(x)} itself.`,
+        start: `${put(x)} × a number, going down by 1 each row`,
+        rows: signRows(x, x),
+        stepAfter: 3,
+        step: {
+          prompt: 'How does the answer change from one row to the next? Choose + or −, and type the number.',
+          op: plus(n),
+          wrong: [
+            {
+              value: { kind: '−', by: n },
+              why: `− ${n} would make each answer smaller than the one above it. Look down the answers.`,
+              misconception: 'sign_error',
+            },
+            { value: { kind: '−', by: 1 }, why: '− 1 is how the second number changes each row. Look at the answers.', misconception: '' },
+          ],
+          other: 'Look down the answers: how far is each one from the one above it?',
+        },
+        after: `Down to 0 the answers were negative: a negative number times a positive one. Past 0 the pattern kept `
+          + `going up: ${put(x)} × (−1) = ${n}, and on down to ${put(x)} × ${put(x)} = ${x * x}, which is x² when `
+          + `x = ${fmt(x)}.`,
       },
-    },
-    observe: { headers: ['x', 'x²', e], asWritten: true },
+    ],
     conclude: {
-      sentence: ['In an expression like 3x², ', ' squared. A negative number squared is ', '.'],
+      sentence: ['In an expression like 3x², ', ' squared. A negative number times a negative number is ',
+        ': that is why a negative number squared is never negative.'],
       slots: [
         {
           options: ['only the x is', 'all of 3x is'],
           correct: 0,
           diagnosis: [
             '',
-            `All of ${k}x squared is (${k}x)², which gave ${t.bracketAll}. Your machine squared x first, then `
-              + `multiplied by ${k}.`,
+            `All of ${k}x squared is (${k}x)², which gave ${t.bracketAll}. The power is on the x alone: x is `
+              + `squared first, then multiplied by ${k}.`,
           ],
           misconception: ['', 'steps_in_wrong_order'],
         },
@@ -578,14 +625,15 @@ function stageSquares(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'Every negative x in your table gave an x² above 0, the same as the number without its minus sign.',
+            `Your second table went up past 0: ${put(x)} × (−1) came to ${n}, and ${put(x)} × ${put(x)} to `
+              + `${x * x}, both above 0.`,
           ],
           misconception: ['', 'sign_error'],
         },
       ],
-      because: `A power is done before a multiply, so in ${e} only x goes through the square, and then the answer is `
-        + `multiplied by ${k}. And a negative times a negative is positive, so x and −x give the same x², and the `
-        + `same ${e}.`,
+      because: `A power is done before a multiply, so in ${e} only x is squared, and then the answer is multiplied `
+        + `by ${k}. And your tables showed a negative times a negative is positive: ${put(x)} × ${put(x)} = ${x * x}, `
+        + `so x² is ${x * x} whether x is ${n} or ${fmt(x)}.`,
     },
     naming: {
       term: 'the order of operations',
@@ -685,7 +733,7 @@ function stageFormulas(p: Params): Stage {
     title: 'Formulas',
     ask: `A car speeds up steadily. The formula v = u + at gives its speed v, in metres per second, after t seconds: u `
       + `is its speed at the start, and a is how much faster it gets each second. After ${t} seconds the car is `
-      + `going at ${v} m/s. It started at ${u} m/s. Work out a.`,
+      + `going at ${v} m/s. It started at ${u} m/s.\nWork out a.`,
     predict: {
       prompt: 'The car gets faster each second by…',
       on: {
@@ -723,8 +771,15 @@ function stageFormulas(p: Params): Stage {
                 + 'a divide.',
             },
           ],
-          other: typed => `${typed} isn't it: put it in the formula with u = ${u} and t = ${t}, and ${v} does not `
-            + 'come out.',
+          // Review, 2026-12-20: "put it in the formula … and 23 does not come out" left the
+          // student to do the check; this does it, so they see how far off it is.
+          other: typed => {
+            const a = Number(typed.replace(/−/g, '-'))
+            return Number.isFinite(a)
+              ? `${typed} isn't it. Check it in the formula: with a = ${typed}, u + at is ${u} + ${typed} × ${t} = `
+                + `${fmt(u + a * t)}, not ${v}.`
+              : `${typed} isn't it. Put ${v} for v, ${u} for u and ${t} for t, then solve for a.`
+          },
         }],
       },
       right: `a = ${fmt(answer)}: the car gets ${fmt(answer)} m/s faster every second.`,

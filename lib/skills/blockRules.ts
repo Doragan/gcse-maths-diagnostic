@@ -179,7 +179,7 @@ function checkMachine(b: Extract<Block, { kind: 'machine' }>, where: string, pro
 
 function checkPattern(b: Extract<Block, { kind: 'pattern' }>, where: string, problems: string[]) {
   const { rows, step, stepAfter } = b
-  if (!/^[a-z]$/.test(b.letter)) problems.push(`${where}: the letter that changes is not one letter`)
+  if (b.letter !== undefined && !/^[a-z]$/.test(b.letter)) problems.push(`${where}: the letter that changes is not one letter`)
   if (rows.length < 4) problems.push(`${where}: ${rows.length} rows, too few for a pattern either side of the step`)
   if (stepAfter < 2 || stepAfter > rows.length - 1) problems.push(`${where}: the step is asked after ${stepAfter} rows`)
   if (!(STEP_KINDS as readonly string[]).includes(step.op.kind) || step.op.by <= 0) problems.push(`${where}: the step is not + or − a number`)
@@ -189,7 +189,7 @@ function checkPattern(b: Extract<Block, { kind: 'pattern' }>, where: string, pro
     if (!r.line.trim()) problems.push(`${at}: no line`)
     // The pattern holds the whole way down: the point of the rows past the step.
     if (k > 0 && r.answer - rows[k - 1].answer !== signed(step.op)) problems.push(`${at}: the step from the row above is not ${opText(step.op)}`)
-    if (k > 0 && r.value - rows[k - 1].value !== -1) problems.push(`${at}: ${b.letter} does not go down by 1`)
+    if (k > 0 && r.value - rows[k - 1].value !== -1) problems.push(`${at}: the number changing does not go down by 1`)
     const seen = new Set<number>()
     for (const w of r.wrong) {
       if (w.value === r.answer) problems.push(`${at}: a named wrong value is the answer`)
