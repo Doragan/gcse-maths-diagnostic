@@ -138,9 +138,10 @@ const wrongOf = (s: SolveStep): { value: string; why: string; misconception: str
   return (a.wrong ?? []).map(w => ({ ...w, value: fmt(w.value) }))
 }
 
-describe('time calculations: under construction', () => {
-  it('shows the notice while it is being reviewed', () => {
-    expect(we.underConstruction).toMatch(/still being reviewed/)
+describe('time calculations: finished', () => {
+  it('has no under-construction notice', () => {
+    // Reviewed (#418, #419): finished.
+    expect(we.underConstruction).toBeUndefined()
   })
 })
 
