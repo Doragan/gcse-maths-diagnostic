@@ -682,8 +682,8 @@ function spotTheMistake(p: Params): Stage {
           misconception: ['', 'power_confused_with_multiply'],
         },
       ],
-      because: 'A power counts multiplications, and every kind of power carries that on: a 2 is two of the '
-        + 'number multiplied, a minus is 1 over the positive power, and a fraction is a root. None of them '
+      because: 'A power tells you how many of a number multiply together, and every kind of power carries that '
+        + 'on: a 2 is two of the number multiplied, a minus is 1 over the positive power, and a fraction is a root. None of them '
         + 'is a times-by, and none of them makes the answer negative.',
     },
     check: [{

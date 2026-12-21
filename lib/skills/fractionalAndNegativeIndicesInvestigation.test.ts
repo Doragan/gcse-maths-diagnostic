@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { allDraws } from './investigation'
 import { fractionalAndNegativeIndicesInvestigation as inv, sup, vulgar } from '../../data/investigations/fractionalAndNegativeIndices'
 import type { Block, Stage } from '../../data/investigations/types'
+import { fractionalAndNegativeIndicesBriefing } from '../../data/skillBriefings/fractionalAndNegativeIndices'
 import {
   ladderSteps, ladderRowResponse, rowWorking, rowValue, splitRoot, splitStepResponse, splitRowResponse, splitValue,
 } from './ladder'
@@ -323,5 +324,21 @@ describe('section 5: spot the mistake', () => {
         }
       }
     })
+  })
+})
+
+describe('wording', () => {
+  // A power tells you how many multiply, as shorthand; it does not "count"
+  // (the user's review of indices, 2026-12-21, matched here and in the briefing).
+  it('never says a power "counts", in the lesson or its briefing', () => {
+    const said = /\b(power|index|exponent)s? counts?\b/i
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const s of stages) {
+        if (said.test(JSON.stringify(s))) problems.push(`${where} ${s.title}`)
+      }
+    })
+    if (said.test(JSON.stringify(fractionalAndNegativeIndicesBriefing))) problems.push('the briefing')
+    expect(problems).toEqual([])
   })
 })
