@@ -21,6 +21,9 @@ export function numbersIn(text: string): number[] {
     // never joined to its base — 5² is 5 and 2, not 52. Without this a check
     // asking for 5⁻² sat under a section that had just worked 5² (2026-12-03).
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, sup => ` ${[...sup].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')} `)
+    // So is a root's small number: ∛27 shows a 3, as the bank's own <mroot> writes it (2026-12-21).
+    .replace(/∛/g, ' 3 ')
+    .replace(/∜/g, ' 4 ')
     // A thousands comma joins one number, not two.
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
   return (plain.match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
@@ -44,3 +47,16 @@ export function repeatsNumbers(question: string, shown: string): boolean {
  * many draws is one the question cannot avoid.
  */
 export const REDRAWS = 40
+
+/**
+ * Draw until the question repeats none of `avoid` — each a text whose numbers
+ * it must not simply repeat: the section's own working, and on "Try another"
+ * the question just shown, which a small space of draws otherwise hands back
+ * one time in four (indices, review 2026-12-21) — or until REDRAWS runs out.
+ */
+export function drawFresh<T extends { question: string }>(draw: () => T, avoid: readonly (string | null | undefined)[]): T {
+  const texts = avoid.filter((t): t is string => !!t)
+  let next = draw()
+  for (let k = 0; k < REDRAWS && texts.some(t => repeatsNumbers(next.question, t)); k++) next = draw()
+  return next
+}

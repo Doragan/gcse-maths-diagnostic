@@ -51,6 +51,10 @@ export function tileSquare(n: number): { side: number; left: number } {
   return { side, left: n - side * side }
 }
 
+/** Seconds between one square of tiles and the next as the figure grows, and between leftover tiles. */
+export const STEP = 0.35
+const PLACE = 0.12
+
 /** Whether n tiles make a square on their own. */
 export const isSquare = (n: number) => n >= 1 && tileSquare(n).left === 0
 
@@ -87,7 +91,7 @@ export function tileGrid(n: number): RenderedGrid {
   }
 
   // The square, from its bottom-left corner: the tiles of the j by j square in at step j - 1.
-  const STEP = 0.12
+  // Slow enough to see each square form (review, 2026-12-21: 0.12 s a step was too quick).
   for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) tile(c, r, true, Math.max(c, r) * STEP)
   // The next square: the top row first, then the right-hand column from the top down.
   if (left > 0) {
@@ -95,11 +99,11 @@ export function tileGrid(n: number): RenderedGrid {
     for (let c = 0; c < k; c++) places.push([c, k])
     for (let r = k; r >= 0; r--) places.push([k, r])
     const after = k * STEP + 0.2
-    places.forEach(([c, r], j) => tile(c, r, j < left, j < left ? after + j * 0.05 : after + left * 0.05 + 0.2))
+    places.forEach(([c, r], j) => tile(c, r, j < left, j < left ? after + j * PLACE : after + left * PLACE + 0.2))
   }
 
   const mid = x0 + outer / 2
-  const shownAt = k * STEP + (left > 0 ? 0.6 + left * 0.05 : 0.2)
+  const shownAt = k * STEP + (left > 0 ? 0.6 + left * PLACE : 0.2)
   if (left === 0) {
     const text = `${k} along each side`
     labels.push({ x: fitLabel(x0 + k / 2, text, axes.x), y: y0, text, dy: 16, appear: r4(shownAt) })

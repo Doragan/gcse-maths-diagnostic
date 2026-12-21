@@ -1367,7 +1367,7 @@ export default function InvestigatePage() {
                                       questionId={check.questionId}
                                       // Not the numbers this section just
                                       // worked, or the answer is on screen.
-                                      avoidNumbersOf={ask}
+                                      avoidNumbersOf={check.avoidNumbersOf ? `${ask} ${check.avoidNumbersOf}` : ask}
                                       // A check that cannot load must not
                                       // trap the student on the section.
                                       onUnavailable={() => {

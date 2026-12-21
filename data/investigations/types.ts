@@ -1099,4 +1099,11 @@ export type Check = {
    * skill, which is easy to do when one skill covers gradient AND intercept.
    */
   because: string
+  /**
+   * More text whose numbers the check must not simply repeat, besides the
+   * section's ask: numbers the section's blocks worked through. Indices
+   * section 3 has Ravi's cube root and the student's own, and its check drew
+   * the same ∛27 or ∛216 again (review, 2026-12-21).
+   */
+  avoidNumbersOf?: string
 }

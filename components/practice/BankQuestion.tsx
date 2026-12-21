@@ -10,7 +10,7 @@ import { roundingContext } from '../../lib/questions/rounding'
 import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
 import { isScalarAnswerType, type FractionForm, type ScalarAnswerType } from '../../lib/questions/answerTypes'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../lib/styles'
-import { REDRAWS, repeatsNumbers } from '../../lib/skills/checkValues'
+import { drawFresh } from '../../lib/skills/checkValues'
 import type { CalculatorMode } from '../../lib/questions/calculator'
 import { calculatorCardLabel } from '../../lib/questions/calculatorPreference'
 import { getQualification } from '../../lib/skills/qualificationPreference'
@@ -82,7 +82,8 @@ type Props = {
    * Text whose numbers this question must not simply repeat — an
    * investigation section's own question, worked through just above the check.
    * A draw whose every number is in it is redrawn (lib/skills/checkValues.ts),
-   * on the first roll and on every "Try another".
+   * on the first roll and on every "Try another" — which also redraws the
+   * question just shown.
    */
   avoidNumbersOf?: string
 }
@@ -99,6 +100,8 @@ export default function BankQuestion({
   // A ref for the same reason: a new string must not re-fetch the question.
   const avoidRef = useRef(avoidNumbersOf)
   useEffect(() => { avoidRef.current = avoidNumbersOf })
+  /** The question on screen, so "Try another" does not draw it again. */
+  const shownRef = useRef<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [rendered, setRendered] = useState<RenderedQuestion | null>(null)
   const [typed, setTyped] = useState('')
@@ -138,9 +141,9 @@ export default function BankQuestion({
       q.explanation,
       q.parameters ?? {},
     )
-    let next = draw()
-    const avoid = avoidRef.current
-    for (let k = 0; avoid && k < REDRAWS && repeatsNumbers(next.question, avoid); k++) next = draw()
+    // Nor the question just shown, on "Try another".
+    const next = drawFresh(draw, [avoidRef.current, shownRef.current])
+    shownRef.current = next.question
     setRendered(next)
     // A multiple-choice question's options, built from THIS roll the way the
     // practice page builds them: its answer and traps, or the author's own
