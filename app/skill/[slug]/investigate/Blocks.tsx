@@ -65,6 +65,12 @@ export type BlockState = {
   mark: boolean | null
   /** Ladder: a rule shown rather than found, said until the next check. */
   note: string
+  /**
+   * Ladder: the note is a rule the student found, said as a "Yes." — without
+   * it a right rule only drew two small arrows between the rows, and read as
+   * no answer at all (indices review, 2026-12-21).
+   */
+  noteRight: boolean
   /** Machine: the operation picked for the box in hand, '' until one is. */
   op: string
 }
@@ -106,6 +112,7 @@ export const blankBlock = (block: Block): BlockState => ({
   misses: 0,
   mark: null,
   note: '',
+  noteRight: false,
   op: '',
 })
 
@@ -429,7 +436,7 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
   const { inputRef, controlsRef } = useStepFocus(at, state.said)
 
   const next = (patch: Partial<BlockState> = {}) => update({
-    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '',
+    at: at + 1, typed: '', said: '', mark: null, misses: 0, note: '', noteRight: false,
     reached: at + 1 >= steps.length, ...patch,
   })
 
@@ -449,7 +456,7 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
     }
     const r = ruleResponse(block, step.dir, state.typed)
     onMove({ step: at + 1, correct: r.right, misconception: r.misconception || null })
-    if (r.right) next()
+    if (r.right) next({ note: ruleAnswer(block, step.dir), noteRight: true })
     else update({ said: r.why, mark: false, misses: state.misses + 1, note: '' })
   }
 
@@ -517,6 +524,14 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
 
       {/* One box, so it can be kept in view: the card's own gap, repeated inside. */}
       <div ref={controlsRef} style={lad.controls}>
+      {/* Above the next question, so it answers the one just checked before the next is asked. */}
+      {state.note && state.noteRight && (
+        <p style={{
+          ...styles.verdict, color: colors.successText, background: colors.successLight, borderColor: colors.successBorder,
+        }}>
+          <strong>Yes. </strong>{prose(state.note)}
+        </p>
+      )}
       {step && (
         <>
           <p style={{ ...styles.prompt, fontWeight: 600 }}>{prompt()}</p>
@@ -554,7 +569,7 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
       )}
 
       {state.said && <NotThat text={state.said} prose={prose} styles={styles} />}
-      {state.note && (
+      {state.note && !state.noteRight && (
         <div style={styles.explain}>
           <p style={styles.explainLine}>{prose(state.note)}</p>
         </div>
