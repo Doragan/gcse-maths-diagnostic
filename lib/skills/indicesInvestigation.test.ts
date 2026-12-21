@@ -354,9 +354,9 @@ describe('section 3: cubes and cube roots', () => {
 
 describe('section 4: squaring a decimal', () => {
   it('never squares 0.2 or 0.1, where two traps, or a trap and the answer, are one number', () => {
-    for (const [a] of S4) {
-      const t = Object.values(decimalTraps(a))
-      expect(new Set([...t, (a * a) / 100]).size).toBe(t.length + 1)
+    for (const [, b] of S4) {
+      const t = Object.values(decimalTraps(b))
+      expect(new Set([...t, (b * b) / 100]).size).toBe(t.length + 1)
     }
     expect(decimalTraps(2).onePlace).toBe(decimalTraps(2).doubled)
   })
@@ -380,15 +380,36 @@ describe('section 4: squaring a decimal', () => {
     expect(c.coverage([0.3, 1.5])).toBeNull()
   })
 
-  it('asks one question to open, the working out: bigger or smaller is for the try-it (review, 2026-12-21)', () => {
+  it('predicts bigger or smaller, then works out a different decimal with the traps (review, 2026-12-21)', () => {
+    const drawn = stages(3)
+    expect(drawn).toHaveLength(S4.length)
+    for (const s of drawn) {
+      const [a, b, h] = S4.find(([aa]) => s.ask === `Is 0.${aa}² bigger or smaller than 0.${aa}?`)!
+      const on = s.predict!.on
+      if (on.kind !== 'choice') throw new Error('expected a choice')
+      expect(on.options[on.correct]).toBe(`Smaller than 0.${a}`)
+      // Its own decimal: not the one predicted (the picture shows that), nor the root the next block asks for.
+      expect(b).not.toBe(a)
+      expect(b * b).not.toBe(h)
+      const own = s.blocks![0]
+      if (own.kind !== 'solve') throw new Error('expected a solution')
+      expect(own.start).toBe(`0.${b}²`)
+      const ask = own.steps[0].ask!
+      if (ask.kind !== 'type') throw new Error('expected a typed step')
+      expect(ask.answer).toBeCloseTo((b * b) / 100, 9)
+      expect(new Set(ask.wrong!.map(w => w.value))).toEqual(new Set(Object.values(decimalTraps(b))))
+    }
+  })
+
+  it('never suggests a side whose row in the table answers one of the section\'s questions', () => {
+    const asked = S4.flatMap(([a, b, h]) => [a, b, Math.round(Math.sqrt(h))].map(t => t / 10))
     for (const s of stages(3)) {
-      expect(s.ask).toMatch(/^Work out 0\.\d²\.$/)
-      expect(s.ask).not.toMatch(/bigger|smaller/)
+      for (const v of s.control!.suggest ?? []) expect(asked).not.toContain(v)
     }
   })
 
   it('square-roots a decimal that is not the one squared', () => {
-    for (const [a, h] of S4) {
+    for (const [a, , h] of S4) {
       expect(Number.isInteger(Math.sqrt(h))).toBe(true)
       expect(h).not.toBe(a * a)
     }
