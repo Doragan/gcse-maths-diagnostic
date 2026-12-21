@@ -191,8 +191,9 @@ export function lineOptions(step: SolveStep, seed: string): LineOption[] {
  */
 export function typedResponse(step: SolveStep, typed: number): { right: boolean; why: string; misconception: string } {
   // An expression step is marked by expressionReply (lib/skills/typedExpression.ts),
-  // a clock time by clockReply (lib/skills/clockTime.ts).
-  if (step.ask?.kind !== 'type' || step.ask.expression || step.ask.clock) return { right: false, why: '', misconception: '' }
+  // a clock time by clockReply (lib/skills/clockTime.ts), and standard form by
+  // standardFormReply (lib/skills/standardForm.ts).
+  if (step.ask?.kind !== 'type' || step.ask.expression || step.ask.clock || step.ask.standardForm) return { right: false, why: '', misconception: '' }
   if (Math.abs(typed - step.ask.answer) < 1e-9) return { right: true, why: '', misconception: '' }
   const named = step.ask.wrong?.find(w => Math.abs(w.value - typed) < 1e-9)
   if (named) return { right: false, why: named.why, misconception: named.misconception }

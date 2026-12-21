@@ -3,6 +3,7 @@ import { checkAnswer, normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { typedResponse, typedSum } from './investigation'
 import { clockReply } from './clockTime'
+import { groupedNumber, standardFormReply } from './standardForm'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Marking what was typed at a solution's 'type' step — a number, or an
@@ -101,15 +102,21 @@ export function expressionReply(ask: TypeExpressionAsk, move: string, typed: str
 
 /**
  * The reply to what was typed at a 'type' step, or null for an empty box or a
- * step that is not typed. Numbers keep the investigations' replies exactly; a
- * clock time is marked by lib/skills/clockTime.ts.
+ * step that is not typed. Numbers keep the investigations' replies exactly (and
+ * now read 52 000 and 52,000 too); a clock time is marked by
+ * lib/skills/clockTime.ts, and standard form by lib/skills/standardForm.ts.
  */
 export function typedReply(step: SolveStep, raw: string): TypedReply | null {
   const typed = raw.trim()
   if (step.ask?.kind !== 'type' || typed === '') return null
   if (step.ask.expression) return expressionReply(step.ask, step.move, typed)
   if (step.ask.clock) return clockReply(step.ask, step.move, typed)
-  const v = Number(typed.replace(/−/g, '-'))
+  if (step.ask.standardForm) return standardFormReply(step.ask, step.move, raw)
+  // A whole number typed with its thousands grouped, 52 000 or 52,000, as the
+  // page writes them and as practice accepts them. It used to be told it was
+  // not a number (standard form, 2026-12-20). Anything Number() reads is read
+  // as before.
+  const v = groupedNumber(typed) ?? Number(typed.replace(/−/g, '-'))
   if (!Number.isFinite(v)) {
     // A sum typed out — 11+7 — is the line before, not its answer. The box
     // was a number box, which threw the "+" away and left Check greyed out,

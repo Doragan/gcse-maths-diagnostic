@@ -128,13 +128,13 @@ const mentions = (text: string, value: string) => {
 /** What a typed step's answer is, as a student would type it. */
 const answerOf = (s: SolveStep): string => {
   if (s.ask?.kind !== 'type') throw new Error('not typed')
-  return s.ask.clock || s.ask.expression ? s.ask.answer : fmt(s.ask.answer)
+  return s.ask.clock || s.ask.expression || s.ask.standardForm ? s.ask.answer : fmt(s.ask.answer)
 }
 /** What a typed step's named wrong answers are, as typed. */
 const wrongOf = (s: SolveStep): { value: string; why: string; misconception: string }[] => {
   if (s.ask?.kind !== 'type') return []
   const a = s.ask
-  if (a.clock || a.expression) return [...(a.wrong ?? [])]
+  if (a.clock || a.expression || a.standardForm) return [...(a.wrong ?? [])]
   return (a.wrong ?? []).map(w => ({ ...w, value: fmt(w.value) }))
 }
 
@@ -345,7 +345,7 @@ describe('time calculations: the parts', () => {
   it('finishes one with the next natural step each time: the first hop shown, then the hours, the minutes, the total', () => {
     for (const b of labelled('Now finish one').map(solveOf)) {
       expect(b.steps[0].ask).toBeUndefined()
-      expect(b.steps.slice(1).map(s => (s.ask?.kind === 'type' && !s.ask.clock && !s.ask.expression ? s.ask.after : null)))
+      expect(b.steps.slice(1).map(s => (s.ask?.kind === 'type' && !s.ask.clock && !s.ask.standardForm && !s.ask.expression ? s.ask.after : null)))
         .toEqual([' min', ' min', ' min'])
       expect(b.showMe).toBe(true)
     }
@@ -356,7 +356,7 @@ describe('time calculations: the parts', () => {
     expect(turns).toHaveLength(4)
     for (const b of turns) {
       expect(shareAsked(b)).toBe(1)
-      expect(b.steps.map(s => s.ask?.kind === 'type' && !s.ask.clock && !s.ask.expression && s.ask.after)).toEqual(Array(4).fill(' min'))
+      expect(b.steps.map(s => s.ask?.kind === 'type' && !s.ask.clock && !s.ask.standardForm && !s.ask.expression && s.ask.after)).toEqual(Array(4).fill(' min'))
       // The same moves as the faded part, so the steps are the ones it showed.
       const finish = labelled('Now finish one').map(solveOf)[0]
       expect(b.steps.map(s => s.move)).toEqual(finish.steps.map(s => s.move))

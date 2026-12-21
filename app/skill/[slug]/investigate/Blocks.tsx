@@ -1,13 +1,14 @@
 'use client'
 
 import { Fragment, useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import type { Block, WorkingLine } from '../../../../data/investigations/types'
 import {
   lineOptions, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
   tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
 } from '../../../../lib/skills/investigation'
 import { typedReply, wantsSquareKey } from '../../../../lib/skills/typedExpression'
+import { boxes } from '../../../../lib/skills/standardForm'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
@@ -1080,6 +1081,12 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   // not have: a text keyboard, and "hh:mm" in the box to say how to write it.
   const clock = step?.ask?.kind === 'type' && step.ask.clock === true
   const words = expression || clock
+  // Standard form is two boxes, "□ × 10^□", held in `typed` as one string
+  // (lib/skills/standardForm.ts, boxes): nobody has to type × or a raised
+  // figure on a phone.
+  const standardForm = step?.ask?.kind === 'type' && step.ask.standardForm === true
+  const [sfFirst, sfPower = ''] = state.typed.split('\n')
+  const enterChecks = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }
 
   return (
     <>
@@ -1130,20 +1137,50 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
           <div style={own.line}>
             <span style={{ ...own.equation, fontWeight: 600 }}>
               {prose(step.ask.before)}
-              <input
-                ref={typedRef}
-                aria-label={expression ? 'The missing expression' : clock ? 'The missing time' : 'The missing number'}
-                type="text"
-                inputMode={words ? 'text' : 'decimal'}
-                autoCapitalize={words ? 'off' : undefined}
-                autoCorrect={words ? 'off' : undefined}
-                spellCheck={words ? false : undefined}
-                placeholder={clock ? 'hh:mm' : undefined}
-                value={state.typed}
-                onChange={e => update({ typed: e.target.value })}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }}
-                style={{ ...styles.numberInput, width: expression ? '150px' : clock ? '96px' : '84px' }}
-              />
+              {standardForm ? (
+                <span style={own.sfBoxes}>
+                  <input
+                    ref={typedRef}
+                    aria-label="The number before × 10"
+                    type="text"
+                    inputMode="decimal"
+                    value={sfFirst}
+                    onChange={e => update({ typed: boxes(e.target.value, sfPower) })}
+                    onKeyDown={enterChecks}
+                    style={{ ...styles.numberInput, width: '72px' }}
+                  />
+                  <span aria-hidden="true" style={own.sfTimes}>× 10</span>
+                  {/* Raised, where the power goes. A text keyboard, because a
+                      phone's number pad has no minus sign. */}
+                  <input
+                    aria-label="The power of 10"
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={sfPower}
+                    onChange={e => update({ typed: boxes(sfFirst, e.target.value) })}
+                    onKeyDown={enterChecks}
+                    style={{ ...styles.numberInput, ...own.sfPower }}
+                  />
+                </span>
+              ) : (
+                <input
+                  ref={typedRef}
+                  aria-label={expression ? 'The missing expression' : clock ? 'The missing time' : 'The missing number'}
+                  type="text"
+                  inputMode={words ? 'text' : 'decimal'}
+                  autoCapitalize={words ? 'off' : undefined}
+                  autoCorrect={words ? 'off' : undefined}
+                  spellCheck={words ? false : undefined}
+                  placeholder={clock ? 'hh:mm' : undefined}
+                  value={state.typed}
+                  onChange={e => update({ typed: e.target.value })}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }}
+                  style={{ ...styles.numberInput, width: expression ? '150px' : clock ? '96px' : '84px' }}
+                />
+              )}
               {wantsSquareKey(step.ask) && (
                 <button type="button" aria-label="Type a square, ²" aria-describedby="square-key-hint" onClick={typeSquare} style={own.squareKey}>
                   <span aria-hidden="true" style={own.squareBox}>□</span>²
@@ -1468,6 +1505,15 @@ const own: Record<string, CSSProperties> = {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   movePanel: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
+  /** The two boxes of standard form, kept on one line: □ × 10^□. Room at the top for the raised
+   *  power, so it never overlaps the line above when the boxes wrap onto their own line on a phone;
+   *  the typed number sits on the line's baseline. */
+  sfBoxes: {
+    display: 'inline-flex', alignItems: 'flex-start', gap: '6px', whiteSpace: 'nowrap', verticalAlign: 'baseline', paddingTop: '10px',
+  },
+  sfTimes: { alignSelf: 'center' },
+  /** The power: a small box raised to where a power is written, still big enough to tap. */
+  sfPower: { width: '52px', minHeight: '36px', padding: '4px 6px', fontSize: font.sm, marginTop: '-10px', boxSizing: 'border-box' },
   /** Beside an expression box whose answer has a square: tap for ². Big enough for a thumb. */
   squareKey: {
     marginLeft: '6px', minWidth: '44px', minHeight: '40px', padding: '0 10px',
