@@ -1,6 +1,6 @@
 import { ordinaryText, readDecimal, sfText, sup, timesTen } from '../../lib/skills/standardForm'
 import type { NamedWrong, Params } from '../investigations/types'
-import type { WorkedBlock, WorkedExample } from './types'
+import type { Opening, WorkedBlock, WorkedExample } from './types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Standard form — the fourth worked-example stop (docs/audit/35, §4; design
@@ -528,6 +528,49 @@ function inContext(p: Params): WorkedBlock {
   }
 }
 
+// ─── What standard form is for ───────────────────────────────────────────────
+
+// Before any method: real numbers too big or too small to read at a glance,
+// each written out and then in standard form, then what the power means and
+// why anyone writes numbers this way (review, 2026-12-21). Rough sizes, said as
+// "about". Each row is one first number and one power, so the two columns
+// can't disagree; none is a part's drawn number.
+const SIZES: readonly [thing: string, first: string, power: number, unit: string][] = [
+  ['From Earth to the Sun', '1.5', 8, ' km'],
+  ['People in the world', '8', 9, ''],
+  ['Width of a human hair', '7', -5, ' m'],
+  ['Length of a bacterium', '2', -6, ' m'],
+]
+
+const opening: Opening = {
+  heading: 'What standard form is for',
+  parts: [
+    {
+      text: 'Some numbers are too big or too small to read at a glance. Here are a few, roughly, written out and '
+        + 'then in standard form:',
+    },
+    {
+      table: {
+        head: ['', 'Written out', 'In standard form'],
+        rows: SIZES.map(([thing, a, n, unit]) => [thing, `${ordinary(a, n)}${unit}`, `${sfText(a, n)}${unit}`]),
+      },
+    },
+    {
+      text: 'In standard form a number is written as a number that is at least 1 and less than 10, times a power '
+        + `of 10. The power counts the places the point moves. 10${sup(8)} is ${ordinary('1', 8)}, a 1 with 8 zeros, `
+        + `so ${sfText('1.5', 8)} is 1.5 with the point moved 8 places to the right. A number less than 1 has a `
+        + `negative power, and the point moves to the left: ${sfText('2', -6)} is 2 with the point moved 6 places `
+        + 'to the left.',
+    },
+    {
+      text: 'That makes these numbers quicker to read and harder to get wrong: there are no zeros to count, and the '
+        + 'power shows the size straight away. Compare numbers in standard form by their powers: the bigger power '
+        + 'is the bigger number, whatever comes in front. It is how scientists write very big and very small numbers, '
+        + 'and how a calculator shows an answer too big or too small for its screen.',
+    },
+  ],
+}
+
 // ─── The worked example ──────────────────────────────────────────────────────
 
 export const standardFormWorkedExample: WorkedExample = {
@@ -539,6 +582,7 @@ export const standardFormWorkedExample: WorkedExample = {
   invite: 'you see how to write big and small numbers in standard form and back, then multiply and divide in it, '
     + 'doing more of it yourself each time, until the last one is all yours.',
   underConstruction: 'This page is new and still being reviewed, so it may change.',
+  opening,
   // Four draws, each read by two parts (s1: parts 1 and 5; s2: 2 and 6; s3: 3
   // and 7; s4: 4 and 8), so every draw can be walked: 256 of them.
   parameters: {

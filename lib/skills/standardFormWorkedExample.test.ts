@@ -5,7 +5,7 @@ import type { SolveStep } from '../../data/investigations/types'
 import { allDraws } from './investigation'
 import { shareAsked, unscaffolded } from './workedExample'
 import { typedReply } from './typedExpression'
-import { boxes, numberText, ordinaryText, readStandardForm, sfText, timesTen } from './standardForm'
+import { boxes, inRange, numberText, ordinaryText, readStandardForm, sfText, timesTen } from './standardForm'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The standard-form worked example, on every draw: every line of working
@@ -169,6 +169,46 @@ const mentions = (text: string, value: string) => {
 describe('standard form: under construction', () => {
   it('shows the notice while it is being reviewed', () => {
     expect(we.underConstruction).toMatch(/still being reviewed/)
+  })
+})
+
+describe('standard form: the opening', () => {
+  const opening = we.opening!
+  const tables = opening.parts.flatMap(p => (p.table ? [p.table] : []))
+  const said = opening.parts.flatMap(p => (p.text !== undefined ? [p.text] : p.table.rows.flat()))
+
+  it('says what standard form is and what it is for before any part, with real sizes written both ways', () => {
+    expect(opening.heading).toBe('What standard form is for')
+    expect(tables).toHaveLength(1)
+    const [table] = tables
+    expect(table.head).toHaveLength(3)
+    // Big and small, so both signs of power are shown.
+    const powers = table.rows.map(r => readStandardForm(r[2].replace(/ (km|m)$/, ''))!.power)
+    expect(powers.some(n => n > 0) && powers.some(n => n < 0)).toBe(true)
+    for (const row of table.rows) {
+      expect(row, row[0]).toHaveLength(3)
+      const unit = / (km|m)$/.exec(row[1])?.[0] ?? ''
+      expect(row[2].endsWith(unit), row[0]).toBe(true)
+      const written = row[1].slice(0, row[1].length - unit.length)
+      const sf = row[2].slice(0, row[2].length - unit.length)
+      // The same number both ways, worked exactly, and the second in standard form.
+      expect(same(decimal(written), valueOf(sf)!), row[0]).toBe(true)
+      const r = readStandardForm(sf)!
+      expect(inRange(r.first), row[0]).toBe(true)
+    }
+  })
+
+  it('writes its numbers as the parts do: grouped with spaces that never break, powers raised, no numbers in words', () => {
+    const words = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|hundred|thousand|million|billion|tens)\b/i
+    const problems = said.filter(t => /\d \d{3}(?!\d)/.test(t) || /\d{5}/.test(t.replace(/\.\d+/g, '')) || /\^/.test(t) || words.test(t))
+    expect(problems).toEqual([])
+  })
+
+  it('gives no part away: none of the answers typed in a part is in it', () => {
+    const all = said.join(' ')
+    const given = blocks.flatMap(({ b, where }) => typedSteps(b).map(s => ({ where, answer: answerOf(s) })))
+      .filter(({ answer }) => mentions(all, answer))
+    expect(given).toEqual([])
   })
 })
 

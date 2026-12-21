@@ -123,6 +123,35 @@ export default function WorkedExamplePage() {
             <p style={styles.lead}>{say(workedExample.lead)}</p>
           </header>
 
+          {/* What the thing is, and what it is for, before any method, for a
+              stop that has one (review, 2026-12-21). */}
+          {workedExample.opening && (
+            <section style={styles.card} aria-label={workedExample.opening.heading}>
+              <p style={styles.phase}>{workedExample.opening.heading}</p>
+              {workedExample.opening.parts.map((part, i) => part.table ? (
+                <div key={i} style={styles.tableWrap}>
+                  <table style={styles.table}>
+                    <thead>
+                      <tr>{part.table.head.map((h, k) => <th key={k} style={{ ...styles.th, ...styles.openingTh }}>{h}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                      {part.table.rows.map((row, r) => (
+                        <tr key={r}>
+                          {/* The first column is words, and may wrap on a phone; the numbers never do. */}
+                          {row.map((cell, k) => (
+                            <td key={k} style={{ ...styles.td, ...styles.openingTd, ...(k === 0 ? { whiteSpace: 'normal' } : {}) }}>{say(cell)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p key={i} style={styles.openingText}>{say(part.text)}</p>
+              ))}
+            </section>
+          )}
+
           {/* What the page is for, before it starts (review, 2026-12-15: it
               began straight on the first example). One sentence: a list of
               the parts was too long to read before starting (review,
@@ -229,6 +258,10 @@ const styles: Record<string, React.CSSProperties> = {
     color: colors.primary, margin: '4px 0 0',
   },
   prompt: { fontSize: font.base, color: colors.textPrimary, margin: 0 },
+  openingText: { fontSize: font.base, color: colors.textPrimary, margin: 0, lineHeight: 1.6 },
+  /** Narrow enough for a phone without scrolling sideways: headings may wrap, and the columns sit closer. */
+  openingTh: { whiteSpace: 'normal', paddingRight: '10px', verticalAlign: 'bottom' },
+  openingTd: { paddingRight: '10px' },
   hint: { fontSize: font.sm, color: colors.textHint, margin: 0 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   numberInput: {
