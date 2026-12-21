@@ -615,7 +615,7 @@ describe('arriving at one section (docs/audit/33)', () => {
     }
   })
 
-  it('links only to a lesson that exists, from a phrase in the ask once', () => {
+  it('links only to a lesson that exists, from a phrase in the ask or the rule\'s because, once', () => {
     const problems: string[] = []
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
@@ -624,8 +624,17 @@ describe('arriving at one section (docs/audit/33)', () => {
             const where = `${inv.skillId} stage ${i + 1}, "${l.text}"`
             if (!hasInvestigation(l.skillId)) problems.push(`${where}: ${l.skillId} has no lesson`)
             if (l.skillId === inv.skillId) problems.push(`${where}: links to itself`)
-            for (const ask of [stage.ask, stage.coldAsk].filter((a): a is string => !!a)) {
-              if (ask.split(l.text).length !== 2) problems.push(`${where}: not in the ask exactly once`)
+            const times = (t: string | undefined) => (t ?? '').split(l.text).length - 1
+            const because = times(stage.conclude?.because)
+            if (because > 0) {
+              // In the because: once, and not in the ask as well, where it would be a second link.
+              if (because !== 1 || times(stage.ask) + times(stage.coldAsk) > 0) {
+                problems.push(`${where}: not in the because exactly once, and nowhere else`)
+              }
+            } else {
+              for (const ask of [stage.ask, stage.coldAsk].filter((a): a is string => !!a)) {
+                if (times(ask) !== 1) problems.push(`${where}: not in the ask exactly once`)
+              }
             }
           }
         })

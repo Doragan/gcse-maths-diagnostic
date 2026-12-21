@@ -104,7 +104,9 @@ function powersOfTen(): Stage {
   return {
     title: 'Powers of 10',
     ask: 'Each row of the ladder is a power of 10, written as an ordinary number. Fill them in, and find '
-      + 'what takes you from one row to the next.',
+      + 'what takes you from one row to the next. (New to powers like 10³? Start with the indices lesson.)',
+    // Back to the whole powers, for a student who needs them first (2026-12-21).
+    links: [{ text: 'the indices lesson', skillId: 'indices' }],
     blocks: [{
       kind: 'ladder',
       label: 'The ladder',
