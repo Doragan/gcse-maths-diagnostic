@@ -313,10 +313,12 @@ function stageSquares(p: Params): Stage {
     },
     observe: { headers: ['tiles', 'a square?', 'tiles along a side'] },
     conclude: {
-      sentence: ['A square number is a whole number ', '. Its square root is the number that ', '.'],
+      // What you get, rather than what it is (review, 2026-12-21); the cube rule says it the same way.
+      sentence: ['A square number is what you get when you multiply a whole number ', '. Its square root is the number '
+        + 'that ', '.'],
       slots: [
         {
-          options: ['multiplied by itself', 'multiplied by 2'],
+          options: ['by itself', 'by 2'],
           correct: 0,
           diagnosis: [
             '',
@@ -523,10 +525,11 @@ function stageCubes(p: Params): Stage {
     },
     blocks: [build, ravi, own],
     conclude: {
-      sentence: ['A cube number is ', '. The cube root of a number is the number that ', '.'],
+      sentence: ['A cube number is what you get when you multiply a whole number ', '. The cube root of a number is '
+        + 'the number that ', '.'],
       slots: [
         {
-          options: ['three of a whole number multiplied together', 'a whole number multiplied by 3'],
+          options: ['by itself, then by itself again', 'by 3'],
           correct: 0,
           diagnosis: [
             '',
@@ -565,14 +568,22 @@ function stageCubes(p: Params): Stage {
 
 // ─── Stage 4: squaring a decimal ─────────────────────────────────────────────
 //
-// 0.3² is 0.09: smaller than 0.3. The paper's trap is 0.9 (3² = 9, the point
-// kept where it was). The picture is a 1 by 1 square ruled in hundredths, the
-// side × side square shaded from its corner (lib/skills/indicesFigures,
-// hundredthsGrid): 3 tenths by 3 tenths is 9 small squares of the 100. The
-// try-it takes any side to 2, so a side past 1 is seen to grow.
+// Is 0.3² bigger or smaller than 0.3? (The user, 2026-12-21: the better
+// first prediction.) It is 0.09, smaller. The picture is a 1 by 1 square ruled
+// in hundredths, the side × side square shaded from its corner
+// (lib/skills/indicesFigures, hundredthsGrid): 3 tenths by 3 tenths is 9 small
+// squares of the 100. The try-it takes any side to 2, so a side past 1 is seen
+// to grow. The paper's trap, 0.9 (3² = 9, the point kept where it was), is met
+// on a decimal of the student's own to work out, a different one: the picture
+// and the prediction's working have already shown 0.3².
 
-/** [a for 0.a, then the hundredths to square-root]. Never 0.2, where 0.2 × 2 and 0.2² put a place out are both 0.4. */
-export const S4 = [[3, 64], [4, 81], [5, 49], [6, 16]] as const
+/**
+ * [a for the predicted 0.a, b for the 0.b worked out, then the hundredths to
+ * square-root]. Never 0.2, where 0.2 × 2 and 0.2² put a place out are both
+ * 0.4; b is never a, nor the root of the hundredths, whose square would be the
+ * next block's number.
+ */
+export const S4 = [[3, 7, 64], [4, 6, 81], [5, 9, 49], [6, 7, 16]] as const
 
 /** The wrong values section 4 names, for 0.a². */
 export function decimalTraps(a: number) {
@@ -592,12 +603,55 @@ export function decimalTraps(a: number) {
 const tenth = (v: number) => Math.round(v * 10) / 10
 
 function stageDecimals(p: Params): Stage {
-  const [a, h] = S4[p.s4]
+  const [a, b, h] = S4[p.s4]
   const x = `0.${a}`
   const answer = (a * a) / 100
-  const t = decimalTraps(a)
+  const y = `0.${b}`
+  const yAnswer = (b * b) / 100
+  const t = decimalTraps(b)
   const root = Math.round(Math.sqrt(h))
   const rootDecimal = root / 10
+  const own: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'One to work out, with no picture.',
+    start: `${y}²`,
+    steps: [{
+      move: `${b} × ${b} = ${b * b}, and tenths times tenths are hundredths`,
+      line: `= ${num(yAnswer)}`,
+      ask: {
+        kind: 'type',
+        before: '= ',
+        answer: yAnswer,
+        after: '',
+        wrong: [
+          {
+            value: t.onePlace,
+            why: `${num(t.onePlace)} is ${b * b} tenths: ${b} times ${b}, with the point put back only one place. Tenths `
+              + 'of tenths are hundredths.',
+            misconception: '',
+          },
+          {
+            value: t.doubled,
+            why: `${num(t.doubled)} is ${y} × 2. Squaring multiplies ${y} by itself.`,
+            misconception: 'power_confused_with_multiply',
+          },
+          {
+            value: t.noPoint,
+            why: `${t.noPoint} is ${b} × ${b}, with the decimal point left out. ${y} is less than 1, and so is its square.`,
+            misconception: '',
+          },
+          {
+            value: t.tooFar,
+            why: `${num(t.tooFar)} is ${b * b} thousandths: the point put back a place too far. Tenths of tenths are `
+              + 'hundredths.',
+            misconception: '',
+          },
+        ],
+      },
+    }],
+    after: `So ${y}² = ${num(yAnswer)}, smaller than ${y} as well.`,
+  }
   const back: Block = {
     kind: 'solve',
     label: 'And back again',
@@ -629,39 +683,21 @@ function stageDecimals(p: Params): Stage {
   return {
     title: 'Squaring a decimal',
     axes: hundredthsAxes(),
-    ask: `Work out ${x}². Will it be bigger or smaller than ${x}?`,
+    // One question, the better prediction (the user, 2026-12-21); the working out is the Your turn block's.
+    ask: `Is ${x}² bigger or smaller than ${x}?`,
     predict: {
       prompt: `${x}² is…`,
       on: {
-        kind: 'numbers',
-        parts: [{
-          label: `${x}² =`,
-          answer,
-          right: `${num(answer)} is right, and it is smaller than ${x}.`,
-          traps: [
-            {
-              value: t.onePlace,
-              response: `${num(t.onePlace)} is ${a * a} tenths: ${a} times ${a}, with the point put back only one place. `
-                + 'Tenths of tenths are hundredths.',
-            },
-            {
-              value: t.doubled,
-              response: `${num(t.doubled)} is ${x} × 2. Squaring multiplies ${x} by itself.`,
-            },
-            {
-              value: t.noPoint,
-              response: `${t.noPoint} is ${a} × ${a}, with the decimal point left out. ${x} is less than 1.`,
-            },
-            {
-              value: t.tooFar,
-              response: `${num(t.tooFar)} is ${a * a} thousandths: the point put back a place too far. Tenths of tenths are `
-                + 'hundredths.',
-            },
-          ],
-          other: typed => `${typed} isn't it. ${x}² is ${x} × ${x}: ${a} tenths of ${a} tenths.`,
-        }],
+        kind: 'choice',
+        options: [`Bigger than ${x}`, `Smaller than ${x}`, `The same as ${x}`],
+        correct: 1,
+        wrong: [
+          `Squaring a whole number makes it bigger: 3² = 9. ${x} is less than 1.`,
+          '',
+          'Only 0 and 1 stay the same when they are squared.',
+        ],
       },
-      right: `${x}² = ${num(answer)}.`,
+      right: `${x}² is smaller than ${x}.`,
       explain: [
         `${x}² = ${x} × ${x}.`,
         `${a} × ${a} = ${a * a}, and tenths times tenths are hundredths: ${num(answer)}.`,
@@ -673,8 +709,9 @@ function stageDecimals(p: Params): Stage {
       prompt: 'Choose a side for the square.',
       hint: `Any length from 0.1 to ${HUNDREDTHS_MAX}, in tenths.`,
       domain: { min: 0.1, max: HUNDREDTHS_MAX, step: 0.1 },
-      // Never one of the drawn sides, 0.3 to 0.6, so a suggestion is not the square just worked out.
-      suggest: [0.8, 1.5],
+      // Never a side the section asks about — the predicted 0.a, the 0.b worked out, or the root of
+      // 0.h — whose row in the table would answer it. 0.8 did: √0.64 = 0.8 (2026-12-21).
+      suggest: [0.2, 1.5],
       // The row picked, or before anything is tried the side just squared.
       render: (drawn, current) => hundredthsGrid(tenth(drawn[current] ?? a / 10)),
       verb: 'try',
@@ -693,7 +730,7 @@ function stageDecimals(p: Params): Stage {
       },
     },
     observe: { headers: ['side', 'side × side', 'compared with the side'] },
-    blocks: [back],
+    blocks: [own, back],
     conclude: {
       sentence: ['Squaring a number between 0 and 1 makes it ', ', because it takes ', ' of the number.'],
       slots: [
