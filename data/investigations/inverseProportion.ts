@@ -1096,5 +1096,6 @@ export const inverseProportionInvestigation: Investigation = {
   /** The handover: workers leaving part-way through, sections 1 and 2 in one question (d4, draft). */
   transferQuestionIds: [Q_LEAVE],
   // Every published question on the skill is a section's check.
-  questionSections: {},
+  // The handover, published after the lesson was built: worker-days, as section 1 teaches (2026-12-21).
+  questionSections: { [Q_LEAVE]: 1 },
 }

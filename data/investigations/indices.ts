@@ -209,8 +209,11 @@ function stagePowers(p: Params): Stage {
       ],
       because: `${pow(lb, 4)} is ${times(lb, 4)}: four ${lb}s. That is ${pow(lb, 3)}, three of them, with one more ${lb} `
         + `on the end: ${lb ** 3} × ${lb} = ${lb ** 4}. A power is never the number times the power, except by `
-        + 'chance: 2² = 2 × 2 is 2 doubled as well.',
+        + `chance: 2² = 2 × 2 is 2 doubled as well. Going down divides by ${lb}, and the ladder does not stop at `
+        + `${pow(lb, 0)} = 1: below it are the negative powers, in the fractional and negative indices lesson (Higher).`,
     },
+    // Where the ladder goes next (2026-12-21): in the because, not the ask, so the prediction stays one question.
+    links: [{ text: 'the fractional and negative indices lesson', skillId: 'fractional_and_negative_indices' }],
     // Not a definition (review, 2026-12-21): the words the student will meet for the same thing.
     naming: {
       label: 'Other words for it',

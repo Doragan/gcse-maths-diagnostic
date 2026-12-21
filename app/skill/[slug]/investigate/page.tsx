@@ -1302,7 +1302,7 @@ export default function InvestigatePage() {
                               background: colors.successLight,
                               borderColor: colors.successBorder,
                             }}>
-                              <strong>That is it. </strong>{prose(conclude.because)}
+                              <strong>That is it. </strong>{withLinks(conclude.because, stage.links)}
                             </p>
                             {conclude.algebraLead && (
                               <p style={styles.algebraLead}>{prose(conclude.algebraLead)}</p>

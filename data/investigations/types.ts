@@ -447,10 +447,13 @@ export type Stage = {
    */
   coldAsk?: string
   /**
-   * Phrases in `ask` (and `coldAsk`) that open another lesson: "the function
-   * machines lesson" in substitution, which carries on from it (review,
-   * 2026-12-18). In a new tab, so this one keeps its place. Each phrase must be
-   * in the ask once, and the skill must have an investigation; a test holds both.
+   * Phrases that open another lesson: "the function machines lesson" in
+   * substitution, which carries on from it (review, 2026-12-18). In a new tab,
+   * so this one keeps its place. A phrase is in `ask` (and `coldAsk`), or in
+   * `conclude.because` for a lesson the rule leads on to — indices' ladder
+   * carrying on below 2⁰ into the negative powers (2026-12-21). Each phrase
+   * must be in exactly one of the two, once, and the skill must have an
+   * investigation; a test holds both.
    */
   links?: readonly { text: string; skillId: string }[]
   /**

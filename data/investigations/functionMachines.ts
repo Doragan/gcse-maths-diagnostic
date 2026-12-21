@@ -62,6 +62,8 @@ const Q_MISSING = 'a7c4e1b9-2f6d-4a83-9e52-6b1d8f3c0e47'
  * first box, or add where a box multiplies.
  */
 const Q_EXPRESSION_TYPED = '7f1e08a3-24aa-4915-99a9-e6b82a60277e'
+/** "n → [+ b] → [× c]. Which expression is the output?" (d2, multiple choice, published): the check `Q_EXPRESSION_TYPED` replaced. */
+const Q_EXPRESSION_CHOICE = 'c2e8b4f6-9a1d-4c37-b5e0-8f2a6d1c9b53'
 /** The paper's usual (a) and (b): a machine forwards, then backwards (d2, multi-part, published). */
 const Q_BOTH_WAYS = '8e8c3a24-c94f-45d2-85cb-dd425ad0bc6e'
 
@@ -638,6 +640,9 @@ export const functionMachinesInvestigation: Investigation = {
   questionSections: {
     // The handover: its hard part, the input from the output, is section 2.
     [Q_BOTH_WAYS]: 2,
+    // The multiple-choice expression question the typed check replaced (2026-12-16), still
+    // published: an expression for the output is section 4, Letters in (2026-12-21).
+    [Q_EXPRESSION_CHOICE]: 4,
   },
 }
 
