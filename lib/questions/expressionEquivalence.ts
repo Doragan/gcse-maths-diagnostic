@@ -354,8 +354,47 @@ function factorsOf(n: Node): { num: Node[]; den: Node[] } {
   return out
 }
 
-function factorSig(f: Node): string {
+/**
+ * The common factor still inside a polynomial: the largest number and the
+ * highest power of each letter that divide every term, signs ignored. With
+ * rational coefficients the number is gcd(numerators) / lcm(denominators),
+ * which is what is left to take out once each coefficient is in lowest terms.
+ *   6x + 10 → 2      2x + 5 → 1      4x²y + 7xy → xy      x/2 + 1/4 → 1/4
+ */
+function polyContent(p: Poly): { r: Rat; letters: Map<string, number> } {
+  let g = ZERO, l = ONE
+  let letters: Map<string, number> | null = null
+  for (const [key, c] of p) {
+    g = bigGcd(g, c.n)
+    l = (l * c.d) / bigGcd(l, c.d)
+    const m = monoParse(key)
+    if (!letters) { letters = m; continue }
+    for (const [name, e] of letters) letters.set(name, Math.min(e, m.get(name) ?? 0))
+  }
+  return { r: rat(g, l), letters: letters ?? new Map() }
+}
+
+/**
+ * The common factor left inside a bracketed sum, as a key: "2" for (6x+10),
+ * "1" for (2x+5) and for (-2x-5). See formSignature's `content`.
+ */
+function bracketContent(n: Node): string {
+  const v = value(n)
+  if (!v) return '?'
+  const top = polyContent(v.num), bottom = polyContent(v.den)
+  const r = bottom.r.n === ZERO ? top.r : rat(top.r.n * bottom.r.d, top.r.d * bottom.r.n)
+  const letters = new Map(top.letters)
+  for (const [name, e] of bottom.letters) letters.set(name, (letters.get(name) ?? 0) - e)
+  const key = monoKey(letters)
+  return `${bigAbs(r.n)}/${r.d}${key ? ':' + key : ''}`
+}
+
+function factorSig(f: Node, content: boolean): string {
   const u = unwrap(f)
+  // A bracketed sum, with — when the form is being marked — the factor still
+  // inside it. That is what tells 4(3x+5) from 2(6x+10): the same shape, but
+  // only one of them is FULLY factorised.
+  const bracket = (b: Node) => `[${formSignature(b, content)}]` + (content ? `{${bracketContent(b)}}` : '')
   switch (u.k) {
     case 'num': return '#'
     case 'sym': return u.name
@@ -363,23 +402,25 @@ function factorSig(f: Node): string {
       const b = unwrap(u.base)
       return b.k === 'sym' ? `${b.name}^${u.e}`
         : b.k === 'num' ? '#'
-        : `[${formSignature(b)}]^${u.e}`
+        : b.k === 'add' ? `${bracket(b)}^${u.e}`
+        : `[${formSignature(b, content)}]^${u.e}`
     }
-    default: return `[${formSignature(u)}]`
+    case 'add': return bracket(u)
+    default: return `[${formSignature(u, content)}]`
   }
 }
 
-function sideSig(fs: Node[]): string {
-  const sigs = fs.map(factorSig)
+function sideSig(fs: Node[], content: boolean): string {
+  const sigs = fs.map(f => factorSig(f, content))
   // ONE number in a product is a coefficient; two is an unfinished
   // multiplication ("2×3n" for "6n"), which is a different form.
   const numbers = sigs.filter(x => x === '#').length
   return [numbers > 1 ? '##' : '', ...sigs.filter(x => x !== '#').sort()].join(',')
 }
 
-function termSig(t: Node): string {
+function termSig(t: Node, content: boolean): string {
   const { num, den } = factorsOf(t)
-  return `P(${sideSig(num)}/${sideSig(den)})`
+  return `P(${sideSig(num, content)}/${sideSig(den, content)})`
 }
 
 /**
@@ -391,11 +432,21 @@ function termSig(t: Node): string {
  *                             of (a number) and (n)
  *   3n+6, 6+3n                a sum of (a number) and (n)
  *   c+c+c+c                   a sum of four (c)s — not the form of 4c
+ *
+ * `content` — set when the question marks its form — also records, for every
+ * bracketed sum, the common factor still inside it (bracketContent). Without
+ * it, 2(6x+10) has the form of 4(3x+5) and x(6x+15) the form of 3x(2x+5),
+ * and "factorise fully" accepted both; a mark scheme gives an incomplete
+ * factorisation B1 of B2, not the marks. Signs, order and decimal or
+ * fraction coefficients stay free all the same — the key is the size of the
+ * common factor, not how it is written — which is why -3x(-2x-5) and
+ * 3x(5+2x) still count for 3x(2x+5). Off, it is the signature it always was,
+ * so an unmarked form ("write an expression for…") still takes 2(6x+10).
  */
-function formSignature(n: Node): string {
+function formSignature(n: Node, content = false): string {
   const terms = sumTerms(n)
-  if (terms.length === 1) return termSig(terms[0])
-  return `S(${terms.map(termSig).sort().join(';')})`
+  if (terms.length === 1) return termSig(terms[0], content)
+  return `S(${terms.map(t => termSig(t, content)).sort().join(';')})`
 }
 
 /**
@@ -464,6 +515,6 @@ export function algebraicMatch(student: string, canonical: string, formAssessed:
   const ps = read(student), pc = read(canonical)
   if (!ps || !pc) return null
   if (!equalValue(ps, pc)) return false
-  if (formSignature(ps.ast) === formSignature(pc.ast)) return true
+  if (formSignature(ps.ast, formAssessed) === formSignature(pc.ast, formAssessed)) return true
   return !formAssessed && isCollected(ps.ast)
 }

@@ -115,6 +115,66 @@ describe('expression equivalence: the form is part of the answer', () => {
   })
 })
 
+describe('expression equivalence: "factorise fully" means fully', () => {
+  // A mark scheme gives an incomplete factorisation B1 of B2. Before this,
+  // 2(6x+10) had the same form signature as 4(3x+5) — coefficient values are
+  // forgotten — so with the form marked it was accepted as the answer.
+  it('rejects a factorisation that leaves a number inside the bracket', () => {
+    rejects('2(6x + 10)', '4(3x + 5)', { rs: true })
+    rejects('(6x+10)2', '4(3x + 5)', { rs: true })
+    rejects('2(10+6x)', '4(3x + 5)', { rs: true })
+  })
+
+  it('rejects one that leaves a number inside when the letters are already out', () => {
+    rejects('x(6x + 15)', '3x(2x + 5)', { rs: true })
+    // The letters-differ case was already caught by the form signature.
+    rejects('x(4xy + 7y)', 'xy(4x + 7)', { rs: true })
+    rejects('y(4x^2 + 7x)', 'xy(4x + 7)', { rs: true })
+  })
+
+  it('still takes the full factorisation in any order and either sign', () => {
+    for (const s of ['3x(2x + 5)', '3x(5 + 2x)', '(2x + 5)3x', '(2x+5)×3x', 'x×3(2x+5)', '-3x(-2x - 5)'])
+      accepts(s, '3x(2x + 5)', { rs: true })
+    accepts('xy(7 + 4x)', 'xy(4x + 7)', { rs: true })
+    accepts('4(5 + 3x)', '4(3x + 5)', { rs: true })
+    accepts('-4(-3x-5)', '4(3x + 5)', { rs: true })
+  })
+
+  it('looks inside every bracket, a squared one included', () => {
+    accepts('(x+3)(x-3)', '(x-3)(x+3)', { rs: true })
+    accepts('2(x+1)(x+2)', '2(x+2)(x+1)', { rs: true })
+    accepts('5(x+1)^2', '5(x+1)^2', { rs: true })
+    rejects('(2x+2)(x+2)', '2(x+1)(x+2)', { rs: true })   // a different form anyway
+    rejects('1.25(2x+2)^2', '5(x+1)^2', { rs: true })
+  })
+
+  it('keeps decimal and fraction coefficients free: the size of the factor is what counts', () => {
+    accepts('0.5(x+4)', '0.5(4+x)', { rs: true })
+    accepts('(0.5x+1)', '(x/2+1)', { rs: true })
+    rejects('(2x+6)/4', '(x+3)/2', { rs: true })          // not cancelled down
+    rejects('4/(2x+6)', '2/(x+3)', { rs: true })
+  })
+
+  it('leaves an unmarked form alone: an equal expression still counts', () => {
+    // "Write an expression for the perimeter" — the expanded form counts, so
+    // an incompletely factorised one must too.
+    accepts('2(6x + 10)', '4(3x + 5)')
+    accepts('x(6x + 15)', '3x(2x + 5)')
+  })
+
+  it('lets an authored incomplete-factorisation trap be reached', () => {
+    const r = grade('2(10 + 6x)', '4(3x + 5)', { rs: true, traps: ['2(6x + 10)'] })
+    expect(r.correct).toBe(false)
+    expect(r.trap?.response).toBe('trap: 2(6x + 10)')
+  })
+
+  it('answers the same at the algebraicMatch seam', () => {
+    expect(algebraicMatch(normalise('2(6x+10)'), normalise('4(3x+5)'), true)).toBe(false)
+    expect(algebraicMatch(normalise('2(6x+10)'), normalise('4(3x+5)'), false)).toBe(true)
+    expect(algebraicMatch(normalise('-3x(-2x-5)'), normalise('3x(2x+5)'), true)).toBe(true)
+  })
+})
+
 describe('expression equivalence: two traps equal on one draw', () => {
   it('gives a trap typed exactly its own words, before any trap merely equal to it', () => {
     // 61956a8d at a draw where both coefficients are 2: the two traps are the
