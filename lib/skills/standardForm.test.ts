@@ -41,8 +41,10 @@ describe('a number held exactly', () => {
   })
 
   it('compares exactly where a float would not', () => {
-    // In floating point 4.7 × 10⁻⁴ is 0.00047000000000000004, and 0.1 + 0.2 is not 0.3.
-    expect(4.7 * 10 ** -4).not.toBe(0.00047)
+    // In floating point 0.1 + 0.2 is not 0.3, and 1.1 × 3 is 3.3000000000000003. (Not a power
+    // like 10 ** -4: Math.pow need not be exact, and engines differ, so CI and a laptop disagreed.)
+    expect(0.1 + 0.2).not.toBe(0.3)
+    expect(1.1 * 3).not.toBe(3.3)
     expect(sameValue(timesTen(readDecimal('4.7')!, -4), readDecimal('0.00047')!)).toBe(true)
     expect(sameValue(timesTen(readDecimal('32')!, 4), timesTen(readDecimal('3.2')!, 5))).toBe(true)
     expect(sameValue(timesTen(readDecimal('3.2')!, 4), timesTen(readDecimal('3.2')!, 5))).toBe(false)

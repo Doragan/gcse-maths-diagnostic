@@ -15,8 +15,8 @@ import type { TypedReply } from './typedExpression'
 // answers can be put through it as they are written.
 //
 // Values are compared exactly, as decimal digits and a power of ten, never as
-// floating point: 0.1 + 0.2 is not 0.3 in a float, and 4.7 × 10⁻⁴ is
-// 0.00047000000000000004.
+// floating point: 0.1 + 0.2 is not 0.3 in a float, 1.1 × 3 is
+// 3.3000000000000003, and a power of 10 from Math.pow need not be exact at all.
 //
 // What a student might type, and what each one gets:
 //   - the answer, in standard form (3.70 for 3.7 as well): right;
