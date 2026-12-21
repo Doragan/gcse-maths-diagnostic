@@ -132,7 +132,7 @@ export const fractionalAndNegativeIndicesBriefing: SkillBriefing = {
     {
       do: 'Work out the positive power as an ordinary power.',
       because:
-        'The power counts how many of the base multiply together: 5² is two 5s multiplied.',
+        'The power tells you how many of the base multiply together: 5² is shorthand for two 5s multiplied.',
       watch: 'Doubling instead of squaring. 5² is 5 × 5 = 25, not 5 × 2 = 10.',
       example: '5² = 5 × 5 = 25',
     },

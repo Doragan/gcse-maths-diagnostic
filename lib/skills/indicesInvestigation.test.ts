@@ -174,6 +174,23 @@ describe('section 1: powers', () => {
     }
   })
 
+  it('never says a power "counts": it tells you how many multiply, as shorthand (review, 2026-12-21)', () => {
+    const problems: string[] = []
+    for (let k = 0; k < 5; k++) {
+      for (const s of stages(k)) {
+        const words = [...prose(s), ...(s.conclude?.sentence ?? []), s.naming?.elsewhere ?? '']
+        for (const t of words) if (/\b(power|index|it|exponent)s? counts?\b/i.test(t)) problems.push(t)
+      }
+    }
+    expectNone(problems)
+  })
+
+  it('names the other words for a power rather than defining index', () => {
+    const naming = stages(0)[0].naming!
+    expect(naming.label).toBe('Other words for it')
+    for (const w of ['power', 'index', 'exponent']) expect(naming.means).toContain(w)
+  })
+
   it('has the bigger power lose at least once, so "the bigger index wins" is not a rule', () => {
     expect(S1.some(([a, b]) => (a ** b > b ** a) !== (b > a))).toBe(true)
   })

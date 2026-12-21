@@ -15,7 +15,7 @@ import {
 // repeated multiplication as a power, square a negative or a decimal, and keep
 // the order of operations round a power. The five sections follow them:
 //
-//   1. Powers — 2⁵ or 5², which is bigger? A power counts the numbers that
+//   1. Powers — 2⁵ or 5², which is bigger? A power tells you how many numbers
 //      multiply together; it is not a multiplier. Then the ladder of powers,
 //      typed going up, and a multiplication written back as a power.
 //   2. Squares and square roots — tiles laid in a square: the number of tiles
@@ -112,7 +112,8 @@ function stagePowers(p: Params): Stage {
         wrong: [
           {
             value: k - 1,
-            why: `${k - 1} is the number of × signs. The power counts the ${c}s, and there is one more ${c} than there are signs.`,
+            why: `${k - 1} is the number of × signs. The power tells you how many ${c}s there are, and there is one more `
+              + `${c} than there are signs.`,
             misconception: '',
           },
           {
@@ -164,8 +165,8 @@ function stagePowers(p: Params): Stage {
       },
       right: `${big} is bigger.`,
       explain: [
-        `${pow(a, b)} is ${COUNT[b]} ${a}s, one after another: ${times(a, b)} = ${ab}.`,
-        `${pow(b, a)} is ${COUNT[a]} ${b}s: ${times(b, a)} = ${ba}.`,
+        `${pow(a, b)} is shorthand for ${COUNT[b]} ${a}s multiplied together: ${times(a, b)} = ${ab}.`,
+        `${pow(b, a)} is ${COUNT[a]} ${b}s multiplied together: ${times(b, a)} = ${ba}.`,
         `${bigV} is more than ${smallV}.`,
       ],
     },
@@ -183,7 +184,7 @@ function stagePowers(p: Params): Stage {
       one,
     ],
     conclude: {
-      sentence: ['A power counts ', '. Going up one power ', '.'],
+      sentence: ['A power tells you ', '. Going up one power ', '.'],
       slots: [
         {
           options: ['how many of the number multiply together', 'what to multiply the number by'],
@@ -210,14 +211,17 @@ function stagePowers(p: Params): Stage {
         + `on the end: ${lb ** 3} × ${lb} = ${lb ** 4}. A power is never the number times the power, except by `
         + 'chance: 2² = 2 × 2 is 2 doubled as well.',
     },
+    // Not a definition (review, 2026-12-21): the words the student will meet for the same thing.
     naming: {
-      term: 'an index',
-      means: `The raised number is the index, or power: in ${pow(a, b)} the index is ${b}, and it counts the ${a}s. `
-        + `${a} is the base, the number being multiplied. The plural of index is indices.`,
-      elsewhere: '*Index* is Latin for a pointer, which is why the finger you point with is your index finger: an '
-        + 'index points to how many.',
-      onThePaper: '"Work out 3⁵", or "Write 4 × 4 × 4 × 4 × 4 × 4 as a power of 4". The paper may say index, power '
-        + 'or indices: they are the same thing.',
+      label: 'Other words for it',
+      term: 'power, index, exponent',
+      means: `The small raised ${b} in ${pow(a, b)} goes by three names: the power, the index (plural `
+        + `indices) or the exponent. Each tells you how many ${a}s multiply together, and ${a}, the number `
+        + `multiplied, is the base. It is shorthand in the same way as ×: ${a} × ${b} is ${COUNT[b]} ${a}s added, and `
+        + `${pow(a, b)} is ${COUNT[b]} ${a}s multiplied.`,
+      elsewhere: 'On a calculator the key is marked xʸ, xⁿ or ^, and a spreadsheet or a computer writes 2⁵ as 2^5.',
+      onThePaper: '"Work out 3⁵", or "Write 4 × 4 × 4 × 4 × 4 × 4 as a power of 4". The paper says power, index or '
+        + 'indices; they all mean the same.',
     },
     check: [
       {
@@ -544,7 +548,7 @@ function stageCubes(p: Params): Stage {
     naming: {
       term: 'cubed, and the cube root',
       means: `${times(s, 3)} is written ${pow(s, 3)} and said "${s} cubed", because it builds a cube. ∛${s ** 3} = ${s} `
-        + `is said "the cube root of ${s ** 3}": the small 3 on the root sign is how many multiply.`,
+        + `is said "the cube root of ${s ** 3}": the small 3 on the root sign tells you how many multiply.`,
       elsewhere: 'A sugar cube or a dice is a cube: six square faces, every edge the same length.',
       onThePaper: '"Write down a cube number between 20 and 100", "Work out ∛64", or "The cube root of a number is '
         + '4. What is the number?"',
