@@ -553,7 +553,7 @@ describe('the checks', () => {
       '54a0901b-a61f-40bb-a4a8-b03869a56155': 3,
       '0f10dbc9-68d5-4dd6-ad64-eed2a1218ca5': 4,
     })
-    expect(inv.underConstruction).toBeTruthy()
+    expect(inv.underConstruction).toBeUndefined()
   })
 })
 

@@ -842,7 +842,6 @@ export const substitutionInvestigation: Investigation = {
   skillId: 'substitution',
   title: 'Substitution',
   invite: 'you put numbers in place of letters, negatives and squares included, and work a formula backwards.',
-  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
     lead: 'Substituting is putting a number in place of a letter and working the expression out. It is on nearly '
       + 'every paper: the value of an expression, a negative number into a square, a table of values, or a '
