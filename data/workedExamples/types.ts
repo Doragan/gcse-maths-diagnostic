@@ -44,6 +44,14 @@ export type WorkedExample = {
    */
   underConstruction?: string
   /**
+   * What the thing is, and what it is for, before the first part: for a skill
+   * whose method makes no sense until you know why anyone would do it
+   * (review, 2026-12-21: standard form began straight on converting a number,
+   * with nothing to say what standard form is or why it is used). Fixed
+   * content, never the drawn numbers, so it can't give a part away.
+   */
+  opening?: Opening
+  /**
    * The letters of algebra the page uses, set in italic wherever they stand
    * alone (components/lesson/prose.tsx, algebraLetters), so x is never taken
    * for ×. Never "a": it is a word as well.
@@ -57,6 +65,16 @@ export type WorkedExample = {
    */
   build: (p: Params) => readonly WorkedBlock[]
 }
+
+/** A worked example's opening: a heading, then paragraphs and tables in order. */
+export type Opening = {
+  heading: string
+  parts: readonly OpeningPart[]
+}
+
+export type OpeningPart =
+  | { text: string; table?: undefined }
+  | { table: { head: readonly string[]; rows: readonly (readonly string[])[] }; text?: undefined }
 
 /** A worked example with its numbers drawn, ready to render. */
 export type ResolvedWorkedExample = {
