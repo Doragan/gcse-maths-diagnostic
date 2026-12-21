@@ -252,6 +252,33 @@ describe('section 2: squares and square roots', () => {
     expectNone(problems)
   })
 
+  it('grows each square from its corner a whole square at a time, not row by row (review, 2026-12-21)', () => {
+    const problems: string[] = []
+    for (let side = 1; side <= 10; side++) {
+      // A filled tile's fadeIn: dur is its start + 0.25 (or 0.25 from the start).
+      const starts = [...tileGrid(side * side).background.matchAll(/fill-opacity="0.3"[^>]*><animate[^>]*dur="([\d.]+)s"/g)]
+        .map(m => Math.round((Number(m[1]) - 0.25) * 1000))
+      const times = [...new Set(starts)].sort((p, q) => p - q)
+      if (times.length !== side) problems.push(`${side}: ${times.length} steps, not ${side}`)
+      // By the end of each step, the tiles in make a square: 1, 4, 9 …
+      times.forEach((t, j) => {
+        const inBy = starts.filter(s => s <= t).length
+        if (inBy !== (j + 1) ** 2) problems.push(`${side}: ${inBy} tiles after step ${j + 1}, not ${(j + 1) ** 2}`)
+      })
+    }
+    expectNone(problems)
+  })
+
+  it('says a square or cube number is what you get when you multiply a whole number (review, 2026-12-21)', () => {
+    for (const [k, kind, by] of [[1, 'square', 'by itself'], [2, 'cube', 'by itself, then by itself again']] as const) {
+      for (const s of stages(k)) {
+        const c = s.conclude!
+        expect(c.sentence[0]).toBe(`A ${kind} number is what you get when you multiply a whole number `)
+        expect(c.slots[0].options[c.slots[0].correct]).toBe(by)
+      }
+    }
+  })
+
   it('calls a number square exactly when it is a whole number times itself', () => {
     const squares = new Set(Array.from({ length: 10 }, (_, k) => (k + 1) ** 2))
     for (let n = 1; n <= TILE_MAX; n++) expect(isSquare(n)).toBe(squares.has(n))
@@ -351,6 +378,13 @@ describe('section 4: squaring a decimal', () => {
     expect(c.coverage([0.3, 0.5])).not.toBeNull()
     expect(c.coverage([1.5])).not.toBeNull()
     expect(c.coverage([0.3, 1.5])).toBeNull()
+  })
+
+  it('asks one question to open, the working out: bigger or smaller is for the try-it (review, 2026-12-21)', () => {
+    for (const s of stages(3)) {
+      expect(s.ask).toMatch(/^Work out 0\.\d²\.$/)
+      expect(s.ask).not.toMatch(/bigger|smaller/)
+    }
   })
 
   it('square-roots a decimal that is not the one squared', () => {

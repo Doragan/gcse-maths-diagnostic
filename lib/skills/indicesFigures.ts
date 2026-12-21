@@ -55,8 +55,10 @@ export function tileSquare(n: number): { side: number; left: number } {
 export const isSquare = (n: number) => n >= 1 && tileSquare(n).left === 0
 
 /**
- * n tiles, laid a row at a time into the biggest square they fill. Any left
- * over start the next square, one bigger: along its top first, then down its
+ * n tiles, laid into the biggest square they fill: the square grows from its
+ * corner, a whole square at a time — 1 by 1, 2 by 2, 3 by 3 — as the decimal
+ * square grows (review, 2026-12-21: not row by row). Any left over start the
+ * next square, one bigger: along its top first, then down its
  * right-hand side, with the places still empty drawn dashed — how far short
  * the tiles fall is part of the picture.
  */
@@ -84,20 +86,20 @@ export function tileGrid(n: number): RenderedGrid {
         + `stroke-width="0.035" stroke-opacity="0.45" stroke-dasharray="0.12 0.1">${fadeIn(at)}</rect>`)
   }
 
-  // The square, a row at a time from the bottom.
-  const ROW = 0.12
-  for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) tile(c, r, true, r * ROW)
+  // The square, from its bottom-left corner: the tiles of the j by j square in at step j - 1.
+  const STEP = 0.12
+  for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) tile(c, r, true, Math.max(c, r) * STEP)
   // The next square: the top row first, then the right-hand column from the top down.
   if (left > 0) {
     const places: [number, number][] = []
     for (let c = 0; c < k; c++) places.push([c, k])
     for (let r = k; r >= 0; r--) places.push([k, r])
-    const after = k * ROW + 0.2
+    const after = k * STEP + 0.2
     places.forEach(([c, r], j) => tile(c, r, j < left, j < left ? after + j * 0.05 : after + left * 0.05 + 0.2))
   }
 
   const mid = x0 + outer / 2
-  const shownAt = k * ROW + (left > 0 ? 0.6 + left * 0.05 : 0.2)
+  const shownAt = k * STEP + (left > 0 ? 0.6 + left * 0.05 : 0.2)
   if (left === 0) {
     const text = `${k} along each side`
     labels.push({ x: fitLabel(x0 + k / 2, text, axes.x), y: y0, text, dy: 16, appear: r4(shownAt) })

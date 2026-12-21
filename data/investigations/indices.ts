@@ -313,10 +313,12 @@ function stageSquares(p: Params): Stage {
     },
     observe: { headers: ['tiles', 'a square?', 'tiles along a side'] },
     conclude: {
-      sentence: ['A square number is a whole number ', '. Its square root is the number that ', '.'],
+      // What you get, rather than what it is (review, 2026-12-21); the cube rule says it the same way.
+      sentence: ['A square number is what you get when you multiply a whole number ', '. Its square root is the number '
+        + 'that ', '.'],
       slots: [
         {
-          options: ['multiplied by itself', 'multiplied by 2'],
+          options: ['by itself', 'by 2'],
           correct: 0,
           diagnosis: [
             '',
@@ -523,10 +525,11 @@ function stageCubes(p: Params): Stage {
     },
     blocks: [build, ravi, own],
     conclude: {
-      sentence: ['A cube number is ', '. The cube root of a number is the number that ', '.'],
+      sentence: ['A cube number is what you get when you multiply a whole number ', '. The cube root of a number is '
+        + 'the number that ', '.'],
       slots: [
         {
-          options: ['three of a whole number multiplied together', 'a whole number multiplied by 3'],
+          options: ['by itself, then by itself again', 'by 3'],
           correct: 0,
           diagnosis: [
             '',
@@ -629,7 +632,8 @@ function stageDecimals(p: Params): Stage {
   return {
     title: 'Squaring a decimal',
     axes: hundredthsAxes(),
-    ask: `Work out ${x}². Will it be bigger or smaller than ${x}?`,
+    // One question (review, 2026-12-21): bigger or smaller is the try-it's, and the rule's, to answer.
+    ask: `Work out ${x}².`,
     predict: {
       prompt: `${x}² is…`,
       on: {
