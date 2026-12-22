@@ -244,6 +244,24 @@ function partMatch(a: string, b: string): boolean {
 }
 
 /**
+ * Does this part of a fraction have a sum or difference OUTSIDE any bracket?
+ * "y-3" → true   "(y-3)" → false   "-7" → false   "x^-3" → false
+ *
+ * A leading sign, and one straight after '^' or '*', belongs to the number it
+ * is written on rather than joining two terms.
+ */
+function hasLooseSum(part: string): boolean {
+  let depth = 0
+  for (let i = 0; i < part.length; i++) {
+    const c = part[i]
+    if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (depth === 0 && i > 0 && '+-±'.includes(c) && !'^*'.includes(part[i - 1])) return true
+  }
+  return false
+}
+
+/**
  * Compare two fractions part by part.
  *
  * `sortedTerms` splits on +/- at depth 0 only, so when the whole answer is a
@@ -255,14 +273,26 @@ function partMatch(a: string, b: string): boolean {
  * heuristic — (-p)/(-q) is p/q for any q ≠ 0 — and it is what makes
  * "(-4-3y)/(1-y)" match "(4+3y)/(y-1)". Nothing else about signs is attempted;
  * a general CAS is deliberately out of scope on this project.
+ *
+ * A part with an unbracketed sum is not a whole numerator or denominator:
+ * "9/y-3" is 9/y − 3, so its "y-3" is half fraction and half something else.
+ * Dropping the brackets from "9/(y-3)" made the two look the same, and the
+ * wrong one was marked right. Such a part must be typed exactly as the other
+ * side has it — not reordered either, since "3+9/y" is not "9+3/y" — and the
+ * negation step, which needs whole parts, is skipped. The other parts still
+ * compare freely, so "(3y+4)/(y-1)+2" matches "(4+3y)/(y-1)+2".
  */
 function fractionPartsMatch(a: string, b: string): boolean {
-  const pa = splitTopLevel(a, '/').map(stripOuterBrackets)
-  const pb = splitTopLevel(b, '/').map(stripOuterBrackets)
-  if (pa.length < 2 || pa.length !== pb.length) return false
+  const rawA = splitTopLevel(a, '/')
+  const rawB = splitTopLevel(b, '/')
+  if (rawA.length < 2 || rawA.length !== rawB.length) return false
+  const pa = rawA.map(stripOuterBrackets)
+  const pb = rawB.map(stripOuterBrackets)
   if (pa.some(p => p === '') || pb.some(p => p === '')) return false
 
-  if (pa.every((p, i) => partMatch(p, pb[i]))) return true
+  const loose = rawA.map((p, i) => hasLooseSum(p) || hasLooseSum(rawB[i]))
+  if (pa.every((p, i) => loose[i] ? rawA[i] === rawB[i] : partMatch(p, pb[i]))) return true
+  if (loose.includes(true)) return false
 
   // Negate numerator and denominator together — only meaningful for a simple
   // two-part fraction, where it is exactly the (-p)/(-q) = p/q identity.
