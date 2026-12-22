@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { workedExamples, hasWorkedExample, getWorkedExample } from '../../data/workedExamples'
 import type { WorkedBlock } from '../../data/workedExamples'
 import { hasInvestigation } from '../../data/investigations'
+import { followOnFor } from './skillEntry'
 import { skillsById } from './skillGraph'
 import { allDraws, blockDone } from './investigation'
 import {
@@ -126,12 +127,15 @@ describe('the examples fade', () => {
 })
 
 describe('every worked example', () => {
-  it('is for a real skill, with no investigation to compete with', () => {
+  it('is for a real skill, with no investigation to compete with unless the lesson hands on to it', () => {
     // A skill with an investigation opens with it (openingFor), so a worked
-    // example for one would never be reached from the track.
+    // example for one is only reached if the lesson and the skill page link on
+    // to it (followOnFor). On purpose for the skills named here, and no others.
+    const both = ['standard_form']
     for (const we of every()) {
       expect(skillsById[we.skillId], we.skillId).toBeDefined()
-      expect(hasInvestigation(we.skillId), we.skillId).toBe(false)
+      expect(hasInvestigation(we.skillId), we.skillId).toBe(both.includes(we.skillId))
+      expect(followOnFor(we.skillId), we.skillId).toBe(both.includes(we.skillId) ? examplePath(we.skillId) : null)
       expect(hasWorkedExample(we.skillId)).toBe(true)
       expect(getWorkedExample(we.skillId)).toBe(we)
     }

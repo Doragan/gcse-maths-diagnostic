@@ -590,6 +590,14 @@ almost never carried a misconception tag. The highest wrong-answer rates
 were standard form (64% of 45 answers, 20 students) and volume of a prism
 (47% of 60, 42 students). Read it again once the track brings more students.
 
+**Standard form has both (2026-12-22).** The worked example teaches the steps,
+and nothing on the site said what standard form is, or taught adding and
+ordering in it. So a five-section lesson now opens the skill, and hands on to
+the worked example on its last page. A wrong answer opens the section on it,
+except for dividing and questions set in a context, which only the worked
+example covers and which open that instead (`entryForSkills`). It is the only
+skill with both: `workedExample.test.ts` names it, so a second is a decision.
+
 | # | unit | interactive lesson | worked example | quickfire | borderline |
 |---|---|---|---|---|---|
 | 1 | Calculating | Indices | — | Simple Arithmetic, Decimals, Rounding, Significant Figures, Estimating | Time Calculations |

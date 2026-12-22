@@ -69,6 +69,12 @@ export function entryForSkills(
       if (hasWorkedExample(id)) return { kind: 'workedExample', skillId: id }
       continue
     }
+    // A skill with both (standard form, 2026-12-22): the lesson marks with null a
+    // question none of its sections teaches, and there the worked example, which
+    // does teach it (dividing), is the offer rather than the lesson from the start.
+    if (wrong && inv.questionSections?.[wrong.questionId] === null && hasWorkedExample(id)) {
+      return { kind: 'workedExample', skillId: id }
+    }
     const section = wrong ? sectionForQuestion(inv, wrong.questionId, wrong.misconception) : null
     if (!finished.has(id)) return { kind: 'investigation', skillId: id, section }
     if (section !== null) return { kind: 'revisit', skillId: id, section, briefing: hasBriefing(id) }
@@ -77,6 +83,15 @@ export function entryForSkills(
   if (briefed) return { kind: 'briefing', skillId: briefed }
   return null
 }
+
+/**
+ * The worked example a lesson hands on to, for a skill with both: the lesson
+ * teaches what the idea is, and the worked example then goes through the steps.
+ * Null for a skill with only one of them. The lesson's last page and the skill
+ * page both read this (standard form, 2026-12-22).
+ */
+export const followOnFor = (skillId: string): string | null =>
+  hasInvestigation(skillId) && hasWorkedExample(skillId) ? examplePath(skillId) : null
 
 /** Does this skill have anything beyond practice to send a student to? */
 export function hasTeaching(skillId: string): boolean {
