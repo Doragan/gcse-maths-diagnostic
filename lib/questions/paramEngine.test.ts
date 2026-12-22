@@ -70,6 +70,20 @@ describe('evaluateTemplate — substitution, helpers, cleanup', () => {
   it('exposes round() with IEEE-safe rounding', () => {
     expect(evaluateTemplate('{{round(4.45, 1)}}', {})).toBe('4.5') // not 4.4
   })
+  it('round() sends a half away from zero in both signs', () => {
+    for (const [n, places, out] of [
+      ['3.25', 1, '3.3'], ['4.45', 1, '4.5'], ['1.005', 2, '1.01'], ['2.5', 0, '3'],
+      // Either side of a half, which the sign must not disturb.
+      ['3.249', 1, '3.2'], ['3.251', 1, '3.3'], ['1.00499999', 2, '1'],
+    ] as const) {
+      expect(evaluateTemplate(`{{round(${n}, ${places})}}`, {}), n).toBe(out)
+      expect(evaluateTemplate(`{{round(-${n}, ${places})}}`, {}), `-${n}`).toBe(`-${out}`)
+    }
+  })
+  it('round() never makes a negative zero', () => {
+    expect(evaluateTemplate('{{Object.is(round(-0.04, 1), 0)}}', {})).toBe('true')
+    expect(evaluateTemplate('{{round(-0.04, 1).toLocaleString()}}', {})).toBe('0')
+  })
   it('exposes gcd() and fracStr() (auto-simplifying)', () => {
     expect(evaluateTemplate('{{gcd(12, 8)}}', {})).toBe('4')
     expect(evaluateTemplate('{{fracStr(6, 8)}}', {})).toBe('3/4')

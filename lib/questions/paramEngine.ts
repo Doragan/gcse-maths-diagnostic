@@ -128,9 +128,15 @@ export function satisfiesAllConstraints(
  * "4.45e+1" from the number, we get 44.5 exactly (which IS representable),
  * and from there Math.round works correctly.
  *
+ * A negative is rounded by its size, because Math.round sends -32.5 to -32: a half
+ * goes away from zero, so -3.25 is -3.3 just as 3.25 is 3.3 (and as the grader has
+ * it, see roundedUnits in answerChecker.ts). "0 -" and not a bare minus, so that
+ * -0.04 comes out as 0 rather than -0.
+ *
  * Available as `round(n, places)` inside all question and answer templates.
  */
 function robustRound(n: number, places: number): number {
+  if (n < 0) return 0 - robustRound(-n, places)
   return Number(Math.round(+(n + 'e+' + places)) + 'e-' + places)
 }
 
