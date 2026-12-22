@@ -588,6 +588,79 @@ describe('rounding feedback (numeric, Bucket B)', () => {
     expect(accepted).toBeGreaterThan(0)
     expect(onePlaceOut).toBeGreaterThan(0)
   })
+  // What the student is told about a value that missed: it needs rounding (and is
+  // accepted), it was rounded the wrong way, or neither.
+  const verdict = (student: string, correct: string) => {
+    const r = check(student, correct, 'numeric', 0)
+    if (/one out in the last decimal place/i.test(r.message)) return r.correct ? 'contradiction' : 'one out'
+    if (/round/i.test(r.message)) return r.correct ? 'round it' : 'contradiction'
+    return r.correct ? 'right' : 'wrong'
+  }
+  const bothSigns = (cases: readonly (readonly [string, string, string])[]) => {
+    for (const [student, correct, want] of cases) for (const sign of ['', '-']) {
+      expect(verdict(sign + student, sign + correct), `${sign}${student} for ${sign}${correct}`).toBe(want)
+    }
+  }
+  it('keeps a half that floating point loses', () => {
+    // Each of these, times its power of ten, comes to just UNDER the half in a float.
+    const lost = [
+      ['1.005', '1.01', '1.00'], ['4.015', '4.02', '4.01'],
+      ['0.5005', '0.501', '0.500'], ['8.0345', '8.035', '8.034'],
+      ['0.00145', '0.0015', '0.0014'], ['0.01045', '0.0105', '0.0104'],
+    ] as const
+    for (const [half, up] of lost) {
+      const factor = 10 ** (up.length - 2)
+      expect(Math.round(Number(half) * factor), half).toBeLessThan(Math.round(Number(up) * factor))
+    }
+    // To 1 dp the float happens to land right, and has to keep doing so.
+    bothSigns([['1.45', '1.5', 'round it'], ['1.45', '1.4', 'one out'], ['8.95', '9.0', 'round it']])
+    bothSigns(lost.flatMap(([half, up, down]) => [[half, up, 'round it'], [half, down, 'one out']] as const))
+  })
+  it('still rounds down a value just under a half, however close', () => {
+    bothSigns([
+      ['1.00499999', '1.00', 'round it'], ['1.00499999', '1.01', 'one out'],
+      ['1.00500001', '1.01', 'round it'], ['1.00500001', '1.00', 'one out'],
+      ['3.2499999', '3.2', 'round it'], ['3.2500001', '3.3', 'round it'],
+      ['1.000499999', '1.000', 'round it'], ['1.0000499999', '1.0000', 'round it'],
+      // Closer than a float can tell apart: this one parses to the same number as 1.005.
+      ['1.00499999999999999999', '1.00', 'round it'], ['1.00499999999999999999', '1.01', 'one out'],
+    ])
+  })
+  it('keeps the half in a fraction, a mixed number, a unit and a thousands comma', () => {
+    bothSigns([
+      ['201/200', '1.01', 'round it'], ['201/200', '1.00', 'one out'],
+      ['2.01/2', '1.01', 'round it'], ['1 1/200', '1.01', 'round it'], ['1 1/200', '1.00', 'one out'],
+      ['200/199', '1.01', 'round it'], ['2/3', '0.67', 'round it'], ['2/3', '0.66', 'one out'],
+      ['1.005 cm', '1.01 cm', 'round it'], ['1,001.005', '1001.01', 'round it'],
+    ])
+    expect(verdict('-201/-200', '1.01')).toBe('round it')
+    expect(verdict('201/-200', '-1.01')).toBe('round it')
+    expect(verdict('201/200', '-1.01')).toBe('wrong')
+  })
+  it('agrees with integer arithmetic on every 3 dp value up to 20, to 2 dp', () => {
+    // The thousandths are whole numbers, so the right answer needs no float at all.
+    const wrong: string[] = []
+    const text = (units: number, dp: number) =>
+      `${Math.floor(units / 10 ** dp)}.${String(units % 10 ** dp).padStart(dp, '0')}`
+    let halves = 0
+    for (let thousandths = 11; thousandths < 20000; thousandths++) {
+      const last = thousandths % 10
+      if (last === 0) continue // already 2 dp, so there is nothing to round
+      if (last === 5) halves++
+      const down = (thousandths - last) / 10
+      const [near, far] = last >= 5 ? [down + 1, down] : [down, down + 1]
+      const student = text(thousandths, 3)
+      // Every half in both signs; the rest take the signs in turn.
+      for (const sign of last === 5 ? ['', '-'] : [thousandths % 2 ? '' : '-']) {
+        for (const [units, want] of [[near, 'round it'], [far, 'one out']] as const) {
+          const got = verdict(sign + student, sign + text(units, 2))
+          if (got !== want) wrong.push(`${sign}${student} for ${sign}${text(units, 2)}: ${got}`)
+        }
+      }
+    }
+    expect(halves).toBe(1999)
+    expect(wrong).toEqual([])
+  })
   it('refuses the unrounded negative where rounding is the skill, whichever minus is typed', () => {
     for (const m of MINUSES) {
       const r = checkAnswer(`${m}3.456`, '-3.46', 'numeric', 0, [], true, undefined, null, null,

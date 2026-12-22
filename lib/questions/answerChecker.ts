@@ -1068,6 +1068,9 @@ export function normalise(value: string): string {
 
 // ── Numeric comparison ────────────────────────────────────────────────────────
 
+const BARE_FRACTION = /^(-?[\d,]+(?:\.\d+)?)\s*\/\s*(-?[\d,]+(?:\.\d+)?)$/
+const FIRST_NUMBER = /-?[\d,]+(?:\.\d+)?/
+
 /**
  * Extract the numeric value from a NORMALISED answer that may carry a unit.
  *
@@ -1088,7 +1091,7 @@ function extractNumber(s: string): number {
   // first number would read "3/15" as 3 — which silently turned a student's
   // fraction into a different answer entirely and then fired the trap written
   // for that other answer, feeding back a mistake they had not made.
-  const frac = s.trim().match(/^(-?[\d,]+(?:\.\d+)?)\s*\/\s*(-?[\d,]+(?:\.\d+)?)$/)
+  const frac = s.trim().match(BARE_FRACTION)
   if (frac) {
     const den = parseFloat(frac[2].replace(/,/g, ''))
     if (den !== 0) return parseFloat(frac[1].replace(/,/g, '')) / den
@@ -1098,7 +1101,7 @@ function extractNumber(s: string): number {
   // written for 2.
   const mixed = parseMixedNumber(s.trim())
   if (mixed !== null) return mixed
-  const m = s.match(/-?[\d,]+(?:\.\d+)?/)
+  const m = s.match(FIRST_NUMBER)
   return m ? parseFloat(m[0].replace(/,/g, '')) : NaN
 }
 
@@ -1125,6 +1128,45 @@ function decimalPlaces(s: string): number {
 type RoundingRelation = 'unrounded' | 'off_by_one' | 'none'
 
 /**
+ * The number extractNumber reads, rounded to `dp` places with a half going away
+ * from zero, as a whole number of last-place units: "1.005" to 2 dp → 101.
+ *
+ * Worked out on the digits typed, never on the float. 1.005 is held as
+ * 1.00499999999999989…, and 1.005 * 100 comes to 100.49999999999999, so the half
+ * is already lost by the time Math.round sees it. No epsilon can bring it back
+ * safely, because 1.00499999 really is under the half and has to round down.
+ *
+ * Only for a string extractNumber can read; it picks the number out the same
+ * way, so the two never judge different numbers.
+ */
+function roundedUnits(s: string, dp: number): number {
+  // "12.345" → 12345 over 1000. The sign is taken off here and put back at the end.
+  const exact = (typed: string): [bigint, bigint] => {
+    const [whole, decimals = ''] = typed.replace(/[-,]/g, '').split('.')
+    return [BigInt(whole + decimals), BigInt('1' + '0'.repeat(decimals.length))]
+  }
+  const frac = s.trim().match(BARE_FRACTION)
+  const mixed = s.trim().match(MIXED_NUMBER)
+  let typed = s.match(FIRST_NUMBER)?.[0] ?? '0'
+  let [num, den] = exact(typed)
+  if (frac && parseFloat(frac[2].replace(/,/g, '')) !== 0) {
+    const [top, topDen] = exact(frac[1])
+    const [bottom, bottomDen] = exact(frac[2])
+    typed = frac[1].startsWith('-') === frac[2].startsWith('-') ? '' : '-'
+    num = top * bottomDen
+    den = topDen * bottom
+  } else if (mixed && BigInt(mixed[4]) !== BigInt(0)) {
+    typed = mixed[1]
+    den = BigInt(mixed[4])
+    num = BigInt(mixed[2]) * den + BigInt(mixed[3])
+  }
+  // Half up on the size: floor(size × 10^dp + 1/2), over a common denominator.
+  const two = BigInt(2)
+  const units = Number((two * num * BigInt(10 ** dp) + den) / (two * den))
+  return typed.startsWith('-') ? -units : units
+}
+
+/**
  * Classify a numeric near-miss against a canonical answer rounded to 1–4 dp.
  * Only meaningful once the value has already FAILED the tolerance check, so it
  * never overrides a correct answer — it only refines the feedback on a value
@@ -1148,9 +1190,7 @@ function roundingRelation(studentStr: string, correctStr: string): { rel: Roundi
   if (isNaN(s) || isNaN(c)) return { rel: 'none', dp }
   const u = Math.pow(10, -dp)
   const factor = Math.pow(10, dp)
-  // Round the size, then put the sign back: GCSE rounds a half away from zero, and
-  // Math.round alone sends -3.25 to -3.2 where 3.25 goes to 3.3.
-  const roundedS = Math.sign(s) * Math.round(Math.abs(s) * factor) / factor
+  const roundedS = roundedUnits(studentStr, dp) / factor
   if (Math.abs(roundedS - c) < u / 2) {
     return { rel: s === c ? 'none' : 'unrounded', dp }
   }
