@@ -39,6 +39,41 @@ describe('reading the rule', () => {
     expect(readRule(typed)).toEqual({ kind })
   })
 
+  // "Triple" was taken going up but "third" was not coming down (review, 2026-12-22).
+  it.each([
+    ['third', '÷', 3], ['third it', '÷', 3], ['a third', '÷', 3], ['one third', '÷', 3], ['1 third of it', '÷', 3],
+    ['a third of 81 = 27', '÷', 3], ['take a third of the number', '÷', 3], ['split it into thirds', '÷', 3],
+    ['divide it into thirds', '÷', 3], ['times by a third', '×', 1 / 3], ['× one third', '×', 1 / 3],
+    ['times by 1 third', '×', 1 / 3], ['divide by a third', '÷', 1 / 3], ['divide by 3, so a third', '÷', 3],
+    ['a third, so divide by 3', '÷', 3], ['two thirds of it', '×', 2 / 3],
+    ['half it', '÷', 2], ['it halves', '÷', 2], ['split in half', '÷', 2], ['cut it into halves', '÷', 2],
+    ['times by a half', '×', 0.5], ['divide by half', '÷', 0.5],
+    ['quarter it', '÷', 4], ['a tenth', '÷', 10], ['times by a tenth', '×', 0.1],
+    ['triple', '×', 3], ['treble it', '×', 3], ['quadruple it', '×', 4],
+  ] as const)('reads the words "%s" as %s %d', (typed, op, k) => {
+    const r = readRule(typed)
+    expect(r).toMatchObject({ kind: 'op', op })
+    if (r?.kind === 'op') expect(r.k).toBeCloseTo(k, 9)
+  })
+
+  it('does not take a third off, or a third smaller, for a third of it', () => {
+    for (const t of ['a third smaller', 'a third less', 'a third off', 'take away a third', 'add a third', '1 third less']) expect(readRule(t)).toBeNull()
+  })
+
+  it('marks a third right going down on the powers of 3, and only there', () => {
+    const three: Ladder = { kind: 'ladder', label: 'l', intro: 'i', base: 3, up: [2, 3, 4], down: [1, 0] }
+    for (const t of ['third', 'a third', 'third it', 'times by a third']) {
+      expect(ruleResponse(three, 'down', t).right).toBe(true)
+      expect(ruleResponse(three, 'up', t).right).toBe(false)
+      expect(ruleResponse(two, 'down', t).right).toBe(false)
+    }
+    expect(ruleResponse(three, 'up', 'triple').right).toBe(true)
+    expect(ruleResponse(three, 'down', 'triple').right).toBe(false)
+    // Said back as a fraction, not 0.333333.
+    expect(ruleResponse(three, 'down', 'divide by a third').why).toMatch(/^÷ \{1\/3\} is going up a row/)
+    expect(ruleResponse(three, 'down', 'two thirds').why).toMatch(/^× \{2\/3\} would take 81 to 54, not 27/)
+  })
+
   it('gives an operation with no number as one, and reads nothing from nonsense', () => {
     expect(readRule('multiply')).toEqual({ kind: 'op', op: '×', k: null })
     expect(readRule('')).toBeNull()

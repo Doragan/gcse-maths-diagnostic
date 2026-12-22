@@ -190,6 +190,23 @@ const WORD_NUMBERS: Readonly<Record<string, number>> = {
   hundred: 100, thousand: 1000,
 }
 
+/** "a third", "one quarter", "two thirds": the words, how many of them, and what they are parts of. */
+const PART_WORDS: Readonly<Record<string, number>> = {
+  half: 2, halve: 2, third: 3, quarter: 4, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  hundredth: 100,
+}
+const PART = new RegExp(`(?:\\b(\\d+|${Object.keys(WORD_NUMBERS).join('|')})\\s+)?\\b(${Object.keys(PART_WORDS).join('|')})s?\\b`)
+
+/**
+ * A fraction said in words. "halve it" and "it halves" are the verb, read as
+ * an operation; "in halves" is not.
+ */
+function readPart(t: string): { n: number; den: number; at: number } | null {
+  const m = PART.exec(t)
+  if (!m || (m[2] === 'halve' && !/\b(in|into) halves\b/.test(t))) return null
+  return { n: m[1] === undefined ? 1 : WORD_NUMBERS[m[1]] ?? Number(m[1]), den: PART_WORDS[m[2]], at: m.index }
+}
+
 export function readRule(raw: string): ReadRule | null {
   const t = raw.toLowerCase()
     .replace(/[‐‑‒–—−]/g, '-')
@@ -203,8 +220,8 @@ export function readRule(raw: string): ReadRule | null {
   // Each operation, and where it is first written: the number it goes with is
   // the one after it ("100 × 10 = 1000" multiplies by 10, not 100).
   const OPS: readonly [Op, RegExp][] = [
-    ['×', /×|\*|\btimes\b|\bmultipl|\bproduct\b|\bdoubl|\btripl/],
-    ['÷', /÷|\bdivid|\bsplit|\bshare|\bhalv|\bhalf\b/],
+    ['×', /×|\*|\btimes\b|\bmultipl|\bproduct\b|\bdoubl|\btripl|\btrebl|\bquadrupl/],
+    ['÷', /÷|\bdivid|\bsplit|\bshare|(?<!\b(?:in|into) )\bhalv/],
     ['+', /\+|\badd|\bplus\b|\bincreas/],
     // "take" alone is not a minus: "take the number and times it by 10".
     ['−', /\bminus\b|\bsubtract|\btake (away|off)\b|\btakeaway\b|\bdecreas|\bdeduct|(^|\s)-\s*\d/],
@@ -227,7 +244,8 @@ export function readRule(raw: string): ReadRule | null {
   const fraction = /(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)/.exec(t)
   const slash = /(^|[^\d\s])\s*\/\s*\d|^\/\s*\d/.exec(t)
   if (ops.length === 0 && slash) ops.push({ op: '÷', at: slash })
-  if (ops.length === 0 && numbers.length > 0) {
+  const part = readPart(t)
+  if (ops.length === 0 && numbers.length > 0 && !part) {
     const more = /\b(more|bigger|larger)\b/.exec(t)
     const less = /\b(less|fewer)\b/.exec(t)
     if (more) ops.push({ op: '+', at: more })
@@ -240,12 +258,25 @@ export function readRule(raw: string): ReadRule | null {
   // A calculation that multiplies or divides is the answer, whatever else is said.
   if (scaling.length === 0 && talksPower) return { kind: 'power' }
   if (scaling.length === 0 && talksDigits) return { kind: 'digits' }
+  // "Third it", "a third of the number above" (review, 2026-12-22). A third
+  // smaller, or a third off, leaves two thirds: asked again as a calculation.
+  if (ops.length === 0 && part) {
+    if (/\b(smaller|less|fewer|lower|off|bigger|larger|more)\b/.test(t)) return null
+    return part.n === 1 ? { kind: 'op', op: '÷', k: part.den } : { kind: 'op', op: '×', k: part.n / part.den }
+  }
   if (ops.length === 0) return null
   if (new Set(ops.map(o => o.op)).size > 1) return { kind: 'mixed' }
   const { op, at } = ops[0]
+  // "Take away a third" is not a number to take away.
+  if (part && (op === '+' || op === '−')) return null
 
   let k: number | null = null
-  if (fraction) {
+  // The fraction belongs to the sign before it, if no other number comes between.
+  if (part && part.at > at!.index && !/\d/.test(t.slice(at!.index, part.at))) {
+    // Split into thirds, divided in half: ÷ 3, ÷ 2. But × a third, and ÷ by a third.
+    const shared = op === '÷' && !/\bby\b|÷/.test(t.slice(at!.index, part.at))
+    k = shared ? part.den / part.n : part.n / part.den
+  } else if (fraction) {
     const den = Number(fraction[2])
     k = den === 0 ? null : Number(fraction[1]) / den
   } else if (numbers.length > 0) {
@@ -254,8 +285,9 @@ export function readRule(raw: string): ReadRule | null {
   } else {
     const word = Object.keys(WORD_NUMBERS).find(w => new RegExp(`\\b${w}\\b`).test(t))
     if (word) k = WORD_NUMBERS[word]
-    else if (/\bdoubl|\bhalv|\bhalf\b/.test(t)) k = 2
-    else if (/\btripl/.test(t)) k = 3
+    else if (/\bdoubl|\bhalv/.test(t)) k = 2
+    else if (/\btripl|\btrebl/.test(t)) k = 3
+    else if (/\bquadrupl/.test(t)) k = 4
   }
   return { kind: 'op', op, k }
 }
@@ -267,6 +299,13 @@ function pair(b: Ladder, dir: 'up' | 'down') {
   return dir === 'up'
     ? { from: powerValue(b.base, lo), to: powerValue(b.base, lo + 1), next: powerValue(b.base, lo + 2) }
     : { from: powerValue(b.base, hi), to: powerValue(b.base, hi - 1), next: powerValue(b.base, hi - 2) }
+}
+
+/** The number in a student's rule, said back: 0.1 as it is, but a third as {1/3}, not 0.333333. */
+function showK(k: number): string {
+  if (close(Number(show(k).replace('−', '-')), k)) return show(k)
+  const den = Array.from({ length: 99 }, (_, i) => i + 2).find(d => close(k * d, Math.round(k * d)))
+  return den ? `{${Math.round(k * den)}/${den}}` : show(k)
 }
 
 const apply = (op: Op, from: number, k: number) =>
@@ -331,17 +370,17 @@ export function ruleResponse(b: Ladder, dir: 'up' | 'down', raw: string): Ladder
   const got = apply(op, from, k)
   // Right for these two rows but not the next: a jump, not the rule.
   if (close(got, to)) {
-    return wrong(`${op} ${show(k)} takes ${show(from)} to ${show(to)}, but not ${show(to)} to ${show(next)}. `
+    return wrong(`${op} ${showK(k)} takes ${show(from)} to ${show(to)}, but not ${show(to)} to ${show(next)}. `
       + 'It has to be one calculation that works for every row.', op === '+' || op === '−' ? 'added_instead_of_operating' : '')
   }
   // The other rule, the wrong way round.
   if ((op === '×' && close(k, 1 / scale)) || (op === '÷' && close(k, scale))) {
     return wrong(up
-      ? `${op} ${show(k)} is going down a row. Going up, the number gets bigger: ${move}.`
-      : `${op} ${show(k)} is going up a row. Going down has to undo it: ${move}.`)
+      ? `${op} ${showK(k)} is going down a row. Going up, the number gets bigger: ${move}.`
+      : `${op} ${showK(k)} is going up a row. Going down has to undo it: ${move}.`)
   }
   if (up ? got < from : got > from) return wrong(wrongWay)
-  return wrong(`${op} ${show(k)} would take ${show(from)} to ${show(got)}, not ${show(to)}.`,
+  return wrong(`${op} ${showK(k)} would take ${show(from)} to ${show(got)}, not ${show(to)}.`,
     op === '+' || op === '−' ? 'added_instead_of_operating' : '')
 }
 
