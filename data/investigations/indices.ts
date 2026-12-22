@@ -25,8 +25,8 @@ import {
 //      then Ravi's "divide by 3" for a cube root.
 //   4. Squaring a decimal — 0.3² is smaller than 0.3: a part of a part, on a
 //      square ruled in hundredths.
-//   5. Powers first — k × a², (−m)² against −m², and a root over a take-away:
-//      a power is on what it is written on, and comes before × and −.
+//   5. Powers first — k × a², a negative number squared, and a root over a
+//      take-away: a power comes before × and −.
 //
 // Index laws proper (simplifying indices) are a skill of their own in unit 10,
 // and zero, negative and fractional powers are the Higher lesson's; neither is
@@ -707,15 +707,16 @@ function stageDecimals(p: Params): Stage {
     // One question, the better prediction (the user, 2026-12-21); the working out is the Your turn block's.
     ask: `Is ${x}² bigger or smaller than ${x}?`,
     predict: {
-      prompt: `${x}² is…`,
+      // Not "0.5² is… bigger than 0.5" under an ask that has just said both (review, 2026-12-22).
+      prompt: 'It is…',
       on: {
         kind: 'choice',
-        options: [`Bigger than ${x}`, `Smaller than ${x}`, `The same as ${x}`],
+        options: ['Bigger', 'Smaller', 'The same'],
         correct: 1,
         wrong: [
-          `Squaring a whole number makes it bigger, as 3² = 9 does. But multiplying by a number less than 1 makes `
-            + `a number smaller, and ${x}² is ${x} × ${x}: ${x} multiplied by ${x}, which is less than 1. So squaring a `
-            + 'number less than 1 makes it smaller too.',
+          `Squaring a whole number makes it bigger, as 3² = 9 does. But ${x}² is ${x} × ${x}. When you multiply a `
+            + `number by a number less than 1, like ${x}, it gets smaller, so squaring a number less than 1 makes it `
+            + 'smaller too.',
           '',
           'Only 0 and 1 stay the same when they are squared.',
         ],
@@ -771,15 +772,19 @@ function stageDecimals(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `× ${x} takes ${x} of the number, which is less than all of it. That is why ${x} × ${x} is less than ${x}.`,
+            `× ${x} takes only ${a} tenths of a number, not all of it. That is why the square came out smaller.`,
           ],
           misconception: ['', ''],
         },
       ],
-      because: `${x} × ${x} is ${x} of ${x}: a part of a part, so it is less than either. In the picture, a ${a} by ${a} `
-        + `corner of the 1 by 1 square is ${a * a} of its 100 small squares. It works like multiplying by a fraction: `
-        + `× ${x} is × {${a}/10}, ${a} tenths of the number, just as × {1/2} takes half of it. A side more than 1 is `
-        + 'more than the whole, and squaring it makes it bigger.',
+      // The reason first, on its own line, before any decimals (review, 2026-12-22). 0.5 is a half, so it
+      // is likened to a quarter.
+      because: 'Multiplying by a number less than 1 takes only part of what you started with, so the answer is '
+        + `smaller.\nIt is like multiplying by a fraction: × ${x} is × {${a}/10}, which takes ${a} tenths of a number, `
+        + `just as ${a === 5 ? '× {1/4} takes a quarter' : '× {1/2} takes half'} of it.\nIn the picture, the whole square `
+        + `is 1 by 1, cut into 100 small squares. A square with side ${x} covers only ${a * a} of them: ${a * a} `
+        + `hundredths, or ${num(answer)}.\nA number more than 1 gets bigger when you square it, because multiplying by `
+        + 'more than 1 takes more than the whole.',
     },
     check: [{
       questionId: Q_DECIMAL_SQUARE,
@@ -795,13 +800,14 @@ function stageDecimals(p: Params): Stage {
 // ─── Stage 5: powers first ───────────────────────────────────────────────────
 //
 // k × a²: the square comes before the multiply (substitution did it with 3x²,
-// and the ask links there). Then (−m)² against −m², the calculator's own
-// trap, as two pieces of working that are both right; then Jo roots each number
+// and the ask links there). Then a negative number squared, always in its
+// brackets, as the papers print it: none in the corpus sets −m² against (−m)²,
+// so the lesson does not either (review, 2026-12-22). Then Jo roots each number
 // of a take-away under one root sign, the paper's √(a² − b²).
 
 /** [k, a]: k × a². Never a = 2, where a² and a × 2 are both 4. */
 export const S5 = [[2, 3], [3, 4], [4, 3], [2, 5]] as const
-/** The negative squared, and Jo's take-away under a root, X − Y. */
+/** [m, [X, Y]]: (−m)², and Jo's take-away under a root, X − Y. Never m = 2, where 2² and 2 × 2 are both 4. */
 export const S5_MORE = [[4, [100, 64]], [5, [25, 16]], [3, [169, 144]], [6, [100, 36]]] as const
 
 /** The wrong values section 5's prediction names, for k × a². */
@@ -824,44 +830,40 @@ function stagePowersFirst(p: Params): Stage {
   const x = Math.round(Math.sqrt(X))
   const y = Math.round(Math.sqrt(Y))
   const z = Math.round(Math.sqrt(X - Y))
-  const compare: Block = {
-    kind: 'compare',
-    label: 'Two ways',
-    intro: `Ali works out (−${m})², and Beth works out −${m}². They get different answers.`,
-    start: `(−${m})² and −${m}²`,
-    methods: [
-      {
-        name: 'Ali: (−' + m + ')²',
-        lines: [
-          { move: 'The bracket is squared', line: `(−${m})² = (−${m}) × (−${m})` },
-          { move: 'A negative times a negative', line: `= ${m * m}` },
+  const negative: Block = {
+    kind: 'solve',
+    label: 'A negative number',
+    intro: 'Now square a negative number. The brackets say that all of it is squared, minus sign and all.',
+    start: `(−${m})²`,
+    steps: [{
+      move: 'A negative times a negative is positive',
+      line: `= (−${m}) × (−${m}) = ${m * m}`,
+      ask: {
+        kind: 'type',
+        before: `= (−${m}) × (−${m}) = `,
+        answer: m * m,
+        after: '',
+        wrong: [
+          {
+            value: -m * m,
+            why: `−${m * m} is the right size, but not the right sign. Both numbers are negative: what does a negative `
+              + 'times a negative make?',
+            misconception: 'sign_error',
+          },
+          {
+            value: -2 * m,
+            why: `−${2 * m} is −${m} × 2. Squaring multiplies −${m} by itself.`,
+            misconception: 'power_confused_with_multiply',
+          },
+          {
+            value: 2 * m,
+            why: `${2 * m} is ${m} × 2. Squaring multiplies the number by itself, not by 2.`,
+            misconception: 'power_confused_with_multiply',
+          },
         ],
       },
-      {
-        name: `Beth: −${m}²`,
-        lines: [
-          { move: `Only the ${m} is squared`, line: `−${m}² = −(${m} × ${m})` },
-          { move: 'Then the minus', line: `= −${m * m}` },
-        ],
-      },
-    ],
-    question: {
-      prompt: 'Which of them is right?',
-      options: ['Both of them: they are different calculations', 'Only Ali', 'Only Beth'],
-      correct: 0,
-      wrong: [
-        '',
-        `Beth is right too. In −${m}² the power is on the ${m} alone, so the minus comes after the square.`,
-        `Ali is right too. The bracket puts the minus inside, so −${m} is what is squared, and a negative times a `
-          + 'negative is positive.',
-      ],
-      misconception: ['', 'sign_error', 'sign_error'],
-    },
-    explain: [
-      `(−${m})² squares −${m}: (−${m}) × (−${m}) = ${m * m}.`,
-      `−${m}² squares ${m}, then puts the minus in front: −${m * m}.`,
-      'To square a negative number on a calculator, type the brackets.',
-    ],
+    }],
+    after: `So (−${m})² = ${m * m}, the same as ${m}². On a calculator, type the brackets as well.`,
   }
   const jo: Block = {
     kind: 'mistake',
@@ -905,11 +907,12 @@ function stagePowersFirst(p: Params): Stage {
     ask: `Work out ${k} × ${a}². Which comes first, the multiply or the square? (It is the same as 3x² in `
       + 'the substitution lesson, with a number for x.)',
     predict: {
-      prompt: `${k} × ${a}² is…`,
+      // The ask has just set the sum: not said twice more (review, 2026-12-22).
+      prompt: 'Work it out, and type your answer.',
       on: {
         kind: 'numbers',
         parts: [{
-          label: `${k} × ${a}² =`,
+          label: 'answer =',
           answer: ans,
           right: `${ans} is right.`,
           traps: [
@@ -937,10 +940,10 @@ function stagePowersFirst(p: Params): Stage {
         `Then the multiply: ${k} × ${a * a} = ${ans}.`,
       ],
     },
-    blocks: [compare, jo],
+    blocks: [negative, jo],
     conclude: {
-      sentence: ['A power is worked out ', ' a multiply or a take-away beside it, and is on ', '. A root sign '
-        + 'covers ', '.'],
+      sentence: ['A power is worked out ', ' a multiply or a take-away beside it. A negative number squared is ',
+        '. A root sign covers ', '.'],
       slots: [
         {
           options: ['before', 'after'],
@@ -953,12 +956,11 @@ function stagePowersFirst(p: Params): Stage {
           misconception: ['', 'steps_in_wrong_order'],
         },
         {
-          options: ['only what it is written on', 'everything in front of it'],
+          options: ['positive', 'negative'],
           correct: 0,
           diagnosis: [
             '',
-            `Then −${m}² would be (−${m})² = ${m * m}. Beth's −${m}² squared the ${m} alone, then put the minus in `
-              + `front: −${m * m}.`,
+            `(−${m})² is (−${m}) × (−${m}) = ${m * m}: a negative times a negative is positive.`,
           ],
           misconception: ['', 'sign_error'],
         },
@@ -974,7 +976,8 @@ function stagePowersFirst(p: Params): Stage {
         },
       ],
       because: `Brackets come first, then powers and roots, then multiplying and dividing, then adding and taking `
-        + `away. In ${k} × ${a}² the square comes first. In (−${m})² the bracket makes −${m} the number squared. And a `
+        + `away. In ${k} × ${a}² the square comes first. In (−${m})² all of −${m} is squared, and two negatives multiply `
+        + `to a positive. A `
         + `root sign works like a bracket over everything under it, so in √(${X} − ${Y}) the take-away is done first.`,
     },
     check: [{
@@ -999,10 +1002,11 @@ export const indicesInvestigation: Investigation = {
     // calculate, find, use (apply); write (remember); explain (understand); compare (analyse); check (evaluate).
     points: [
       'calculate a power by multiplying the number by itself',
+      'compare two powers to find the bigger one',
       'write a repeated multiplication as a power',
       'find square roots and cube roots',
       'explain why squaring a number between 0 and 1 makes it smaller',
-      'compare (−3)² with −3²',
+      'calculate the square of a negative number',
       'use the order of operations with powers and roots',
       'check a claimed method for a cube root',
     ],

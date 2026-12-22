@@ -1301,6 +1301,8 @@ export default function InvestigatePage() {
                               color: colors.successText,
                               background: colors.successLight,
                               borderColor: colors.successBorder,
+                              // A reason may be set out a point to a line: indices, section 4.
+                              whiteSpace: 'pre-line',
                             }}>
                               <strong>That is it. </strong>{withLinks(conclude.because, stage.links)}
                             </p>

@@ -388,7 +388,7 @@ describe('section 4: squaring a decimal', () => {
       const [a, b, h] = S4.find(([aa]) => s.ask === `Is 0.${aa}² bigger or smaller than 0.${aa}?`)!
       const on = s.predict!.on
       if (on.kind !== 'choice') throw new Error('expected a choice')
-      expect(on.options[on.correct]).toBe(`Smaller than 0.${a}`)
+      expect(on.options[on.correct]).toBe('Smaller')
       // Its own decimal: not the one predicted (the picture shows that), nor the root the next block asks for.
       expect(b).not.toBe(a)
       expect(b * b).not.toBe(h)
@@ -528,8 +528,8 @@ describe('review round 3 (2026-12-21)', () => {
     for (const s of stages(3)) {
       const on = s.predict!.on
       if (on.kind !== 'choice') throw new Error('expected a choice')
-      const bigger = on.options.findIndex(o => o.startsWith('Bigger'))
-      expect(on.wrong[bigger]).toMatch(/multiplying by a number less than 1 makes a number smaller/)
+      const bigger = on.options.indexOf('Bigger')
+      expect(on.wrong[bigger]).toMatch(/When you multiply a number by a number less than 1, like 0\.\d, it gets smaller/)
       expect(on.wrong[bigger]).toMatch(/squaring a number less than 1 makes it smaller too/)
       expect(s.conclude!.because).toMatch(/like multiplying by a fraction: × 0\.\d is × \{\d\/10\}/)
     }
@@ -547,5 +547,42 @@ describe('the decimal-square check', () => {
       for (const d of [a, b, Math.round(Math.sqrt(h))]) expect(left).not.toContain(d)
       expect(left.length).toBeGreaterThanOrEqual(2)
     }
+  })
+})
+
+describe('review round 4 (2026-12-22)', () => {
+  it('gives section 4\'s reason first, on a line of its own with no decimal in it, and never as a corner', () => {
+    for (const s of stages(3)) {
+      const lines = s.conclude!.because.split('\n')
+      expect(lines.length).toBeGreaterThan(1)
+      expect(lines[0]).toMatch(/^Multiplying by a number less than 1 takes only part of what you started with/)
+      expect(lines[0]).not.toMatch(/0\.\d/)
+      expect(s.conclude!.because).not.toMatch(/corner/)
+      // The fraction it is likened to is another one: 5/10 is not "just as" a half.
+      for (const [, n] of s.conclude!.because.matchAll(/\{(\d)\/10\}/g)) {
+        const [, den] = /just as × \{1\/(\d)\}/.exec(s.conclude!.because)!
+        expect(Number(n) / 10).not.toBe(1 / Number(den))
+      }
+    }
+  })
+
+  it('says the sum or the decimal once in the opening of sections 4 and 5, not again in the prompt, label or options', () => {
+    for (const s of [...stages(3), ...stages(4)]) {
+      const { prompt, on } = s.predict!
+      const again = [prompt, ...(on.kind === 'choice' ? on.options : on.kind === 'numbers' ? on.parts.map(p => p.label) : [])]
+      for (const t of again) expect(t).not.toMatch(/\d/)
+    }
+  })
+
+  it('squares a negative number only in its brackets, never against −m²', () => {
+    const problems: string[] = []
+    for (const s of stages(4)) {
+      const b = s.blocks![0]
+      if (b.kind !== 'solve') throw new Error('expected a solution')
+      expect(b.start).toMatch(/^\(−\d\)²$/)
+      for (const t of prose(s)) if (/−\d²/.test(t)) problems.push(t)
+    }
+    for (const p of inv.outcomes!.points) if (/−\d²/.test(p)) problems.push(p)
+    expectNone(problems)
   })
 })
