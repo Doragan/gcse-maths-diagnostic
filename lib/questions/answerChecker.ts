@@ -2,6 +2,7 @@ import type { FractionForm, ScalarAnswerType } from './answerTypes'
 import { detectPiEstimate, usesSubstitutablePi } from './piEstimate'
 import { algebraicMatch, sameAlgebraicValue } from './expressionEquivalence'
 import type { RoundingContext } from './rounding'
+import { FROM_SUPERSCRIPT, inRange, readDecimal, readPower, sameValue, timesTen, type Exact } from '../skills/standardForm'
 
 export type CheckResult = {
   correct: boolean
@@ -684,16 +685,75 @@ function surdMatch(a: string, b: string): boolean {
 }
 
 /**
- * The 'exact' comparison: the normalised strings, or the same surd written
- * another legal way. Used for the correct answer and for trap answers alike —
+ * The 'exact' comparison: the normalised strings, the same surd written another
+ * legal way, or the same standard form typed another way (see
+ * readStandardFormAnswer). Takes the answers as TYPED, because normalise() has
+ * already pulled a raised power apart: 10⁻⁵ comes out of it as "10-^5".
+ *
+ * Used for the correct answer and for trap answers alike —
  * on 5c6ddebf at tan 60° the canonical answer is √3 and the wrong-trig-ratio
  * trap is 1/√3, so a student who writes √3/3 has made precisely the error that
  * trap was authored for and should get its feedback rather than a bare "wrong".
  */
-function exactMatch(a: string, b: string, requireSimplest: boolean): boolean {
+function exactMatch(rawA: string, rawB: string, requireSimplest: boolean): boolean {
+  const a = normalise(rawA)
+  const b = normalise(rawB)
   if (a === b) return true
+  // Not gated on requireSimplest: the first number and the power must each
+  // match, so 63 × 10⁴ never passes for 6.3 × 10⁵.
+  if (standardFormMatch(rawA, rawB)) return true
   if (requireSimplest) return false
   return surdMatch(a, b)
+}
+
+// ── Standard form as typed ───────────────────────────────────────────────────
+
+/** A × 10ⁿ as typed. `caret` is false when the power was not raised: "6.3x105". */
+type StandardFormAnswer = { first: Exact; power: number; caret: boolean }
+
+/**
+ * An answer that is one number in standard form and nothing else, or null.
+ *
+ * One number has many typings that all mean the same thing, and comparing
+ * strings marked these wrong (measured 2026-12-22): 3.7 x 10^(-5), 10⁻⁵ and 10¹⁰
+ * with raised characters, 4.0 x 10^-3 for 4 × 10⁻³, an en dash for the minus,
+ * and a full stop at the end.
+ *
+ * It reads the raw answer rather than changing normalise(), which every answer
+ * type shares. The first number is held exactly (see Exact), never as a float.
+ *
+ * A power typed with no caret is read but flagged, never dropped silently:
+ * "6.3x105" is 6.3 × 105, so it can only earn the "Did you mean" message. That
+ * is why readStandardForm, which takes "3.2 × 105" as 3.2 × 10⁵, is not used.
+ */
+function readStandardFormAnswer(raw: string): StandardFormAnswer | null {
+  const s = raw
+    .trim()
+    .toLowerCase()
+    .replace(/<sup>([^<]*)<\/sup>/g, '^$1')
+    .replace(/<[^>]+>/g, '')
+    // A whole run of raised characters is one power: ⁻¹⁰ → ^-10.
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, run => '^' + [...run].map(c => FROM_SUPERSCRIPT[c]).join(''))
+    .replace(/[−–]/g, '-')
+    .replace(/\s+/g, '')
+    .replace(/\.$/, '')
+  // No zero in front of a power, so "6.3 x 1005" is not read as a power of 5.
+  const m = /^(-?[\d.]+)[*x×]10(\^?)(?:\((-?(?:0|[1-9]\d*))\)|\{(-?(?:0|[1-9]\d*))\}|(-?(?:0|[1-9]\d*)))$/.exec(s)
+  if (!m) return null
+  const first = readDecimal(m[1])
+  const power = readPower(m[3] ?? m[4] ?? m[5])
+  if (!first || power === null) return null
+  return { first, power, caret: m[2] === '^' }
+}
+
+/** The same first number and the same power: 4.0 × 10⁻³ is 4 × 10⁻³, 40 × 10⁻⁴ is not. */
+const sameStandardForm = (a: StandardFormAnswer, b: StandardFormAnswer): boolean =>
+  sameValue(a.first, b.first) && a.power === b.power
+
+function standardFormMatch(rawA: string, rawB: string): boolean {
+  const a = readStandardFormAnswer(rawA)
+  const b = readStandardFormAnswer(rawB)
+  return a !== null && b !== null && a.caret && b.caret && sameStandardForm(a, b)
 }
 
 /**
@@ -1390,14 +1450,6 @@ export function checkerAdvice(result: CheckResult, correctAnswer: string): strin
 const RATIO_NON_NUMERIC = /[^\d:.\-/]/
 
 /**
- * A NORMALISED standard-form string: "4.69*10^6". `normalise` has already
- * turned '×' (and the letter x) into '*', '<sup>n</sup>' and superscripts into
- * '^n', and stripped whitespace, so this only has to match the canonical shape.
- * Anchored, so anything with extra terms or units around it is not a match.
- */
-const STANDARD_FORM = /^(-?\d+(?:\.\d+)?)\*10\^(-?\d+)$/
-
-/**
  * Why a right-valued ratio is not yet in its simplest form.
  *
  * The verdict is the same either way — all three are marked wrong when the
@@ -1558,8 +1610,9 @@ export function checkAnswer(
         return fractionMatch(normStudent, normCorrect, 0.001)
       case 'exact':
         // Not a bare string comparison any more: the same surd written another
-        // legal way counts. See exactMatch / surdMatch.
-        return exactMatch(normStudent, normCorrect, requireSimplest)
+        // legal way counts, and so does the same standard form typed another
+        // way. See exactMatch.
+        return exactMatch(studentAnswer, correctAnswer, requireSimplest)
       case 'expression':
         // Like 'exact' but also accepts commutatively-equivalent forms:
         // sorted additive terms, sorted multiplicative factors, sorted solutions
@@ -1847,7 +1900,7 @@ export function checkAnswer(
         case 'expression':
           return expressionMatch(normStudentStripped, normCorrectStripped, formAssessed)
         case 'exact':
-          return exactMatch(normStudentStripped, normCorrectStripped, requireSimplest)
+          return exactMatch(stripUnits(studentAnswer), stripUnits(correctAnswer), requireSimplest)
         default:
           return false
       }
@@ -1907,7 +1960,7 @@ export function checkAnswer(
         case 'fraction':
           return fractionMatch(normStudent, normTrap, 0.001)
         case 'exact':
-          return exactMatch(normStudent, normTrap, requireSimplest)
+          return exactMatch(studentAnswer, trap.answer, requireSimplest)
         case 'expression':
           return expressionMatch(normStudent, normTrap, pass)
         case 'set':
@@ -1945,7 +1998,7 @@ export function checkAnswer(
       const strippedMatch =
         answerType === 'fraction'   ? fractionMatch(sStripped, tStripped, 0.001)
         : answerType === 'expression' ? expressionMatch(sStripped, tStripped, pass)
-        :                               exactMatch(sStripped, tStripped, requireSimplest)
+        :                               exactMatch(stripUnits(studentAnswer), stripUnits(trap.answer), requireSimplest)
       if (strippedMatch) {
         return { correct: false, trap, message: trap.response }
       }
@@ -1991,14 +2044,23 @@ export function checkAnswer(
     return { correct: false, trap: null, message: ROUNDING_ERROR }
   }
 
+  const sfCorrect = readStandardFormAnswer(correctAnswer)
+  const sfStudent = readStandardFormAnswer(studentAnswer)
+
   // Power written without its caret — "x5" for "x^5".
   //
   // Stays WRONG, because "x5" genuinely reads as 5 × x and accepting it would
   // train a notation that loses marks in a real exam. But the generic "not
   // quite" hides the fact that the maths may have been perfect, so name the
   // problem instead. Deliberately narrow: it fires only when removing the
-  // carets from the EXPECTED answer produces exactly what the student wrote.
-  if (normCorrect.includes('^') && normStudent === normCorrect.replace(/\^/g, '')) {
+  // carets from the EXPECTED answer produces exactly what the student wrote —
+  // or, for standard form, the same first number and power with no caret, so
+  // that "6.3x105" and "3.7 x 10-5" count too: normalise reads the letter x as
+  // × only in front of "10^".
+  const standardFormNoCaret = sfCorrect !== null && sfCorrect.caret
+    && sfStudent !== null && !sfStudent.caret && sameStandardForm(sfStudent, sfCorrect)
+  if (standardFormNoCaret
+    || (normCorrect.includes('^') && normStudent === normCorrect.replace(/\^/g, ''))) {
     return {
       correct: false,
       trap:    null,
@@ -2018,29 +2080,23 @@ export function checkAnswer(
   //
   // Runs AFTER trap matching on purpose: a question that authors its own trap
   // for a particular shift keeps its richer, question-specific wording.
-  {
-    const sfC = normCorrect.match(STANDARD_FORM)
-    const sfS = normStudent.match(STANDARD_FORM)
-    if (sfC && sfS) {
-      const cm = parseFloat(sfC[1]), ce = parseInt(sfC[2], 10)
-      const sm = parseFloat(sfS[1]), se = parseInt(sfS[2], 10)
-      const cVal = cm * Math.pow(10, ce)
-      const sVal = sm * Math.pow(10, se)
-      const sameValue = Math.abs(sVal - cVal) <= 1e-9 * Math.max(1, Math.abs(cVal))
-      const canonicalNormalised = Math.abs(cm) >= 1 && Math.abs(cm) < 10
-      const studentNotNormalised = Math.abs(sm) < 1 || Math.abs(sm) >= 10
-      if (sameValue && canonicalNormalised && studentNotNormalised) {
-        const tooBig = Math.abs(sm) >= 10
-        return {
-          correct: false,
-          trap: null,
-          message: `That is the right value, but it is not in <strong>standard form</strong>: the first number has to be between 1 and 10, and yours is ${sm}.<br>`
-            + (tooBig
-              ? `Move the decimal point to the <strong>left</strong> and add to the power to balance it`
-              : `Move the decimal point to the <strong>right</strong> and take off the power to balance it`)
-            + ` — it should be <strong>${correctAnswer}</strong>.`,
-        }
-      }
+  //
+  // The values are compared exactly. As floats with an absolute allowance, any
+  // two numbers under about 10⁻⁹ counted as equal, so 45 × 10⁻¹¹ was told it
+  // was the right value for 3.7 × 10⁻¹⁰.
+  if (sfCorrect?.caret && sfStudent?.caret
+    && inRange(sfCorrect.first) && !inRange(sfStudent.first)
+    && sameValue(timesTen(sfStudent.first, sfStudent.power), timesTen(sfCorrect.first, sfCorrect.power))) {
+    const { negative, digits, exp } = sfStudent.first
+    const first = Number(`${negative ? '-' : ''}${digits}e${exp}`)
+    return {
+      correct: false,
+      trap: null,
+      message: `That is the right value, but it is not in <strong>standard form</strong>: the first number has to be between 1 and 10, and yours is ${first}.<br>`
+        + (Math.abs(first) >= 10
+          ? `Move the decimal point to the <strong>left</strong> and add to the power to balance it`
+          : `Move the decimal point to the <strong>right</strong> and take off the power to balance it`)
+        + ` — it should be <strong>${correctAnswer}</strong>.`,
     }
   }
 

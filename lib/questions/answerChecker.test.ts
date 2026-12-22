@@ -594,6 +594,139 @@ describe('standard form with a non-normalised mantissa', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
+// One number in standard form has many typings. Each of these was marked wrong
+// for a right answer until 2026-12-22, because 'exact' compared strings.
+describe('standard form: other ways of typing the same answer', () => {
+  const small = '3.7 × 10<sup>-5</sup>'
+  const big = '6.3 × 10<sup>5</sup>'
+  const accepts = (sf: string, typed: string[]) => {
+    for (const s of typed) {
+      for (const simplest of [true, false]) {
+        const r = checkAnswer(s, sf, 'exact', null, [], simplest)
+        expect(r.correct, `${s} for ${sf}`).toBe(true)
+        expect(r.message, s).toBe('Correct!')
+      }
+    }
+  }
+  const rejects = (sf: string, typed: string[]) => {
+    for (const s of typed) expect(check(s, sf, 'exact').correct, `${s} for ${sf}`).toBe(false)
+  }
+
+  it('accepts brackets round the power', () => {
+    accepts(small, ['3.7 x 10^(-5)', '3.7 × 10^( -5 )', '3.7*10^{-5}', '3.7 x 10<sup>(-5)</sup>'])
+    accepts(big, ['6.3 x 10^(5)', '6.3 x 10^{5}'])
+    rejects(big, ['6.3 x 10^(5', '6.3 x 10^5)', '6.3 x 10^(4)', '6.3 x 10^(-5)'])
+  })
+  it('accepts raised characters for a negative or two-digit power', () => {
+    accepts(small, ['3.7 × 10⁻⁵', '3.7 x 10⁻⁵'])
+    accepts('5.4 × 10<sup>10</sup>', ['5.4 × 10¹⁰', '5.4x10¹⁰', '5.4 x 10^10'])
+    accepts('1.03 × 10<sup>−12</sup>', ['1.03 × 10⁻¹²', '1.03 x 10^-12'])
+    // Either side may carry them: an answer can be authored this way too.
+    accepts('3.7 × 10⁻⁵', ['3.7 x 10^-5', '3.7 × 10⁻⁵'])
+    rejects('5.4 × 10<sup>10</sup>', ['5.4 × 10¹¹', '5.4 × 10¹', '5.4 × 10⁻¹⁰'])
+  })
+  it('accepts zeros on the end of the first number', () => {
+    accepts('4 × 10<sup>-3</sup>', ['4.0 x 10^-3', '4.00 × 10⁻³', '4 x 10^-3'])
+    accepts(big, ['6.30 x 10^5', '06.3 x 10^5'])
+    accepts('4.0 × 10<sup>-3</sup>', ['4 x 10^-3'])
+  })
+  it('accepts an en dash for the minus, and a full stop at the end', () => {
+    accepts(small, ['3.7 x 10^–5', '3.7 x 10^(–5)', '3.7 x 10^-5.', '3.70 x 10⁻⁵.'])
+    accepts('-3.7 × 10<sup>5</sup>', ['–3.7 x 10^5', '−3.7 × 10⁵'])
+    accepts(big, ['6.3 x 10^5.'])
+  })
+  it('compares the first number exactly', () => {
+    rejects(small, ['3.70000000000000000001 x 10^-5', '3.69999999999999999999 x 10^-5', '3.71 x 10^-5'])
+    rejects(big, ['63 x 10^5', '6.03 x 10^5', '-6.3 x 10^5'])
+  })
+
+  // "6.3x105" is 6.3 × 105, so it stays wrong — but the maths may be perfect.
+  it('stays wrong with no caret, and asks "Did you mean"', () => {
+    for (const [sf, typed] of [
+      [big, ['6.3x105', '6.3 x 105', '6.3X105', '6.3 × 105', '6.30 x 105']],
+      [small, ['3.7 x 10-5', '3.7x10-5', '3.7 × 10-5', '3.7 x 10–5', '3.7 x 10(-5)']],
+      ['5.4 × 10<sup>10</sup>', ['5.4x1010']],
+    ] as const) {
+      for (const s of typed) {
+        const r = check(s, sf, 'exact')
+        expect(r.correct, s).toBe(false)
+        expect(r.message, s).toContain(`Did you mean ${sf}?`)
+        expect(r.message, s).toContain(`“${s}”`)
+      }
+    }
+  })
+  it('does not ask "Did you mean" about a different number', () => {
+    for (const s of ['6.3x104', '6.4x105', '63x104', '6.3 x 10-5', '6.3 x 1005', '661.5']) {
+      const r = check(s, big, 'exact')
+      expect(r.correct, s).toBe(false)
+      expect(r.message, s).toBe(`Not quite. The correct answer is ${big}.`)
+    }
+  })
+
+  it('keeps the message for a right value not in standard form, however it is typed', () => {
+    for (const s of ['63 x 10^4', '63 x 10^(4)', '63 × 10⁴', '63.0 x 10^4.']) {
+      expect(check(s, big, 'exact'), s).toEqual({
+        correct: false,
+        trap: null,
+        message: 'That is the right value, but it is not in <strong>standard form</strong>: the first number has to be '
+          + 'between 1 and 10, and yours is 63.<br>Move the decimal point to the <strong>left</strong> and add to the '
+          + `power to balance it — it should be <strong>${big}</strong>.`,
+      })
+    }
+    const r = check('0.37 × 10⁻⁴', small, 'exact')
+    expect(r.correct).toBe(false)
+    expect(r.message).toMatch(/yours is 0\.37\..*to the <strong>right<\/strong>/)
+  })
+  it('never calls a wrong value the right one because both are tiny', () => {
+    const r = check('45 x 10^-11', '3.7 × 10<sup>-10</sup>', 'exact')
+    expect(r.message).toBe('Not quite. The correct answer is 3.7 × 10<sup>-10</sup>.')
+    expect(check('37 x 10^-11', '3.7 × 10<sup>-10</sup>', 'exact').message).toMatch(/right value/)
+  })
+  it('keeps an ordinary number wrong, both ways round', () => {
+    for (const s of ['630000', '630,000', '630 000']) {
+      const r = check(s, big, 'exact')
+      expect(r.correct, s).toBe(false)
+      expect(r.message, s).toBe(`Not quite. The correct answer is ${big}.`)
+    }
+    rejects('0.000037', ['3.7 x 10^-5', '3.7 × 10⁻⁵'])
+  })
+
+  it('matches an authored trap in the same typings, ahead of any built-in message', () => {
+    const traps = [
+      { answer: '63 × 10<sup>4</sup>', response: 'shift' },
+      { answer: '4 × 10<sup>−5</sup>', response: 'sign' },
+      { answer: '630000', response: 'ordinary' },
+    ]
+    for (const [s, response] of [
+      ['63 x 10^4', 'shift'], ['63 x 10^(4)', 'shift'], ['63.0 × 10⁴', 'shift'], ['63 x 10^4.', 'shift'],
+      ['4 x 10^(-5)', 'sign'], ['4.0 × 10⁻⁵', 'sign'], ['4 x 10^–5', 'sign'],
+      ['630000', 'ordinary'],
+    ]) {
+      const r = checkAnswer(s, big, 'exact', null, traps, true)
+      expect(r.correct, s).toBe(false)
+      expect(r.trap?.response, s).toBe(response)
+      expect(r.message, s).toBe(response)
+    }
+    // Another shift of the same value is not that trap: it gets the built-in message.
+    expect(checkAnswer('0.63 x 10^6', big, 'exact', null, traps, true).message).toMatch(/between 1 and 10/)
+  })
+
+  it('leaves the shared normalise and algebraic powers alone', () => {
+    expect(normalise('x²')).toBe('x^2')
+    expect(normalise('x<sup>10</sup>')).toBe('x^10')
+    expect(normalise('6.3x105')).toBe('6.3x105')
+    expect(check('x²+3', 'x^2+3', 'expression').correct).toBe(true)
+    expect(check('x²', 'x<sup>2</sup>', 'exact').correct).toBe(true)
+    expect(check('x¹⁰', 'x¹⁰', 'exact').correct).toBe(true)
+    expect(check('x^10', 'x<sup>10</sup>', 'exact').correct).toBe(true)
+    expect(check('x^9', 'x<sup>10</sup>', 'exact').correct).toBe(false)
+    // An algebraic x before a 10 is not a times sign in an algebra answer.
+    expect(check('3x+10', '3x+10', 'expression').correct).toBe(true)
+    expect(check('2x10', '2x^10', 'exact').message).toContain('Did you mean')
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
 // FRACTION-SHAPED EXPRESSIONS
 //
 // `sortedTerms` splits on +/- at bracket depth 0, so when the whole answer is a
