@@ -687,8 +687,8 @@ function surdMatch(a: string, b: string): boolean {
 /**
  * The 'exact' comparison: the normalised strings, the same surd written another
  * legal way, or the same standard form typed another way (see
- * readStandardFormAnswer). Takes the answers as TYPED, because normalise() has
- * already pulled a raised power apart: 10⁻⁵ comes out of it as "10-^5".
+ * readStandardFormAnswer). Takes the answers as TYPED, because that reader
+ * works from the raw answer.
  *
  * Used for the correct answer and for trap answers alike —
  * on 5c6ddebf at tan 60° the canonical answer is √3 and the wrong-trig-ratio
@@ -935,6 +935,9 @@ function unitsMismatch(studentAnswer: string, correctAnswer: string): boolean {
 const LEADING_POINT = /(^|[^\d.])\.(?=\d)/g
 const withLeadingZero = (s: string) => s.replace(LEADING_POINT, '$10.')
 
+/** A power written in raised characters: "²", "¹⁰", "⁻³". */
+const RAISED_POWER = /⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g
+
 export function normalise(value: string): string {
   return value
     .trim()
@@ -947,16 +950,16 @@ export function normalise(value: string): string {
     // (and showing £ in its wording) may lead a student to write "£3+£2m" or
     // "£5"; strip the symbol so the answer is judged on the maths alone.
     .replace(/[£$€¢]/g, '')
-    // Superscript digits to caret notation
-    .replace(/⁰/g, '^0').replace(/¹/g, '^1').replace(/²/g, '^2')
-    .replace(/³/g, '^3').replace(/⁴/g, '^4').replace(/⁵/g, '^5')
-    .replace(/⁶/g, '^6').replace(/⁷/g, '^7').replace(/⁸/g, '^8')
-    .replace(/⁹/g, '^9')
-    // Unicode minus (U+2212) → ASCII hyphen. Must come before superscript-minus
-    // so that "x − 3" and "x - 3" are treated identically.
-    .replace(/−/g, '-')
-    // Superscript minus
+    // Raised characters to caret notation. A whole run is ONE power, with its
+    // minus inside it: x¹⁰ → x^10, x⁻³ → x^-3, the same as <sup> gives above.
+    // One at a time they came out as "x^1^0" and "x-^3" (until 2026-12-22).
+    .replace(RAISED_POWER, run => '^' + [...run].map(c => FROM_SUPERSCRIPT[c]).join(''))
+    // A raised minus with no raised digit after it is only a minus sign: "⁻3" is -3.
     .replace(/⁻/g, '-')
+    // Unicode minus (U+2212) and en dash → ASCII hyphen, so that "x − 3",
+    // "x – 3" and "x - 3" are treated identically. Phones and word processors
+    // put an en dash in for a typed hyphen.
+    .replace(/[−–]/g, '-')
     // Multiplication symbols
     .replace(/×/g, '*')
     // Powers
