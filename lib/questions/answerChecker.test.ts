@@ -916,6 +916,54 @@ describe('expression: fractions', () => {
     expect(check('4+3y', CANON, 'expression').correct).toBe(false)
     expect(check('4/3/y', CANON, 'expression').correct).toBe(false)
   })
+
+  // "9/y-3" is 9/y − 3. The comparison drops the brackets round each part, so
+  // it used to read the same as 9/(y-3) and was marked right (02e5f64c).
+  // `requireSimplest` is tried both ways: it sets how strict the algebraic step
+  // is about form, and neither setting may let these through.
+  it.each([
+    ['9/y-3', '9/(y-3)'],
+    ['9/y+3', '9/(y+3)'],
+    ['y-3/9', '(y-3)/9'],
+    ['3+y/9', '(y+3)/9'],
+    ['3y+4/y-1', CANON],
+    ['(3y+4)/y-1', CANON],
+    ['3y+4/(y-1)', CANON],
+    ['-4-3y/1-y', CANON],
+    ['x=9/y-3', '9/(y-3)'],
+    ['3±√5/2', '(3±√5)/2'],
+  ])('does not read %s as %s, or the other way round', (loose, bracketed) => {
+    for (const simplest of [true, false]) {
+      expect(checkAnswer(loose, bracketed, 'expression', null, [], simplest).correct).toBe(false)
+      expect(checkAnswer(bracketed, loose, 'expression', null, [], simplest).correct).toBe(false)
+    }
+  })
+
+  it('does not swap terms across the / of an unbracketed sum', () => {
+    expect(check('9+3/y', '3+9/y', 'expression').correct).toBe(false)
+  })
+
+  it('gives the missing-bracket trap its feedback', () => {
+    const r = check('9/y-3', '9/(y-3)', 'expression', null, [{ answer: '9/y-3', response: 'Bracket the denominator.' }])
+    expect(r.correct).toBe(false)
+    expect(r.trap?.response).toBe('Bracket the denominator.')
+  })
+
+  it.each([
+    // The same loose part on both sides: the fraction beside it still reorders.
+    ['9/y-3', '9/y-3'],
+    ['-3+9/y', '9/y-3'],
+    ['(3y+4)/(y-1)+2', '(4+3y)/(y-1)+2'],
+    ['2+(4+3y)/(y-1)', '(4+3y)/(y-1)+2'],
+    // A sign that does not join two terms is not a sum.
+    ['(-7)/(y-1)', '-7/(y-1)'],
+    ['(1-y)/(-7)', '(1-y)/-7'],
+    ['(5)/x^-3', '5/x^-3'],
+  ])('still accepts %s for %s', (typed, answer) => {
+    for (const simplest of [true, false]) {
+      expect(checkAnswer(typed, answer, 'expression', null, [], simplest).correct).toBe(true)
+    }
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────
