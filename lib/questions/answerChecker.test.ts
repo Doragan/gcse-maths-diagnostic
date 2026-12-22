@@ -551,6 +551,43 @@ describe('rounding feedback (numeric, Bucket B)', () => {
       expect(out.message, m).toMatch(/rounded/i)
     }
   })
+  it('rounds a negative half away from zero, like its positive twin', () => {
+    for (const [full, rounded, dp] of [['3.25', '3.3', 1], ['2.125', '2.13', 2], ['0.5625', '0.563', 3]] as const) {
+      for (const sign of ['', '-']) {
+        const r = check(sign + full, sign + rounded, 'numeric', 0)
+        expect(r.correct, sign + full).toBe(true)
+        expect(r.message, sign + full).toContain(`${dp} decimal place`)
+      }
+    }
+    // The towards-zero value is the one rounded the wrong way.
+    for (const sign of ['', '-']) {
+      const r = check(`${sign}3.25`, `${sign}3.2`, 'numeric', 0)
+      expect(r.correct, sign).toBe(false)
+      expect(r.message, sign).toMatch(/one out in the last decimal place/i)
+    }
+  })
+  it('judges a negative answer as it judges the same answer without the minus signs', () => {
+    // Every student value to 2 dp around a few 1 dp answers, halves included.
+    const differ: string[] = []
+    let accepted = 0, onePlaceOut = 0
+    for (const correct of ['0.1', '0.3', '3.2', '3.3', '12.5']) {
+      const centre = Math.round(Number(correct) * 100)
+      for (let h = Math.max(1, centre - 25); h <= centre + 25; h++) {
+        const student = (h / 100).toFixed(2)
+        const pos = check(student, correct, 'numeric', 0)
+        const neg = check(`-${student}`, `-${correct}`, 'numeric', 0)
+        if (pos.correct && /round/i.test(pos.message)) accepted++
+        if (/one out in the last decimal place/i.test(pos.message)) onePlaceOut++
+        if (neg.correct !== pos.correct || neg.message.replace(`-${correct}`, correct) !== pos.message) {
+          differ.push(`${student} for ${correct}: ${pos.message} | negative: ${neg.message}`)
+        }
+      }
+    }
+    expect(differ).toEqual([])
+    // The sweep reached both verdicts, so agreeing means something.
+    expect(accepted).toBeGreaterThan(0)
+    expect(onePlaceOut).toBeGreaterThan(0)
+  })
   it('refuses the unrounded negative where rounding is the skill, whichever minus is typed', () => {
     for (const m of MINUSES) {
       const r = checkAnswer(`${m}3.456`, '-3.46', 'numeric', 0, [], true, undefined, null, null,

@@ -1148,7 +1148,9 @@ function roundingRelation(studentStr: string, correctStr: string): { rel: Roundi
   if (isNaN(s) || isNaN(c)) return { rel: 'none', dp }
   const u = Math.pow(10, -dp)
   const factor = Math.pow(10, dp)
-  const roundedS = Math.round(s * factor) / factor
+  // Round the size, then put the sign back: GCSE rounds a half away from zero, and
+  // Math.round alone sends -3.25 to -3.2 where 3.25 goes to 3.3.
+  const roundedS = Math.sign(s) * Math.round(Math.abs(s) * factor) / factor
   if (Math.abs(roundedS - c) < u / 2) {
     return { rel: s === c ? 'none' : 'unrounded', dp }
   }
