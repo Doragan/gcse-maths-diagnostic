@@ -767,6 +767,7 @@ function standardFormMatch(rawA: string, rawB: string): boolean {
  * "SC, sf, GC"  → "gc,sc,sf"
  * "{4, 6}"      → "4,6"
  * "ℰ = {1, 2}"  → "1,2"
+ * "−3, 3"       → "-3,3"  (and "–3, 3", the en dash a phone types)
  */
 function normalisedSet(s: string): string {
   // Braces are stripped, not refused. The questions print their sets in brace
@@ -779,7 +780,11 @@ function normalisedSet(s: string): string {
   // marked.) The prompts do say "separate them with commas", but that instruction
   // should not be load-bearing — being told you are wrong when you are right
   // teaches the student nothing.
-  const unbraced = s.trim().replace(/[{}]/g, ' ')
+  //
+  // This reads the raw answer, not a normalised one (normalise strips the spaces
+  // a list may be separated by), so it needs its own step for the minus signs
+  // normalise knows: −, – and a raised ⁻ are all a hyphen.
+  const unbraced = s.trim().replace(/[{}]/g, ' ').replace(/[⁻−–]/g, '-')
 
   // A "set name =" prefix goes the same way, since the stem writes its sets as
   // "ℰ = {…}" and an answer may well come back as "A∩B = {4, 6}". Only a SHORT label
@@ -933,7 +938,6 @@ function unitsMismatch(studentAnswer: string, correctAnswer: string): boolean {
  * middle of a number ("3.5") and is left alone.
  */
 const LEADING_POINT = /(^|[^\d.])\.(?=\d)/g
-const withLeadingZero = (s: string) => s.replace(LEADING_POINT, '$10.')
 
 /** A power written in raised characters: "²", "¹⁰", "⁻³". */
 const RAISED_POWER = /⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g
@@ -1001,7 +1005,7 @@ export function normalise(value: string): string {
     .replace(/(^|[^\d.])(\d+)\s+(\d+)\s*\/\s*(\d+)/g, '$1$2_$3/$4')
     // Remove all whitespace
     .replace(/\s+/g, '')
-    // A decimal typed with no leading zero: ".5" → "0.5". See withLeadingZero.
+    // A decimal typed with no leading zero: ".5" → "0.5". See LEADING_POINT.
     .replace(LEADING_POINT, '$10.')
     // Standard form typed with the LETTER x: "4.15 x 10^5" → "4.15*10^5".
     //
@@ -1035,7 +1039,12 @@ export function normalise(value: string): string {
 // ── Numeric comparison ────────────────────────────────────────────────────────
 
 /**
- * Extract the numeric value from an answer that may carry a unit.
+ * Extract the numeric value from a NORMALISED answer that may carry a unit.
+ *
+ * Never pass the raw answer. The minus signs −, – and ⁻, a space after the
+ * minus, a £ after it and a missing leading zero are all settled by
+ * normalise(), and a reader that misses the sign takes −3.456 for 3.456 — which
+ * the rounding check then marked right for 3.46 (until 2026-12-22).
  *
  * Takes the FIRST number (optionally signed, with comma thousands separators
  * and a decimal part) and ignores everything after it. This is unit-safe:
@@ -1044,10 +1053,7 @@ export function normalise(value: string): string {
  * otherwise be glued onto the number. Thousands separators are preserved:
  * "1,000" → 1000.
  */
-function extractNumber(raw: string): number {
-  // Some callers pass the student's raw answer (the rounding and π checks), so
-  // the leading zero normalise() writes in has to be written in here too.
-  const s = withLeadingZero(raw)
+function extractNumber(s: string): number {
   // A bare fraction is ONE value, not a number followed by noise. Taking the
   // first number would read "3/15" as 3 — which silently turned a student's
   // fraction into a different answer entirely and then fired the trap written
@@ -1059,9 +1065,7 @@ function extractNumber(raw: string): number {
   }
   // A mixed number is ONE value too, for exactly the same reason: taking the
   // first number would read "2_1/3" as 2 and then fire whatever trap was
-  // written for 2. Only the NORMALISED form is recognised — the callers that
-  // pass a raw string here (the rounding and π-estimate checks) are about
-  // decimal answers, where a mixed number does not arise.
+  // written for 2.
   const mixed = parseMixedNumber(s.trim())
   if (mixed !== null) return mixed
   const m = s.match(/-?[\d,]+(?:\.\d+)?/)
@@ -1082,9 +1086,9 @@ function numericMatch(
 // ── Rounding-mistake detection (audit Bucket B) ───────────────────────────────
 // Replaces the fragile per-question `round(x±0.01)` traps with one generic check.
 
-/** Decimal places in a rendered answer's FIRST number ("157.08 cm³" → 2, "157" → 0). */
+/** Decimal places in a normalised answer's FIRST number ("157.08cm^3" → 2, "157" → 0). */
 function decimalPlaces(s: string): number {
-  const m = withLeadingZero(s).match(/-?\d+(?:\.(\d+))?/)
+  const m = s.match(/-?\d+(?:\.(\d+))?/)
   return m && m[1] ? m[1].length : 0
 }
 
@@ -1102,6 +1106,9 @@ type RoundingRelation = 'unrounded' | 'off_by_one' | 'none'
  * Returns 'none' for integers (dp 0), irrational/over-precise canonicals (dp > 4,
  * e.g. an unrounded π·r²), or misses bigger than one place. The dp gate is what
  * keeps it inert on irrational answers — their last-place unit is microscopic.
+ *
+ * Both arguments are NORMALISED, like the ones numericMatch gets: the number
+ * judged here has to be the number the verdict was just decided on.
  */
 function roundingRelation(studentStr: string, correctStr: string): { rel: RoundingRelation; dp: number } {
   const dp = decimalPlaces(correctStr)
@@ -1851,7 +1858,7 @@ export function checkAnswer(
   // only NEAR it — 0.28, 39.54 — and gets no rounding verdict either way: the
   // traps and the plain "not quite" are what apply.
   const rounding = answerType === 'numeric' && roundingCtx?.rounded !== false
-    ? roundingRelation(studentAnswer, correctAnswer)
+    ? roundingRelation(normStudent, normCorrect)
     : { rel: 'none' as RoundingRelation, dp: 0 }
 
   // Where rounding is the skill under test, the unrounded answer is WRONG. Its
@@ -1867,7 +1874,7 @@ export function checkAnswer(
   // ratio, and on a question with no π in it a ratio that close to 1 is an
   // arithmetic slip rather than evidence of anything.
   const piEstimate = usesPi && answerType === 'numeric'
-    ? detectPiEstimate(extractNumber(studentAnswer), extractNumber(correctAnswer), tol, correctAnswer)
+    ? detectPiEstimate(extractNumber(normStudent), extractNumber(normCorrect), tol, correctAnswer)
     : null
 
   // A good estimate is CORRECT. 3.142 is what a non-calculator paper supplies

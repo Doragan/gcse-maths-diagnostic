@@ -181,6 +181,30 @@ describe('set answers written in brace notation', () => {
     expect(check('x=2, y=3', 'x=2, y=3', 'set').correct).toBe(true)
     expect(check('x=2, y=3', 'x=2, y=4', 'set').correct).toBe(false)
   })
+  it('reads every minus sign as a hyphen, on either side', () => {
+    // Example: ec5c0d3c, the two roots of x² = 9.
+    for (const typed of ['-3, 3', '−3, 3', '–3, 3', '⁻3, 3', '3, –3', '{−3; 3}', 'x = –3, 3']) {
+      for (const correct of ['-3, 3', '−3, 3', '–3, 3']) {
+        const r = check(typed, correct, 'set')
+        expect(r.correct, `${typed} for ${correct}`).toBe(true)
+        expect(r.message).toBe(check('-3, 3', '-3, 3', 'set').message)
+      }
+    }
+  })
+  it('still sees the sign, and matches a trap through any minus sign', () => {
+    const traps = [{ answer: '-3, -2', response: 'Both signs are flipped.' }]
+    for (const m of ['-', '−', '–']) {
+      expect(check(`${m}3, 3`, '3', 'set').correct).toBe(false)
+      expect(check(`${m}3, 2`, '2, 3', 'set').correct).toBe(false)
+      expect(check(`${m}2, ${m}3`, '2, 3', 'set', null, traps).message).toBe('Both signs are flipped.')
+    }
+  })
+  it('keeps a range in a list as one entry, in any dash', () => {
+    for (const s of ['10-20, 30', '10–20, 30', '10−20, 30']) {
+      expect(check(s, '10–20, 30', 'set').correct, s).toBe(true)
+      expect(check(s, '10, 20, 30', 'set').correct, s).toBe(false)
+    }
+  })
   it('still rejects a genuinely wrong set', () => {
     expect(check('{4, 7}', '4, 6', 'set').correct).toBe(false)
     expect(check('{4}', '4, 6', 'set').correct).toBe(false)
@@ -504,6 +528,49 @@ describe('rounding feedback (numeric, Bucket B)', () => {
   it('an authored trap still wins over the rounding hint', () => {
     const r = check('157.07', '157.08', 'numeric', 0, [{ answer: '157.07', response: 'You truncated.' }])
     expect(r.trap?.response).toBe('You truncated.')
+  })
+  // Every way a minus reaches the box: typed, pasted, autocorrected, spaced, raised.
+  const MINUSES = ['-', '−', '–', '⁻', '- ', '− ', '– ', '-£', '–£']
+  it('never drops a minus sign to make an unrounded answer right', () => {
+    for (const m of MINUSES) {
+      const r = check(`${m}3.456`, '3.46', 'numeric', 0)
+      expect(r.correct, m).toBe(false)
+      expect(r.message, m).toBe(check('-3.456', '3.46', 'numeric', 0).message)
+      expect(r.message, m).not.toMatch(/round/i)
+    }
+    expect(check('3.456', '-3.46', 'numeric', 0).correct).toBe(false)
+  })
+  it('gives a negative answer its rounding feedback, whichever minus is typed', () => {
+    for (const m of MINUSES) for (const correct of ['-3.46', '−3.46', '–3.46 cm']) {
+      const full = check(`${m}3.456`, correct, 'numeric', 0)
+      expect(full.correct, m).toBe(true)
+      expect(full.message, m).toMatch(/2 decimal places/i)
+      const out = check(`${m}3.45`, correct, 'numeric', 0)
+      expect(out.correct, m).toBe(false)
+      expect(out.message, m).toBe(check('-3.45', '-3.46', 'numeric', 0).message)
+      expect(out.message, m).toMatch(/rounded/i)
+    }
+  })
+  it('refuses the unrounded negative where rounding is the skill, whichever minus is typed', () => {
+    for (const m of MINUSES) {
+      const r = checkAnswer(`${m}3.456`, '-3.46', 'numeric', 0, [], true, undefined, null, null,
+        { rounded: true, assessed: true })
+      expect(r.correct, m).toBe(false)
+      expect(r.trap?.misconception, m).toBe('answer_not_in_requested_form')
+    }
+  })
+  it('reads units and the first number of a range as before', () => {
+    expect(check('3.456 cm', '3.46 cm', 'numeric', 0).message).toMatch(/2 decimal places/i)
+    expect(check('157.0796 cm²', '157.08 cm²', 'numeric', 0).message).toMatch(/2 decimal places/i)
+    for (const s of ['3.456-4', '3.456–4', '3.456 − 4']) {
+      expect(check(s, '3.46', 'numeric', 0).message, s).toMatch(/2 decimal places/i)
+    }
+  })
+  it('reads the same number the verdict does: a mixed number, and a space for thousands', () => {
+    // 7/3 already got the reminder; 2 1/3 was read as 2.
+    expect(check('2 1/3', '2.33', 'numeric', 0).message).toBe(check('7/3', '2.33', 'numeric', 0).message)
+    expect(check('1 234.567', '1234.57', 'numeric', 0).message)
+      .toBe(check('1,234.567', '1234.57', 'numeric', 0).message)
   })
 })
 
@@ -1101,6 +1168,17 @@ describe('poor estimates for π', () => {
     const res = checkAnswer('314', CORRECT, 'numeric', 0.005, traps, false, TEMPLATE)
     expect(res.trap?.misconception).toBe('diameter_for_radius')
     expect(res.message).toBe('You used the diameter.')
+  })
+
+  it('treats every minus sign the same on a negative answer, and never drops one', () => {
+    const grade = (s: string, correct: string) =>
+      checkAnswer(s, correct, 'numeric', 0.005, [], false, TEMPLATE)
+    for (const m of ['-', '−', '–', '⁻', '– ']) {
+      expect(grade(`${m}314`, '-314.16').trap?.misconception, m).toBe('used_a_poor_pi_estimate')
+      expect(grade(`${m}314.2`, '-314.16').correct, m).toBe(true)
+      expect(grade(`${m}314`, '314.16').trap, m).toBeNull()
+      expect(grade(`${m}314.2`, '314.16').correct, m).toBe(false)
+    }
   })
 
   it('still marks the real answer correct', () => {
