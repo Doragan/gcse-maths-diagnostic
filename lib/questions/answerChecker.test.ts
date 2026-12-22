@@ -711,7 +711,7 @@ describe('standard form: other ways of typing the same answer', () => {
     expect(checkAnswer('0.63 x 10^6', big, 'exact', null, traps, true).message).toMatch(/between 1 and 10/)
   })
 
-  it('leaves the shared normalise and algebraic powers alone', () => {
+  it('leaves algebraic powers alone', () => {
     expect(normalise('x²')).toBe('x^2')
     expect(normalise('x<sup>10</sup>')).toBe('x^10')
     expect(normalise('6.3x105')).toBe('6.3x105')
@@ -723,6 +723,82 @@ describe('standard form: other ways of typing the same answer', () => {
     // An algebraic x before a 10 is not a times sign in an algebra answer.
     expect(check('3x+10', '3x+10', 'expression').correct).toBe(true)
     expect(check('2x10', '2x^10', 'exact').message).toContain('Did you mean')
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Two typings normalise() took apart until 2026-12-22, for every answer type:
+// a power of more than one raised character, and an en dash for a minus.
+describe('normalise: a run of raised characters is one power', () => {
+  it('reads the run as <sup> is read', () => {
+    for (const [raised, tagged, out] of [
+      ['x¹⁰', 'x<sup>10</sup>', 'x^10'],
+      ['x⁻³', 'x<sup>-3</sup>', 'x^-3'],
+      ['x⁻¹²', 'x<sup>−12</sup>', 'x^-12'],
+      ['2¹⁰×3⁵', '2<sup>10</sup>×3<sup>5</sup>', '2^10*3^5'],
+    ]) {
+      expect(normalise(raised), raised).toBe(out)
+      expect(normalise(tagged), tagged).toBe(out)
+    }
+  })
+  it('accepts it, whichever side carries it', () => {
+    for (const type of ['expression', 'exact'] as const) {
+      expect(check('x¹⁰', 'x<sup>10</sup>', type).correct, type).toBe(true)
+      expect(check('x⁻³', 'x<sup>-3</sup>', type).correct, type).toBe(true)
+      expect(check('x^-3', 'x⁻³', type).correct, type).toBe(true)
+    }
+    expect(check('x⁻³ + 2x¹⁰', '2x<sup>10</sup> + x<sup>-3</sup>', 'expression').correct).toBe(true)
+  })
+  it('keeps a different power wrong', () => {
+    for (const s of ['x¹', 'x¹¹', 'x⁻¹⁰', 'x⁰', 'x10', '10x']) {
+      expect(check(s, 'x<sup>10</sup>', 'expression').correct, s).toBe(false)
+    }
+    for (const s of ['x³', 'x-3', 'x – 3', '-x³']) {
+      expect(check(s, 'x<sup>-3</sup>', 'expression').correct, s).toBe(false)
+    }
+  })
+  it('gives a trap its own words in this typing', () => {
+    const r = check('x¹¹', 'x^5', 'exact', null, [{ answer: 'x<sup>11</sup>', response: 'added' }])
+    expect(r.message).toBe('added')
+  })
+  it('leaves single raised characters as they were: units, derivatives, surds, fractions', () => {
+    for (const [typed, out] of [
+      ['5 cm²', '5cm^2'], ['5 g/cm³', '5g/cm^3'], ['d²y/dx²', 'd^2y/dx^2'], ['x²y³', 'x^2y^3'],
+      ['(x + 5)² + 7', '(x+5)^2+7'], ['√2²', '√2^2'], ['x¹/²', 'x^1/^2'],
+    ]) expect(normalise(typed), typed).toBe(out)
+    expect(check('36π cm²', '36π', 'exact').correct).toBe(true)
+    expect(check('d²y/dx² = 24x¹⁰', '24x^10', 'expression').correct).toBe(true)
+  })
+  it('reads a raised minus with no raised digit as a minus sign', () => {
+    expect(normalise('⁻3')).toBe('-3')
+  })
+})
+
+describe('normalise: an en dash is a minus', () => {
+  it('accepts it in every type that goes through normalise', () => {
+    for (const [typed, correct, type] of [
+      ['–3', '-3', 'numeric'],
+      ['–23.3', '-23.3', 'numeric'],
+      ['–1/9', '-1/9', 'fraction'],
+      ['(–6, 432)', '(-6, 432)', 'coordinate'],
+      ['x – 3', 'x − 3', 'expression'],
+      ['x > –3', 'x > -3', 'expression'],
+      ['(x – 5)² + 9', '(x − 5)² + 9', 'exact'],
+      ['x<sup>–3</sup>', 'x^-3', 'exact'],
+    ] as const) expect(check(typed, correct, type, 0).correct, typed).toBe(true)
+  })
+  it('no longer drops the sign, which marked –12 right for 12', () => {
+    expect(check('–12', '12', 'numeric', 0).correct).toBe(false)
+    expect(check('12', '-12', 'numeric', 0).correct).toBe(false)
+    expect(check('–12', '12', 'numeric', 0, [{ answer: '-12', response: 'sign' }]).message).toBe('sign')
+  })
+  it('keeps a range a range, in either dash', () => {
+    for (const s of ['10–20', '10-20', '10 – 20']) {
+      expect(check(s, '10–20', 'exact').correct, s).toBe(true)
+      expect(check(s, '10 - 20', 'exact').correct, s).toBe(true)
+    }
+    expect(check('10–20', '20–30', 'exact').correct).toBe(false)
+    expect(check('10–20', '-10', 'exact').correct).toBe(false)
   })
 })
 

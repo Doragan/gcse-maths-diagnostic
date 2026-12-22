@@ -35,6 +35,16 @@ describe('buildOptions — derived distractors', () => {
   })
 })
 
+describe('buildOptions — raised powers and dashes', () => {
+  it('keeps options apart that differ only in a raised power or its sign', () => {
+    const opts = ['x¹⁰', 'x¹', 'x⁻¹⁰', 'x⁻¹', 'x²⁴', 'x²']
+    expect(new Set(buildOptions('x<sup>10</sup>', [], opts))).toEqual(new Set(opts))
+  })
+  it('shows one option once when it is written with two kinds of minus', () => {
+    expect(buildOptions('x − 3', [], ['x − 3', 'x – 3', 'x + 3'])).toHaveLength(2)
+  })
+})
+
 describe('cleanMcOptions', () => {
   const base = { question_type: 'multiple_choice' as const }
   it('returns null for multi-part or non-MC questions', () => {
