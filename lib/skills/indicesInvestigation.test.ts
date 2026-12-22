@@ -5,6 +5,7 @@ import {
 } from '../../data/investigations/indices'
 import { allDraws, markTyped } from './investigation'
 import { typedReply } from './typedExpression'
+import { repeatsNumbers } from './checkValues'
 import { cubeGrid, hundredthsGrid, isSquare, tileGrid, tileSquare, TILE_MAX, CUBE_MAX } from './indicesFigures'
 import type { Block, Stage, TypedPart } from '../../data/investigations/types'
 
@@ -465,5 +466,86 @@ describe('the checks', () => {
 
   it('is marked under construction', () => {
     expect(inv.underConstruction).toBeTruthy()
+  })
+})
+
+describe('review round 3 (2026-12-21)', () => {
+  it('climbs a second ladder on another number, finding both rules again', () => {
+    for (const s of stages(0)) {
+      const ladders = s.blocks!.filter(b => b.kind === 'ladder')
+      expect(ladders).toHaveLength(2)
+      const [first, second] = ladders
+      if (first.kind !== 'ladder' || second.kind !== 'ladder') throw new Error('expected ladders')
+      expect(second.base).not.toBe(first.base)
+      expect(second.rules).toBeUndefined()
+      expect(second.down).toEqual([1, 0])
+    }
+  })
+
+  it('says the fractional and negative indices lesson comes once this one is secure', () => {
+    for (const s of stages(0)) {
+      expect(s.conclude!.because).toMatch(/later, once you are sure of everything in this lesson, in the fractional and negative indices lesson/)
+    }
+  })
+
+  it('grows the tile square slowly enough to see: at least 3 seconds to a 10 by 10', () => {
+    const starts = [...tileGrid(100).background.matchAll(/<animate[^>]*dur="([\d.]+)s"/g)].map(m => Number(m[1]) - 0.25)
+    expect(Math.max(...starts)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('says how fast the cube numbers climb, after the cubes are typed and in the definition', () => {
+    for (const s of stages(2)) {
+      const build = s.blocks![0]
+      if (build.kind !== 'solve') throw new Error('expected a solution')
+      expect(build.after).toMatch(/climb far faster than the square numbers, 1, 4, 9, 16, 25/)
+      expect(s.naming!.means).toMatch(/10² is 100, but 10³ is 1000/)
+    }
+  })
+
+  it('never calls both the number and its root "it" in the square or cube rule', () => {
+    for (const k of [1, 2]) {
+      for (const s of stages(k)) {
+        for (const o of s.conclude!.slots[1].options) expect(o).not.toMatch(/\bit\b/)
+      }
+    }
+  })
+
+  it('keeps the cube root check off the cube roots the section asks, and leaves it two to choose from', () => {
+    // The live check's cubes, as published on 2026-12-21: ∛ of one of these.
+    const live = [27, 64, 125, 1000]
+    for (const s of stages(2)) {
+      const avoid = s.check![0].avoidNumbersOf!
+      const asked = (s.blocks ?? []).flatMap(b => (b.kind === 'solve' || b.kind === 'mistake' ? [b.start] : []))
+        .filter(start => start.startsWith('∛'))
+      expect(asked).toHaveLength(2)
+      for (const start of asked) expect(`${avoid} `).toContain(`${start} `)
+      const left = live.filter(c => !repeatsNumbers(`<mroot><mn>${c}</mn><mn>3</mn></mroot>`, `${s.ask} ${avoid}`))
+      expect(left.length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('answers "bigger" on 0.a² with multiplying by a number less than 1, and likens it to a fraction', () => {
+    for (const s of stages(3)) {
+      const on = s.predict!.on
+      if (on.kind !== 'choice') throw new Error('expected a choice')
+      const bigger = on.options.findIndex(o => o.startsWith('Bigger'))
+      expect(on.wrong[bigger]).toMatch(/multiplying by a number less than 1 makes a number smaller/)
+      expect(on.wrong[bigger]).toMatch(/squaring a number less than 1 makes it smaller too/)
+      expect(s.conclude!.because).toMatch(/like multiplying by a fraction: × 0\.\d is × \{\d\/10\}/)
+    }
+  })
+})
+
+describe('the decimal-square check', () => {
+  it('keeps off the decimals section 4 works, and leaves it at least two', () => {
+    // The live check's decimals, as published on 2026-12-21: 0.d² for one of these.
+    const live = [3, 4, 6, 7, 8, 9]
+    for (const s of stages(3)) {
+      const [a, b, h] = S4.find(([aa]) => s.ask === `Is 0.${aa}² bigger or smaller than 0.${aa}?`)!
+      const avoid = `${s.ask} ${s.check![0].avoidNumbersOf ?? ''}`
+      const left = live.filter(d => !repeatsNumbers(`Work out 0.${d}<sup>2</sup>`, avoid))
+      for (const d of [a, b, Math.round(Math.sqrt(h))]) expect(left).not.toContain(d)
+      expect(left.length).toBeGreaterThanOrEqual(2)
+    }
   })
 })

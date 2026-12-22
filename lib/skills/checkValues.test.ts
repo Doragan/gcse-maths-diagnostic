@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { numbersIn, repeatsNumbers } from './checkValues'
+import { drawFresh, numbersIn, repeatsNumbers } from './checkValues'
 
 describe('numbersIn', () => {
   it('reads pounds, pence, decimals and thousands out of text and HTML', () => {
@@ -41,5 +41,34 @@ describe('repeatsNumbers', () => {
 
   it('matches £4.20 with £4.2, and 1,100 with 1100', () => {
     expect(repeatsNumbers('£4.2 for 1100 g', 'It costs £4.20 for 1,100 g.')).toBe(true)
+  })
+})
+
+describe('a root sign', () => {
+  it('reads ∛ as the 3 the bank writes on its root, so ∛27 repeats <mroot> 27 and 3 (2026-12-21)', () => {
+    expect(numbersIn('∛27')).toEqual([3, 27])
+    const check = '<p>Work out <math><mroot><mn>27</mn><mn>3</mn></mroot></math></p>'
+    expect(repeatsNumbers(check, 'Ravi works out ∛27')).toBe(true)
+    expect(repeatsNumbers(check, 'Ravi works out ∛216')).toBe(false)
+  })
+})
+
+describe('drawFresh', () => {
+  const cubes = ['∛27', '∛216', '∛729', '∛1728'].map(q => ({ question: q }))
+  /** Hands out the draws in order, round and round. */
+  const inTurn = (from = 0) => { let k = from; return () => cubes[k++ % cubes.length] }
+
+  it('skips a draw that repeats any one of the texts to avoid', () => {
+    expect(drawFresh(inTurn(), ['the cubes: ∛27 ∛216']).question).toBe('∛729')
+    // "Try another": the question just shown is one of them.
+    expect(drawFresh(inTurn(), [null, '∛27']).question).toBe('∛216')
+  })
+
+  it('takes the first draw when nothing is to be avoided', () => {
+    expect(drawFresh(inTurn(2), [undefined, null]).question).toBe('∛729')
+  })
+
+  it('settles for a repeat once every draw has been refused', () => {
+    expect(drawFresh(() => cubes[0], ['∛27']).question).toBe('∛27')
   })
 })

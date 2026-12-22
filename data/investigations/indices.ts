@@ -95,6 +95,8 @@ function stagePowers(p: Params): Stage {
   const smallBiggerPower = (ab > ba ? a : b) > (ab > ba ? b : a)
   const ladder = ladderFor(a)
   const lb = ladder.base
+  /** The second ladder: 3 after 2, and 2 after 3. */
+  const other = ladderFor(lb === 2 ? 3 : 2)
   const [c, k, n] = S1_OWN[p.s1]
   const writeAsPower: Block = {
     kind: 'solve',
@@ -180,6 +182,15 @@ function stagePowers(p: Params): Stage {
         up: ladder.up,
         down: [1, 0],
       },
+      // The same rule on another number, to show it was not something about ${lb} (review, 2026-12-21).
+      {
+        kind: 'ladder',
+        label: 'Another number',
+        intro: `Does the same work for another number? Here are the powers of ${other.base}. Work each row out.`,
+        base: other.base,
+        up: other.up,
+        down: [1, 0],
+      },
       writeAsPower,
       one,
     ],
@@ -210,7 +221,8 @@ function stagePowers(p: Params): Stage {
       because: `${pow(lb, 4)} is ${times(lb, 4)}: four ${lb}s. That is ${pow(lb, 3)}, three of them, with one more ${lb} `
         + `on the end: ${lb ** 3} × ${lb} = ${lb ** 4}. A power is never the number times the power, except by `
         + `chance: 2² = 2 × 2 is 2 doubled as well. Going down divides by ${lb}, and the ladder does not stop at `
-        + `${pow(lb, 0)} = 1: below it are the negative powers, in the fractional and negative indices lesson (Higher).`,
+        + `${pow(lb, 0)} = 1: below it are the negative powers. They come later, once you are sure of everything in `
+        + 'this lesson, in the fractional and negative indices lesson (Higher).',
     },
     // Where the ladder goes next (2026-12-21): in the because, not the ask, so the prediction stays one question.
     links: [{ text: 'the fractional and negative indices lesson', skillId: 'fractional_and_negative_indices' }],
@@ -314,8 +326,8 @@ function stageSquares(p: Params): Stage {
     observe: { headers: ['tiles', 'a square?', 'tiles along a side'] },
     conclude: {
       // What you get, rather than what it is (review, 2026-12-21); the cube rule says it the same way.
-      sentence: ['A square number is what you get when you multiply a whole number ', '. Its square root is the number '
-        + 'that ', '.'],
+      sentence: ['A square number is what you get when you multiply a whole number ', '. Its square root is what you ',
+        ' to get the square number.'],
       slots: [
         {
           options: ['by itself', 'by 2'],
@@ -327,7 +339,7 @@ function stageSquares(p: Params): Stage {
           misconception: ['', 'power_confused_with_multiply'],
         },
         {
-          options: ['multiplies by itself to make it', 'is half of it'],
+          options: ['multiply by itself', 'halve'],
           correct: 0,
           diagnosis: [
             '',
@@ -437,7 +449,10 @@ function stageCubes(p: Params): Stage {
       line: `${pow(b, 3)} = ${times(b, 3)} = ${b ** 3}`,
       ask: { kind: 'type' as const, before: `${pow(b, 3)} = ${times(b, 3)} = `, answer: b ** 3, after: '', wrong: cubeWrong(b) },
     })),
-    after: `Those are the cube numbers: 1, ${CUBES_TYPED.map(b => b ** 3).join(', ')}.`,
+    // How fast they climb (review, 2026-12-21), against the squares of the section before.
+    after: `Those are the cube numbers: 1, ${CUBES_TYPED.map(b => b ** 3).join(', ')}. They climb far faster than the `
+      + `square numbers, 1, ${CUBES_TYPED.map(b => b * b).join(', ')}: each edge one longer adds a whole layer, and `
+      + 'every layer is bigger than the last. 10³ is already 1000.',
   }
   const ravi: Block = {
     kind: 'mistake',
@@ -526,7 +541,7 @@ function stageCubes(p: Params): Stage {
     blocks: [build, ravi, own],
     conclude: {
       sentence: ['A cube number is what you get when you multiply a whole number ', '. The cube root of a number is '
-        + 'the number that ', '.'],
+        + 'what you ', ' to get that number.'],
       slots: [
         {
           options: ['by itself, then by itself again', 'by 3'],
@@ -539,7 +554,8 @@ function stageCubes(p: Params): Stage {
           misconception: ['', 'power_confused_with_multiply'],
         },
         {
-          options: ['makes it when three of it multiply', 'is a third of it'],
+          // Not "it" for both the cube and its root (review, 2026-12-21), and short enough for a phone.
+          options: ['multiply by itself, then by itself again', 'divide by 3'],
           correct: 0,
           diagnosis: [
             '',
@@ -554,7 +570,8 @@ function stageCubes(p: Params): Stage {
     naming: {
       term: 'cubed, and the cube root',
       means: `${times(s, 3)} is written ${pow(s, 3)} and said "${s} cubed", because it builds a cube. ∛${s ** 3} = ${s} `
-        + `is said "the cube root of ${s ** 3}": the small 3 on the root sign tells you how many multiply.`,
+        + `is said "the cube root of ${s ** 3}": the small 3 on the root sign tells you how many multiply. Cube `
+        + 'numbers grow fast: 10² is 100, but 10³ is 1000.',
       elsewhere: 'A sugar cube or a dice is a cube: six square faces, every edge the same length.',
       onThePaper: '"Write down a cube number between 20 and 100", "Work out ∛64", or "The cube root of a number is '
         + '4. What is the number?"',
@@ -562,6 +579,10 @@ function stageCubes(p: Params): Stage {
     check: [{
       questionId: Q_CUBE_ROOT,
       because: 'A cube root, asked straight. Its traps divide by 3, halve, multiply by 3, or square.',
+      // The cube roots this section asks — Ravi's and the student's own — so the check is not one of them
+      // again. Not the cubes typed to 5³: they are the list the check tests, and the live question draws
+      // from 27, 64, 125 and 1000, so avoiding all of them would leave only ∛1000 (2026-12-21).
+      avoidNumbersOf: [R, O].map(c => `∛${c}`).join(' '),
     }],
   }
 }
@@ -692,7 +713,9 @@ function stageDecimals(p: Params): Stage {
         options: [`Bigger than ${x}`, `Smaller than ${x}`, `The same as ${x}`],
         correct: 1,
         wrong: [
-          `Squaring a whole number makes it bigger: 3² = 9. ${x} is less than 1.`,
+          `Squaring a whole number makes it bigger, as 3² = 9 does. But multiplying by a number less than 1 makes `
+            + `a number smaller, and ${x}² is ${x} × ${x}: ${x} multiplied by ${x}, which is less than 1. So squaring a `
+            + 'number less than 1 makes it smaller too.',
           '',
           'Only 0 and 1 stay the same when they are squared.',
         ],
@@ -754,13 +777,17 @@ function stageDecimals(p: Params): Stage {
         },
       ],
       because: `${x} × ${x} is ${x} of ${x}: a part of a part, so it is less than either. In the picture, a ${a} by ${a} `
-        + `corner of the 1 by 1 square is ${a * a} of its 100 small squares. A side more than 1 is more than the whole, `
-        + 'and squaring it makes it bigger.',
+        + `corner of the 1 by 1 square is ${a * a} of its 100 small squares. It works like multiplying by a fraction: `
+        + `× ${x} is × {${a}/10}, ${a} tenths of the number, just as × {1/2} takes half of it. A side more than 1 is `
+        + 'more than the whole, and squaring it makes it bigger.',
     },
     check: [{
       questionId: Q_DECIMAL_SQUARE,
       because: 'A one-place decimal squared. Its traps put the point back one place only, double, leave the point '
         + 'out, or go a place too far.',
+      // Not the decimal the student just squared, nor the one whose square the root showed (0.9 × 0.9 = 0.81):
+      // the check drew 0.6² right after Your turn's 0.6² (review, 2026-12-21).
+      avoidNumbersOf: `${y}² ${num(rootDecimal)}²`,
     }],
   }
 }
