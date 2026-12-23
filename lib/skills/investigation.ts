@@ -804,7 +804,7 @@ function sectionFacts(inv: Investigation): SectionFacts {
         if (b.kind === 'solve') {
           for (const s of b.steps) {
             if (s.ask?.kind === 'choose') s.ask.wrong.forEach(w => claim(w.misconception))
-            if (s.ask?.kind === 'type') s.ask.wrong?.forEach(w => claim(w.misconception))
+            if (s.ask?.kind === 'type' || s.ask?.kind === 'draw') s.ask.wrong?.forEach(w => claim(w.misconception))
           }
         } else if (b.kind === 'machine') {
           for (const ws of [...b.wrongBoxes, ...b.wrongValues]) ws.forEach(w => claim(w.misconception))

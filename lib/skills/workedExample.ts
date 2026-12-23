@@ -37,6 +37,11 @@ export function shareAsked(block: WorkedBlock): number {
 /**
  * The question on its own: one answer to type, and no line given, no choices
  * and no picture to lean on. What the student does in the exam.
+ *
+ * A `figure` is a picture of the WORKING, which fills in as the lines go in, so
+ * it is help. A `chart` is part of the question, the same from start to finish,
+ * as the paper prints it: a question about a chart cannot be asked without one
+ * (simple charts, 2026-12-23).
  */
 export function unscaffolded(block: WorkedBlock): boolean {
   return block.kind === 'solve' && block.steps.length === 1 && block.steps[0].ask?.kind === 'type'

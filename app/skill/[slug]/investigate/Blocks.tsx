@@ -9,7 +9,10 @@ import {
 } from '../../../../lib/skills/investigation'
 import { typedReply, wantsSquareKey } from '../../../../lib/skills/typedExpression'
 import { boxes } from '../../../../lib/skills/standardForm'
-import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
+import { drawReply } from '../../../../lib/skills/barDrawing'
+import { figureWidth } from '../../../../lib/skills/figureWidth'
+import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
+import { colors, font, radius, primaryButton, secondaryButton, SITE_NAV_HEIGHT } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
 import { solutionOf } from '../../../../lib/skills/equationLines'
@@ -73,6 +76,8 @@ export type BlockState = {
   noteRight: boolean
   /** Machine: the operation picked for the box in hand, '' until one is. */
   op: string
+  /** Solve: the bar drawn at a 'draw' step, before it is checked. */
+  drawn: GridPoint[]
 }
 
 /** The ratio table's new column as the student fills it in. */
@@ -114,6 +119,7 @@ export const blankBlock = (block: Block): BlockState => ({
   note: '',
   noteRight: false,
   op: '',
+  drawn: [],
 })
 
 /** One move, for the page's events: which step, whether it was right, and the tag it carries. */
@@ -1056,10 +1062,19 @@ function NotThat({ text, prose, styles }: { text: string; prose: Props['prose'];
   )
 }
 
+/** A picture inside the working: a figure moving on with it, or the question's own chart. */
+function Picture({ grid }: { grid: RenderedGrid }) {
+  return (
+    <figure style={{ ...own.figure, margin: '2px auto 4px', maxWidth: `${figureWidth(grid)}px` }}>
+      <GridCanvas grid={grid} value={[]} readOnly />
+    </figure>
+  )
+}
+
 function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = 'line' }: Omit<Props, 'n'> & { block: Extract<Block, { kind: 'solve' }> }) {
   const step = block.steps[state.at]
   const done = state.at >= block.steps.length
-  const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0 })
+  const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0, drawn: [] })
 
   const typedRef = useRef<HTMLInputElement>(null)
 
@@ -1078,6 +1093,24 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
     if (r.right) advance()
     else update({ said: r.why, misses: state.misses + 1 })
   }
+
+  // A bar drawn on the chart, marked in lib/skills/barDrawing.ts. Nothing drawn
+  // is said so, and is not counted as a try.
+  const draw = step?.ask?.kind === 'draw' ? step.ask : null
+  function submitDrawn() {
+    if (!step || !draw) return
+    const r = drawReply(draw, step.move, state.drawn)
+    if (r.counted) onMove({ step: state.at + 1, correct: r.right, misconception: r.misconception || null })
+    if (r.right) advance()
+    else update({ said: r.why, misses: state.misses + (r.counted ? 1 : 0) })
+  }
+  // The chart to draw on is above the lines that worked its bar out, which on
+  // a phone may have pushed it off the top.
+  const drawRef = useRef<HTMLElement>(null)
+  const drawing = draw !== null
+  useEffect(() => {
+    if (drawing) drawRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [drawing])
 
   /** The ² key: a phone has no ^ to hand, so the square goes in where the cursor is. */
   function typeSquare() {
@@ -1126,9 +1159,12 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
             the card, the picture and the working read as two things, and it
             took a moment to see they were one process (review, 2026-12-15).
             Under the question it stays put while the lines grow below it. */}
-        {block.figure && (
-          <figure style={own.figure}>
-            <GridCanvas grid={block.figure(Math.min(state.at, block.steps.length))} value={[]} readOnly />
+        {block.figure && !draw && <Picture grid={block.figure(Math.min(state.at, block.steps.length))} />}
+        {block.chart && <Picture grid={block.chart} />}
+        {/* The bar is drawn on the chart itself, where the picture was. */}
+        {draw && (
+          <figure ref={drawRef} style={{ ...own.figure, ...own.drawOn, maxWidth: `${figureWidth(draw.grid)}px` }}>
+            <GridCanvas grid={draw.grid} value={state.drawn} onChange={drawn => update({ drawn })} readsScale />
           </figure>
         )}
         {block.steps.slice(0, state.at).map((s, k) => (
@@ -1137,6 +1173,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
               <div style={own.exampleBreak}>
                 <p style={own.exampleLabel}>{`Example ${1 + block.steps.slice(0, k + 1).filter(x => x.opens !== undefined).length}`}</p>
                 <Line line={s.opens} prose={prose} emphasis="given" />
+                {s.opensFigure && <Picture grid={s.opensFigure(state.at)} />}
               </div>
             )}
             <Line
@@ -1264,6 +1301,18 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
         </div>
       )}
 
+      {draw && (
+        <>
+          <p style={styles.prompt}>{prose(draw.prompt)}</p>
+          <div style={styles.row}>
+            <button style={{ ...primaryButton, width: 'auto' }} onClick={submitDrawn}>Check</button>
+            {block.showMe && state.misses >= 2 && (
+              <button style={{ ...secondaryButton, width: 'auto' }} onClick={advance}>Show me</button>
+            )}
+          </div>
+        </>
+      )}
+
       {state.said && !done && <NotThat text={state.said} prose={prose} styles={styles} />}
 
       {done && block.after && (
@@ -1283,6 +1332,7 @@ function Mistake({ block, state, update, onMove, prose, styles, stepWord = 'line
     <>
       <div style={own.working}>
         <Line line={block.start} prose={prose} emphasis="given" />
+        {block.chart && <Picture grid={block.chart} />}
         {block.lines.map((l: WorkingLine, k) => (
           state.found ? (
             <Line key={k} line={l.line} move={l.move} prose={prose} emphasis={k === block.wrongAt ? 'slip' : undefined} />
@@ -1508,6 +1558,8 @@ const own: Record<string, CSSProperties> = {
   bars: { margin: 0, width: '100%', maxWidth: '420px', alignSelf: 'center' },
   /** A solve block's own figure, inside the working card. */
   figure: { margin: '2px 0 4px', width: '100%', maxWidth: '400px', alignSelf: 'center' },
+  /** The chart a bar is drawn on: clear of the site's fixed bar when it is scrolled to. */
+  drawOn: { scrollMarginTop: `calc(${SITE_NAV_HEIGHT} + 12px)` },
   /** The line the figure has just drawn: the bar model's shaded blue, lightly. */
   drawn: { background: '#eff6ff', borderColor: '#bfdbfe' },
   /**

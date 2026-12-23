@@ -86,6 +86,20 @@ describe('the examples fade', () => {
     expect(unscaffolded(slip)).toBe(false)
   })
 
+  it('allows the question its own chart, and still no picture of the working (simple charts, 2026-12-23)', () => {
+    const help = 'the last step still has help: it should be the question on its own'
+    const grid = { background: '', labels: [] }
+    const charted = { ...alone('c'), chart: grid } as unknown as WorkedBlock
+    expect(unscaffolded(charted)).toBe(true)
+    expect(fadingProblems([shown('w'), faded('f'), charted])).toEqual([])
+    // A figure is help, whether or not there is a chart as well.
+    const both = { ...alone('b'), chart: grid, figure: () => grid } as unknown as WorkedBlock
+    expect(unscaffolded(both)).toBe(false)
+    expect(fadingProblems([shown('w'), faded('f'), both])).toContain(help)
+    // And a chart does not make up for the other kinds of help.
+    expect(unscaffolded({ ...theirs('t'), chart: grid } as unknown as WorkedBlock)).toBe(false)
+  })
+
   it('needs a faded example in between', () => {
     expect(fadingProblems([shown('w'), alone('o')]))
       .toContain('no faded example: none asks for some of the lines and shows the rest')
@@ -153,7 +167,8 @@ describe('every worked example', () => {
       })
     }
     expect(problems.slice(0, 20)).toEqual([])
-  })
+    // Every draw of every stop: over 4 of the default 5 seconds in a full run.
+  }, 20_000)
 
   it('puts no numbers in a step\'s instructions: the numbers are the question\'s', () => {
     // Hints with an example number in them have given the answer away before

@@ -624,12 +624,20 @@ export type SolveStep = WorkingLine & {
    * step, nor on a step the student is asked.
    */
   opens?: string
+  /**
+   * With `opens`: the second example's own picture, under its question, moving
+   * on as the block's `figure` does with `at` still counting every line of the
+   * block. One question's bars are marked in one picture and the next one's in
+   * another, beside the lines that read them (simple charts, 2026-12-23).
+   */
+  opensFigure?: (at: number) => RenderedGrid
   ask?:
     | { kind: 'choose'; wrong: readonly WrongLine[] }
     | TypeNumberAsk
     | TypeExpressionAsk
     | TypeClockAsk
     | TypeStandardFormAsk
+    | DrawBarAsk
 }
 
 /** A wrong answer worth naming, with what it did and its misconception ('' where none fits). */
@@ -705,6 +713,21 @@ export type TypeStandardFormAsk = {
   wrong?: readonly NamedWrong<string>[]
 }
 
+/**
+ * A step whose answer is a bar DRAWN on the chart, in place of the picture
+ * above the working (simple charts, 2026-12-23). `grid` is the chart in the
+ * site's own `bars` mode, its one element the bar wanted, and the drawing is
+ * marked by the checker that marks a grid_draw question. Each named wrong one
+ * is a height, in the chart's own units (lib/skills/barDrawing.ts).
+ */
+export type DrawBarAsk = {
+  kind: 'draw'
+  /** Beside the Check button: 'Draw the bar for Thu on the chart'. */
+  prompt: string
+  grid: RenderedGrid
+  wrong?: readonly NamedWrong<number>[]
+}
+
 /** A choice with one right option, a response per wrong one, and their misconceptions. */
 export type BlockChoice = {
   prompt: string
@@ -745,6 +768,13 @@ export type Block =
        */
       figure?: (at: number) => RenderedGrid
       /**
+       * A picture that is part of the QUESTION: the chart to read. One picture,
+       * not one a step, so it cannot fill in with the working, and a question
+       * on its own may have it (lib/skills/workedExample.ts, unscaffolded).
+       * Never beside `figure`, which is help.
+       */
+      chart?: RenderedGrid
+      /**
        * After two wrong tries at a typed step, offer to show the line. A
        * worked-example stop teaches by example: a student stuck on one line
        * is shown it and carries on, as the ladder does (doc 35, §4).
@@ -767,6 +797,8 @@ export type Block =
       intro: string
       start: string
       lines: readonly WorkingLine[]
+      /** The picture the question is about, under it: the chart Jo read. */
+      chart?: RenderedGrid
       /** The index into `lines` of the first line that does not follow. */
       wrongAt: number
       /**
