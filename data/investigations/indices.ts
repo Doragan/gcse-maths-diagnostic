@@ -38,11 +38,12 @@ import {
 /** "Calculate aᵇ", b = 2 or 3 (d1, published). One trap, a × b. */
 const Q_POWER = '5636b618-8d68-4eaa-a290-9eb94d4c4376'
 /**
- * "Work out aᵇ" with b from 4 to 8 (d2, DRAFT — scripts/draft-indices.ts, A).
- * Its traps multiply, swap the two numbers, stop a factor short or go one over,
- * or add.
+ * "Work out aᵇ": 11² to 15², or 2³ to 5³ (d2, published). It asked for 2⁷, 5⁴ and
+ * the like until the user kept it to squares up to 15 and cubes up to 5
+ * (2026-12-23). Its traps multiply, stop a factor short, add, square the 10 and
+ * the units apart, or cube one factor too far.
  */
-const Q_BIGGER_POWER = 'af8ebb07-d041-44de-8af6-aecb5a87224e'
+const Q_SQUARE_OR_CUBE = 'af8ebb07-d041-44de-8af6-aecb5a87224e'
 /** "Work out √n", a three-digit square (d2, DRAFT — B). Its traps halve, go negative, square, or quarter. */
 const Q_SQUARE_ROOT = 'c9a59ac7-1228-45b3-ab73-aad3eb2338f7'
 /** "Work out ∛n" (d3, DRAFT — C). Its traps divide by 3, halve, multiply by 3, or square. */
@@ -242,11 +243,15 @@ function stagePowers(p: Params): Stage {
       {
         questionId: Q_POWER,
         because: 'aᵇ with b = 2 or 3, asked straight. Its trap multiplies the base by the power.',
+        // Nor 3² or 3³, which the ladder of 3s has just worked out.
+        avoidNumbersOf: '3² 3³',
       },
       {
-        questionId: Q_BIGGER_POWER,
-        because: 'aᵇ with a bigger power, 4 to 8. Its traps multiply, swap the two numbers, stop a factor short or '
-          + 'go one over, or add.',
+        questionId: Q_SQUARE_OR_CUBE,
+        because: 'A square past 10 × 10, or a small cube. Its traps multiply, stop a factor short, add, or square '
+          + 'the 10 and the units apart.',
+        // The two ladders always show 2³ and 3³ worked out.
+        avoidNumbersOf: '2³ 3³',
       },
     ],
   }

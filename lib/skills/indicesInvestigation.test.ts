@@ -586,3 +586,20 @@ describe('review round 4 (2026-12-22)', () => {
     expectNone(problems)
   })
 })
+
+describe('the square-or-cube check in section 1 (2026-12-23)', () => {
+  it('keeps off the cubes the ladders show and the powers in the ask, and leaves plenty', () => {
+    // The live check's draws, as published on 2026-12-23: squares to 15², cubes to 5³.
+    const live = [[11, 2], [12, 2], [13, 2], [14, 2], [15, 2], [2, 3], [3, 3], [4, 3], [5, 3]]
+    for (const s of stages(0)) {
+      const check = s.check!.find(c => c.questionId === 'af8ebb07-d041-44de-8af6-aecb5a87224e')!
+      const left = live.filter(([a, b]) => !repeatsNumbers(`Work out ${a}<sup>${b}</sup>`, `${s.ask} ${check.avoidNumbersOf}`))
+      for (const gone of ['2^3', '3^3']) expect(left.map(l => l.join('^'))).not.toContain(gone)
+      expect(left.length).toBeGreaterThanOrEqual(6)
+      // The older check, aᵇ with a from 3 to 10 and b 2 or 3: not 3² or 3³ either.
+      const older = s.check!.find(c => c.questionId === '5636b618-8d68-4eaa-a290-9eb94d4c4376')!
+      for (const b of [2, 3]) expect(repeatsNumbers(`Calculate <strong>3<sup>${b}</sup></strong>`, `${s.ask} ${older.avoidNumbersOf}`)).toBe(true)
+      expect(repeatsNumbers('Calculate <strong>7<sup>2</sup></strong>', `${s.ask} ${older.avoidNumbersOf}`)).toBe(false)
+    }
+  })
+})
