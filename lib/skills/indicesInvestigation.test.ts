@@ -464,8 +464,8 @@ describe('the checks', () => {
     ]) expect(checks.has(id) || id in (inv.questionSections ?? {})).toBe(true)
   })
 
-  it('is marked under construction', () => {
-    expect(inv.underConstruction).toBeTruthy()
+  it('is finished: the under-construction notice is off (the user, 2026-12-23)', () => {
+    expect(inv.underConstruction).toBeUndefined()
   })
 })
 
@@ -600,6 +600,23 @@ describe('the square-or-cube check in section 1 (2026-12-23)', () => {
       const older = s.check!.find(c => c.questionId === '5636b618-8d68-4eaa-a290-9eb94d4c4376')!
       for (const b of [2, 3]) expect(repeatsNumbers(`Calculate <strong>3<sup>${b}</sup></strong>`, `${s.ask} ${older.avoidNumbersOf}`)).toBe(true)
       expect(repeatsNumbers('Calculate <strong>7<sup>2</sup></strong>', `${s.ask} ${older.avoidNumbersOf}`)).toBe(false)
+    }
+  })
+})
+
+describe('review round 5 (2026-12-23)', () => {
+  it('says on section 4\'s picture that each small square is 1/100, for every side', () => {
+    for (let t = 1; t <= 20; t++) {
+      expect(hundredthsGrid(t / 10).labels!.filter(l => l.text === 'Each small square is 1/100')).toHaveLength(1)
+    }
+  })
+
+  it('says everything under a root sign is rooted together, and answers "separately" with Jo\'s slip', () => {
+    for (const s of stages(4)) {
+      const { sentence, slots } = s.conclude!
+      expect(`${sentence[2]}${slots[2].options[slots[2].correct]}${sentence[3]}`)
+        .toBe('. A root sign over more than one thing means everything under it needs to be rooted together.')
+      expect(slots[2].diagnosis[1]).toMatch(/^Separately is what Jo did/)
     }
   })
 })

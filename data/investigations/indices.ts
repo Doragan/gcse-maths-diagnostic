@@ -948,7 +948,8 @@ function stagePowersFirst(p: Params): Stage {
     blocks: [negative, jo],
     conclude: {
       sentence: ['A power is worked out ', ' a multiply or a take-away beside it. A negative number squared is ',
-        '. A root sign covers ', '.'],
+        // The user's own words for the last part (review, 2026-12-23).
+        '. A root sign over more than one thing means everything under it needs to be rooted ', '.'],
       slots: [
         {
           options: ['before', 'after'],
@@ -970,11 +971,11 @@ function stagePowersFirst(p: Params): Stage {
           misconception: ['', 'sign_error'],
         },
         {
-          options: ['everything under it', 'only the first number under it'],
+          options: ['together', 'separately'],
           correct: 0,
           diagnosis: [
             '',
-            `Then √(${X} − ${Y}) would be √${X} − ${Y} = ${String(x - Y).replace('-', '−')}. The root covers all of `
+            `Separately is what Jo did: √${X} − √${Y} = ${x} − ${y} = ${x - y}. The root sign covers all of `
               + `${X} − ${Y}, so the take-away comes first: √${X - Y} = ${z}.`,
           ],
           misconception: ['', 'steps_in_wrong_order'],
@@ -999,7 +1000,6 @@ export const indicesInvestigation: Investigation = {
   skillId: 'indices',
   title: 'Indices',
   invite: 'you decide which of two powers is bigger, lay tiles into squares, build cubes, and square a decimal.',
-  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
     lead: 'A power, or index, says how many of a number multiply together: 5² is 5 × 5, and 2³ is 2 × 2 × 2. '
       + 'Every paper asks a few short questions on it: work out a power, a square or cube root, pick out a square '

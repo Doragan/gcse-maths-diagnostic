@@ -188,10 +188,12 @@ export function cubeGrid(side: number): RenderedGrid {
 // ─── A square ruled in hundredths ────────────────────────────────────────────
 
 /** The hundredths figure's frame, and how many axis units one unit of length is. */
-export const HUNDREDTHS_FRAME = { w: 12, h: 12.5 } as const
+export const HUNDREDTHS_FRAME = { w: 12, h: 13.5 } as const
 const UNIT = 5
 /** The axes the hundredths figure is drawn on, for its stage. */
 export const hundredthsAxes = () => frame(HUNDREDTHS_FRAME.w, HUNDREDTHS_FRAME.h)
+/** The line over the picture that says what each small square of it is worth. */
+export const SMALL_SQUARE = 'Each small square is 1/100'
 /** The longest side the figure draws. */
 export const HUNDREDTHS_MAX = 2
 
@@ -238,5 +240,7 @@ export function hundredthsGrid(side: number): RenderedGrid {
   labels.push({ x: r4(x0 + UNIT), y: r4(y0 + UNIT), text: '1 by 1', dx: 4, dy: -6 })
   const area = `${sideText} × ${sideText} = ${sq} hundredths = ${num(sq / 100)}`
   labels.push({ x: fitLabel(w / 2, area, axes.x), y: r4(y0 + span), text: area, dy: -10, appear: 0.9 })
+  // What one small square stands for, on the picture from the start (review, 2026-12-23).
+  labels.push({ x: fitLabel(w / 2, SMALL_SQUARE, axes.x), y: r4(y0 + span), text: SMALL_SQUARE, dy: -30 })
   return figure(axes, parts, labels)
 }
