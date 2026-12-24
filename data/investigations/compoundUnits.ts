@@ -576,8 +576,9 @@ function stageEachHour(p: Params): Stage {
       term: 'the unit tells you the formula',
       means: 'km/h means kilometres ÷ hours — a distance divided by a time. So a speed in km/h '
         + 'is distance ÷ time. If you forget the formula, read it off the unit.',
-      elsewhere: 'It works for every compound unit. Density in g/cm³ is grams ÷ cm³, so density '
-        + '= mass ÷ volume. A price in £/kg is pounds ÷ kilograms. And it works backwards to '
+      // Density left out: the check right under this card is a density, with a note saying it
+      // has not been shown yet (review, 2026-12-24).
+      elsewhere: 'It works for every compound unit. A price in £/kg is pounds ÷ kilograms. And it works backwards to '
         + 'check an answer: km/h × hours leaves km, so speed × time gives a distance.',
       onThePaper: 'A car travels 150 miles in 3 hours. Work out its average speed in miles per '
         + 'hour.',

@@ -87,6 +87,16 @@ export function expressionReply(ask: TypeExpressionAsk, move: string, typed: str
   const notation = numberAfterLetter(typed, wantsSquareKey(ask))
   if (notation) return { right: false, why: notation, misconception: '', counted: false }
   if (sameAlgebraicValue(normalise(typed), normalise(ask.answer))) {
+    // A bracket, as 2(5x + 3y) for a perimeter: its like terms are collected,
+    // so "collect the like terms" was untrue (review, 2026-12-24).
+    if (/[()]/.test(typed)) {
+      return {
+        right: false,
+        why: `${shownAs(typed)} has the right value, but the question wants it without brackets: multiply the bracket out.`,
+        misconception: '',
+        counted: true,
+      }
+    }
     return {
       right: false,
       why: `${shownAs(typed)} has the right value, but it is not simplified yet. `

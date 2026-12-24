@@ -358,9 +358,10 @@ export const S1 = [[5, 8, 4], [4, 10, 5], [5, 9, 3], [3, 10, 6]] as const
 /**
  * Section 2: [workers, days, deadline]. The workers needed never come out
  * whole, and always end in less than .5 — so rounding as usual rounds down,
- * and is wrong.
+ * and is wrong. No job is one section 2's check draws (36 and 60 were): a deadline the student's table
+ * has tried would hold the check's answer (review, 2026-12-24).
  */
-export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
+export const S2 = [[3, 14, 8], [3, 16, 9], [2, 15, 7], [6, 9, 13]] as const
 /**
  * Section 3: [painters, days to paint the school, its classrooms, painters
  * wanted]. One sentence, two questions: the days for the whole school (the job
@@ -377,8 +378,12 @@ export const S2 = [[4, 9, 5], [3, 16, 9], [2, 15, 7], [4, 15, 11]] as const
 export const S3 = [[4, 10, 16, 5], [4, 6, 12, 3], [5, 12, 15, 6], [5, 8, 15, 4]] as const
 /** Section 3's mistake: [pumps, hours, pumps wanted]. */
 export const JO = [[4, 9, 3], [5, 4, 2], [2, 9, 3], [5, 6, 4]] as const
-/** Section 4: the number every pair multiplies to. */
-export const S4 = [24, 36, 48, 60] as const
+/**
+ * Section 4: the number every pair multiplies to, a multiple of 12 so y drops by whole numbers from x = 1 to 4.
+ * None is a curve section 4's check draws (all four were): with x = 6 tried at k = 24, the table held the
+ * answer to "When x = 2, y = 12. Find y when x = 6" (review, 2026-12-24).
+ */
+export const S4 = [72, 84, 96, 120] as const
 
 /** The most workers a section 1 or 2 figure draws a row for. */
 export const MOST_WORKERS = 12
@@ -853,8 +858,10 @@ function stageTell(p: Params): Stage {
       term: 'direct proportion',
       means: 'The other kind: two amounts that grow together, so one ÷ the other is always the same, like the '
         + '"classrooms ÷ painters" column in your table. Inverse proportion is its opposite, with the product fixed instead.',
+      // Not workers and days, speed and time, or painters: those are the check's own right answers,
+      // just under this card (review, 2026-12-24).
       elsewhere: 'Prices, recipes and maps are direct proportion. Inverse proportion turns up wherever something '
-        + 'fixed is shared out: a bill and the people paying it, workers and days, speed and the time for one journey.',
+        + 'fixed is shared out: a bill and the people paying it, or a prize split among the winners.',
       onThePaper: 'A tick-box often asks which statement is true, or whether a new answer is more or less than an '
         + 'old one. Double one amount in your head, and see which way the other goes.',
     },
