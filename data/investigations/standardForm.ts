@@ -1,0 +1,1250 @@
+import type { Block, Investigation, NamedWrong, Params, Stage, WrongLine } from './types'
+import {
+  inRange, numberText, ordinaryText, readDecimal, sfText, sup, timesTen, type Exact,
+} from '../../lib/skills/standardForm'
+import { joinInputs, splitInputs } from '../../lib/skills/investigation'
+import { addPieces, blocks, comparePieces } from '../../lib/skills/standardFormFigures'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Standard form — the fourteenth investigation (design approved 2026-12-22).
+//
+// The first lesson on a skill that already has a worked example, which stays:
+// the lesson is what standard form IS and why it works, and the worked example
+// is how to convert, multiply and divide, line by line. The lesson opens first
+// and hands on to it (lib/skills/skillEntry.ts, `followOnFor`).
+//
+// One idea runs through it: the power is the SIZE of the piece, and the first
+// number is HOW MANY pieces you have.
+//
+//   1. What it is — the topic stands apart from the rest of the course, so it
+//      starts from why anyone would want it (review, 2026-12-22): two planets'
+//      distances with no gaps, which nobody can compare at a glance. Then one
+//      number written with every power, of which only one is "standard"; the
+//      words that already do the same job, 4.5 billion; and a calculator.
+//   2. Small numbers — the ladder of 10s on down past 10⁰, signed off in the
+//      Higher indices lesson. A negative power is a small number, not a
+//      negative one.
+//   3. Bigger or smaller — the power decides, since ten small pieces make one
+//      of the next size and the first number is always less than 10.
+//   4. Adding — only pieces of the same size can be counted together.
+//   5. Multiplying — every block in the answer is the same size, whatever the
+//      two powers were. That is why multiplying needs no matching.
+//
+// Adding and ordering are taught nowhere else on the site, and are 23 of the
+// 120 marks coded on the skill.
+//
+// "First number", not "front number": the worked example's own words.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Section checks ──────────────────────────────────────────────────────────
+
+/** "Write a000 in standard form" (d2, published). */
+const Q_BIG = '0270e0be-ffc7-4505-bb47-5904ec89ee1d'
+/** "Write 0.000a in standard form" (d2, published). */
+const Q_SMALL = 'bb6a2963-f67c-4042-9365-9834c8efe025'
+/** Four numbers in order, positive and negative powers (d3, DRAFT). Its traps ignore the signs, or go by the first numbers. */
+const Q_ORDER = '95394239-96e4-4c4b-a569-a2f7a96028c1'
+/** Four in order, two with equal powers and one an ordinary decimal (d4, DRAFT). */
+const Q_ORDER_MIXED = '83c724d8-1f30-42a5-8906-6fc503b5c02e'
+/** Add two, their powers one apart (d3, DRAFT). Its traps add the first numbers as they stand. */
+const Q_ADD = '4dd9006d-df3b-45c6-b170-04cf68ec4f7b'
+/** Add two with negative powers, passing 10 (d4, DRAFT). */
+const Q_ADD_NEGATIVE = 'db6cd8f7-35c5-430e-a684-c88e7c99ce39'
+/** Multiply two, the first number passing 10 (d3, DRAFT). */
+const Q_MULTIPLY = '9dc18c05-9099-4328-b687-f93cfd2c1374'
+/** Add an ordinary number to one in standard form, as the papers ask it (d3, DRAFT): the handover. */
+const Q_HANDOVER = '86e4cbc6-cffd-4646-b34f-1d0c0c25791a'
+
+/** Standard form to an ordinary number: a positive power (DRAFT), a negative one (DRAFT). */
+const Q_TO_ORDINARY = '4ced4407-5813-4aca-8bc5-8e9c675ab891'
+const Q_TO_ORDINARY_SMALL = 'a42d3333-7c1b-41a8-856e-4d7d4d7d4779'
+/** Multiply, no putting right (DRAFT); and with negative powers (DRAFT). */
+const Q_MULTIPLY_PLAIN = 'a95eebeb-8750-4d9b-8e6c-b46fd4d2acaa'
+const Q_MULTIPLY_NEGATIVE = 'bb0aaaa1-aa19-4507-9ead-185a27cf89cc'
+/** Dividing (all DRAFT): the worked example's to teach. */
+const Q_DIVIDE = '7aedc199-b3d5-4ac8-81a5-40798ede9728'
+const Q_DIVIDE_NEGATIVE = '8d20da9e-f0f4-4307-b17f-b2f1d20522d2'
+const Q_PLANET_MOON = '498bcd60-dd0e-4a63-bf64-81574740340a'
+/** How far light goes in some minutes (exam, published): its hard part is minutes into seconds. */
+const Q_LIGHT = '5eca9cc8-635c-4be6-98b8-afe0164347ed'
+/** Repeated growth, answered in standard form (exam, published): its hard part is the growth. */
+const Q_GROWTH = '92719acd-3362-462b-a594-32dc9d6cd82b'
+
+// ─── Writing numbers ─────────────────────────────────────────────────────────
+
+/** A number in standard form as its two parts: [first number, power]. */
+type Written = readonly [string, number]
+/** The same with a whole first number. */
+type Pieces = readonly [number, number]
+
+const dec = (s: string): Exact => readDecimal(s)!
+/** 7.8 × 10¹¹ as an ordinary number, in threes: 780 000 000 000. */
+export const ord = (first: number | string, power: number): string => ordinaryText(timesTen(dec(String(first)), power))
+/** The same with no gaps at all: 780000000000. */
+const bare = (first: number | string, power: number): string => ord(first, power).replace(/\s/g, '')
+const sf = (first: number | string, power: number): string => sfText(String(first), power)
+/** 10¹¹. */
+const ten = (power: number): string => `10${sup(power)}`
+/** A real minus: −4. */
+const minus = (n: number): string => String(n).replace('-', '−')
+/** (2 × 10⁴). */
+const bracket = (first: number, power: number): string => `(${sf(first, power)})`
+
+/** Any whole number in standard form: 2 600 000 → ['2.6', 6]. */
+export function toStandard(n: number): [string, number] {
+  const e = dec(String(n))
+  const power = e.digits.length - 1 + e.exp
+  return [ordinaryText(timesTen(e, -power)), power]
+}
+/** A whole number written in standard form: 2.6 × 10⁶. */
+const std = (n: number): string => sf(...toStandard(n))
+
+/** a × 10^p, held as a whole number: every one used here is well inside what a number holds exactly. */
+const value = (a: number, p: number): number => a * 10 ** p
+
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+
+// ─── Section 1: what it is, and why ──────────────────────────────────────────
+//
+// Nothing is being worked out: it is a way of WRITING a number, and that is the
+// first thing to land. The planets are A and B until they are answered, or
+// knowing which is further from the Sun would do instead of reading the
+// numbers. The nearer one always starts with the bigger figures, so going by
+// those is wrong on every draw.
+
+/** [nearer, its distance, further, its distance], each [first number, power], in metres (NASA, rounded). */
+export const S1_PLANETS = [
+  ['Jupiter', ['7.8', 11], 'Neptune', ['4.5', 12]],
+  ['Mars', ['2.3', 11], 'Saturn', ['1.4', 12]],
+  ['Jupiter', ['7.8', 11], 'Uranus', ['2.9', 12]],
+  ['Jupiter', ['7.8', 11], 'Saturn', ['1.4', 12]],
+] as const
+
+/** [first number, power]: the number written with every power from 1 to 9. */
+export const S1_NUMBER = [['6.3', 4], ['2.9', 5], ['8.1', 6], ['5.4', 6]] as const
+
+/** [what is said, first number, 'million' or 'billion']. */
+export const S1_WORDS = [
+  ['Algeria covers about 2.4 million square kilometres', '2.4', 'million'],
+  ['The Earth is about 4.5 billion years old', '4.5', 'billion'],
+  ['About 2.8 million people live in Rome', '2.8', 'million'],
+  ['Greenland covers about 2.2 million square kilometres', '2.2', 'million'],
+] as const
+
+/** [a, b]: a million × b million on a calculator, passing 10 so the answer needs standard form. */
+export const S1_CALCULATOR = [[4, 7], [6, 3], [9, 4], [4, 3]] as const
+
+const TOO_BIG = '10 or more'
+const TOO_SMALL = 'less than 1'
+const JUST_RIGHT = 'at least 1 and less than 10'
+
+/** The first number that goes with a power, for the number [first, power]. */
+export const firstFor = ([first, power]: Written, v: number): Exact => timesTen(dec(first), power - v)
+
+/** Which kind of first number a power leaves. */
+export function firstKind(n: Written, v: number): string {
+  const x = firstFor(n, v)
+  return inRange(x) ? JUST_RIGHT : v < n[1] ? TOO_BIG : TOO_SMALL
+}
+
+function stageWhat(p: Params): Stage {
+  const [near, [nf, np], far, [ff, fp]] = S1_PLANETS[p.s1]
+  const [a, b] = [bare(nf, np), bare(ff, fp)]
+  const n: Written = S1_NUMBER[p.s1]
+  const big = ord(...n)
+  const [said, wf, word] = S1_WORDS[p.s1]
+  const wp = word === 'million' ? 6 : 9
+  const [ca, cb] = S1_CALCULATOR[p.s1]
+  const cp = 13
+  const cf = String((ca * cb) / 10)
+  const million = ord(1, 6)
+
+  const words: Block = {
+    kind: 'solve',
+    label: 'You do it already',
+    intro: `Nobody writes out all the zeros in ${ord(wf, wp)}. People say "${wf} ${word}", and the word stands for the zeros. `
+      + 'A power of 10 can stand for them too. The first line is done for you.',
+    start: said,
+    showMe: true,
+    steps: [
+      { move: 'Three 10s multiplied: 10 × 10 × 10', line: `A thousand is 1000 = ${ten(3)}` },
+      {
+        move: 'Each 10 multiplied puts one more zero on the 1',
+        line: `A million is ${million} = 10 to the power 6`,
+        ask: {
+          kind: 'type',
+          before: `A million is ${million} = 10 to the power `,
+          answer: 6,
+          after: '',
+          wrong: [
+            {
+              value: 7,
+              why: `7 is the number of figures in ${million}, the 1 included. The power is how many 10s are multiplied, one `
+                + 'for each zero.',
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+      {
+        move: 'A billion is a thousand million, so it has three more zeros than a million',
+        line: `A billion is ${ord(1, 9)} = 10 to the power 9`,
+        ask: {
+          kind: 'type',
+          before: `A billion is ${ord(1, 9)} = 10 to the power `,
+          answer: 9,
+          after: '',
+          wrong: [
+            {
+              value: 10,
+              why: `10 is the number of figures in ${ord(1, 9)}, the 1 included. The power is how many 10s are multiplied, `
+                + 'one for each zero.',
+              misconception: 'converted_with_the_wrong_factor',
+            },
+            {
+              value: 12,
+              why: '12 is the power for a million million. A billion is a thousand million.',
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+      {
+        move: `Put the power of 10 where the word ${word} was`,
+        line: `${wf} ${word} = ${wf} × 10 to the power ${wp}`,
+        ask: {
+          kind: 'type',
+          before: `${wf} ${word} = ${wf} × 10 to the power `,
+          answer: wp,
+          after: '',
+          wrong: [
+            {
+              value: wp - 1,
+              why: `${wp - 1} is the number of zeros in ${ord(wf, wp)}. That is what goes with ${wf.replace('.', '')}, not `
+                + `with ${wf}: here ${wf} is multiplied by a whole ${word}.`,
+              misconception: 'converted_with_the_wrong_factor',
+            },
+            {
+              value: wp === 6 ? 9 : 6,
+              why: `${wp === 6 ? 9 : 6} is the power for a ${wp === 6 ? 'billion' : 'million'}. This one is a ${word}.`,
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+    ],
+    after: `${wf} ${word} is ${sf(wf, wp)}. Read it the same way: the power says what size, and the first number says how `
+      + 'many of them.',
+  }
+
+  const calculator: Block = {
+    kind: 'compare',
+    label: 'Read a calculator',
+    intro: `Work out ${ca} million × ${cb} million on a calculator and the answer is too long for the screen. So it shows `
+      + `${cf}×10${sup(cp)} instead, and some show ${cf}E${cp}.`,
+    start: `${ord(ca, 6)} × ${ord(cb, 6)}`,
+    methods: [
+      {
+        name: 'By hand',
+        lines: [
+          { move: 'The figures', line: `${ca} × ${cb} = ${ca * cb}` },
+          { move: 'A million × a million', line: ord(1, 12) },
+          { move: 'Together', line: ord(ca * cb, 12) },
+        ],
+      },
+      { name: 'On a calculator', lines: [{ move: 'What the screen says', line: `${cf}×10${sup(cp)}` }] },
+    ],
+    question: {
+      prompt: `What does ${cf}×10${sup(cp)} mean?`,
+      options: [
+        `${cf} × ${ord(1, cp)}, the same answer as by hand`,
+        `${cf} to the power ${cp}`,
+        `${cf} × 10 × ${cp}`,
+      ],
+      correct: 0,
+      wrong: [
+        '',
+        `The small ${cp} is on the 10, not on the ${cf}. Only the 10 is raised to a power.`,
+        `That comes to ${numberText(+(Number(cf) * 10 * cp).toFixed(4))}, far too small. The ${cp} is a power: how many 10s are multiplied.`,
+      ],
+      misconception: ['', '', 'power_confused_with_multiply'],
+    },
+    explain: [
+      `${ten(cp)} is ${ord(1, cp)}, a 1 with ${cp} zeros.`,
+      `${cf} × ${ord(1, cp)} = ${ord(cf, cp)}, which is what the working by hand came to.`,
+      'The E on some screens stands for "× 10 to the power".',
+    ],
+  }
+
+  return {
+    title: 'What it is, and why',
+    intro: 'Standard form is a way of writing a number. There is no sum to do: it is the number you started with, written '
+      + 'to be easier to read. This section is about why anyone would want that.',
+    ask: 'Here is how far two planets are from the Sun, in metres. Without gaps, they are not easy to read.',
+    predict: {
+      prompt: 'Which planet is further from the Sun?',
+      on: {
+        kind: 'choice',
+        options: [`Planet B: ${b} m`, `Planet A: ${a} m`, 'They are about the same distance'],
+        correct: 0,
+        wrong: [
+          '',
+          `Planet A's number starts with the bigger figures, ${nf.replace('.', '')} against ${ff.replace('.', '')}, but it has `
+            + 'fewer figures. It is the nearer of the two.',
+          'They look about the same length, but one of them has an extra figure on the end.',
+        ],
+      },
+      right: 'Planet B is further away.',
+      explain: [
+        `Count the figures: ${a} has ${np + 1} and ${b} has ${fp + 1}, so B is the bigger number.`,
+        `Gaps help a little: ${ord(nf, np)} and ${ord(ff, fp)}. There are still a lot of zeros to count.`,
+        `In standard form they are ${sf(nf, np)} and ${sf(ff, fp)}. The zeros have gone, and the ${np} and the ${fp} tell you `
+          + 'the sizes straight away.',
+        `(Planet A is ${near}, and Planet B is ${far}.)`,
+      ],
+    },
+    control: {
+      name: 'the power',
+      prompt: `Now take ${big}. It can be written as a number × a power of 10 in lots of ways. Choose the power, and see what `
+        + 'the first number has to be.',
+      hint: 'Any whole number from 1 to 9.',
+      domain: { min: 1, max: 9, step: 1 },
+      label: v => ten(v),
+      row: v => [`${ordinaryText(firstFor(n, v))} × ${ten(v)}`, firstKind(n, v)],
+      coverage: drawn => {
+        const kinds = drawn.map(v => firstKind(n, v))
+        if (!kinds.includes(TOO_BIG)) return 'Now find a power that needs a first number of 10 or more.'
+        if (!kinds.includes(TOO_SMALL)) return 'Now find a power that needs a first number less than 1.'
+        if (!kinds.includes(JUST_RIGHT)) return 'Is there a power in between, with a first number that is neither?'
+        return null
+      },
+      found: () => `Every row is ${big}. Only one power gives a first number that is ${JUST_RIGHT}: ${sf(...n)}. That is the `
+        + 'one called standard form. "Standard" means the one way everybody has agreed on.',
+    },
+    observe: { headers: [`${big} is`, 'the first number is'] },
+    blocks: [words, calculator],
+    conclude: {
+      sentence: ['A number in standard form is a number that is ', ', times ', '. It is ', '.'],
+      slots: [
+        {
+          options: [JUST_RIGHT, TOO_SMALL, 'whole'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Your table had ${big} with a first number less than 1, and other powers gave other ways. The standard one has a `
+              + 'single figure, not 0, before the point.',
+            `${ordinaryText(firstFor(n, n[1] - 1))} × ${ten(n[1] - 1)} has a whole first number, and it is not the standard way. `
+              + `${sf(...n)} is.`,
+          ],
+          misconception: ['', 'answer_not_in_requested_form', 'answer_not_in_requested_form'],
+        },
+        {
+          options: ['a power of 10', 'a multiple of 10'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Multiples of 10 include 20 and 30. Your table used only 10, 100, 1000 and so on: ${ten(1)}, ${ten(2)}, ${ten(3)}.`,
+          ],
+          misconception: ['', ''],
+        },
+        {
+          options: ['the same number, written another way', 'the number, rounded'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Nothing is rounded: ${sf(...n)} is exactly ${big}.`,
+          ],
+          misconception: ['', ''],
+        },
+      ],
+      because: `Only one first number fits the rule, so everybody writes ${big} the same way. That is what makes two numbers `
+        + 'easy to compare, as the planets were, with no zeros to count and none to miss out. It takes less room, and it is '
+        + 'exact.',
+    },
+    naming: {
+      label: 'Also called',
+      term: 'scientific notation',
+      means: 'Science uses it for anything far bigger or far smaller than we are: distances in space, cells, atoms. You will '
+        + 'use it in GCSE science as well as in maths.',
+      elsewhere: 'A spreadsheet writes 57 000 as 5.7E+04, and a calculator may do the same.',
+      onThePaper: '"Write 72 000 in standard form", or "Write 7.2 × 10⁴ as an ordinary number". Other questions just give '
+        + 'their numbers in it: one about density, say, or about percentages.',
+    },
+    check: [{
+      questionId: Q_BIG,
+      because: 'A number of thousands into standard form, asked straight, so it checks the 1-to-10 rule and the power.',
+      avoidNumbersOf: `${big} ${sf(...n)}`,
+    }],
+  }
+}
+
+// ─── Section 2: small numbers ────────────────────────────────────────────────
+
+/** [what it is, first number, n]: about first × 10⁻ⁿ metres across, or long. The first number is never n, n − 1 or n + 1. */
+export const S2_SMALL = [
+  ['A blood cell', 'across', 8, 6],
+  ['A grain of pollen', 'across', 3, 5],
+  ['One wave of light', 'long', 5, 7],
+  ['A grain of fine sand', 'across', 2, 4],
+] as const
+
+/** A real size, and two that only its power makes wrong, each with what it would be. */
+export const S2_SIZES = [
+  {
+    what: 'The width of a 5p coin', first: '1.8', power: -2, really: '1.8 cm',
+    wrong: [
+      { power: 2, why: 'longer than a football pitch', misconception: 'sign_error' },
+      { power: -6, why: 'far thinner than a hair', misconception: 'converted_with_the_wrong_factor' },
+    ],
+  },
+  {
+    what: 'The length of a sheet of A4 paper', first: '2.97', power: -1, really: '29.7 cm',
+    wrong: [
+      { power: 1, why: 'longer than two buses', misconception: 'sign_error' },
+      { power: -3, why: 'about 3 mm', misconception: 'converted_with_the_wrong_factor' },
+    ],
+  },
+  {
+    what: 'The length of a football pitch', first: '1.05', power: 2, really: 'a bit over 100 m',
+    wrong: [
+      { power: -2, why: 'about 1 cm', misconception: 'sign_error' },
+      { power: 4, why: 'over 10 km', misconception: 'converted_with_the_wrong_factor' },
+    ],
+  },
+  {
+    what: 'The height of Mount Everest', first: '8.8', power: 3, really: 'nearly 9 km',
+    wrong: [
+      { power: -3, why: 'less than 1 cm', misconception: 'sign_error' },
+      { power: 6, why: 'more than half way through the Earth', misconception: 'converted_with_the_wrong_factor' },
+    ],
+  },
+] as const
+
+function stageSmall(p: Params): Stage {
+  const [what, way, a, n] = S2_SMALL[p.s2]
+  const tiny = ord(a, -n)
+  const size = S2_SIZES[p.s2]
+  const real: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'Now write a real one in standard form. The first line is done for you.',
+    start: `${what} is about ${tiny} m ${way}`,
+    showMe: true,
+    steps: [
+      { move: `The ${a}, divided by 10 over and over`, line: `${tiny} = ${a} ÷ ${ord(1, n)}` },
+      {
+        move: 'Dividing by 10 again and again goes down the ladder, below 10⁰',
+        line: `${a} ÷ ${ord(1, n)} = ${sf(a, -n)}`,
+        ask: {
+          kind: 'type',
+          standardForm: true,
+          before: `${a} ÷ ${ord(1, n)} = `,
+          answer: sf(a, -n),
+          after: '',
+          wrong: [
+            {
+              value: sf(a, n),
+              why: `${sf(a, n)} is ${ord(a, n)}, a very big number. It needs the minus in its power.`,
+              misconception: 'sign_error',
+            },
+            {
+              value: sf(a, -(n - 1)),
+              why: `${sf(a, -(n - 1))} is ${ord(a, -(n - 1))}, ten times too big. ${n - 1} is how many zeros come after the point, but `
+                + `the ${a} is one place further on.`,
+              misconception: 'converted_with_the_wrong_factor',
+            },
+            {
+              value: sf(a, -(n + 1)),
+              why: `${sf(a, -(n + 1))} is ${ord(a, -(n + 1))}, ten times too small. ${ord(1, n)} has ${n + 1} figures, but it is only `
+                + `${COUNT[n]} 10s multiplied.`,
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+    ],
+    after: `${sf(a, -n)} is ${a} divided by 10, ${COUNT[n]} times over: ${tiny}. It is a small number, but it is more than 0.`,
+  }
+  const judge: Block = {
+    kind: 'solve',
+    label: 'Does it make sense?',
+    intro: 'The power tells you roughly how big something is, so you can tell when it can\'t be right. Try it on this one.',
+    start: size.what,
+    steps: [{
+      move: `${ord(size.first, size.power)} m, which is ${size.really}`,
+      line: `${sf(size.first, size.power)} m`,
+      ask: {
+        kind: 'choose',
+        prompt: 'Which could be right?',
+        wrong: size.wrong.map((w): WrongLine => ({
+          line: `${sf(size.first, w.power)} m`,
+          why: `${sf(size.first, w.power)} m is ${ord(size.first, w.power)} m: ${w.why}.`,
+          misconception: w.misconception,
+        })),
+      },
+    }],
+    after: `${sf(size.first, size.power)} m is ${ord(size.first, size.power)} m. The first number was the same in all three: only the power `
+      + 'could tell them apart.',
+  }
+  return {
+    title: 'Small numbers',
+    ask: 'Very small numbers, such as the width of a cell, are written with powers of 10 as well. Here is the ladder of '
+      + 'powers of 10. Fill it in, and see what happens below 10¹. (New to powers like 10³? Start with the indices lesson.)',
+    links: [{ text: 'the indices lesson', skillId: 'indices' }],
+    blocks: [
+      {
+        kind: 'ladder',
+        label: 'The ladder',
+        intro: 'A power says how many 10s are multiplied together: 10² is two of them.',
+        base: 10,
+        up: [2, 3, 4],
+        down: [1, 0, -1, -2, -3],
+      },
+      real,
+      judge,
+    ],
+    conclude: {
+      sentence: ['Each step down the powers of 10 ', ', so a number in standard form with a negative power is ', '.'],
+      slots: [
+        {
+          options: ['divides by 10', 'takes away 10'],
+          correct: 0,
+          diagnosis: ['', 'Taking 10 away from 100 leaves 90, but the row below 10² = 100 was 10¹ = 10.'],
+          misconception: ['', 'added_instead_of_operating'],
+        },
+        {
+          options: ['between 0 and 1', 'less than 0'],
+          correct: 0,
+          diagnosis: ['', `Your ladder had 10⁻² = 0.01, which is more than 0, and ${sf(a, -n)} is ${tiny}. The minus is on the power, not on `
+            + 'the number.'],
+          misconception: ['', 'sign_error'],
+        },
+      ],
+      because: 'Dividing by 10 makes a number smaller, but however often you do it there is always something left, so it never '
+        + 'gets down to 0. The first number is less than 10, so dividing it by 10 even once brings it below 1.',
+    },
+    check: [{
+      questionId: Q_SMALL,
+      because: 'A small decimal into standard form, asked straight. Its traps leave the minus off or put the first number out of range.',
+      avoidNumbersOf: `${tiny} ${sf(a, -n)}`,
+    }],
+  }
+}
+
+// ─── Section 3: bigger or smaller ────────────────────────────────────────────
+
+/** [a, p, b]: a × 10^p is bigger than b × 10^(p − 1), though b is bigger than a. */
+export const S3_PAIR = [[2, 5, 9], [3, 6, 8], [2, 7, 8], [3, 5, 7]] as const
+/** [first, power]: the number to beat. 2 or more and 8 or less, so a smaller and a bigger first number both exist. */
+export const S3_TARGET = [[6, 3], [4, 7], [5, 4], [6, 2]] as const
+/** [a, p, b]: a × 10⁻ᵖ is bigger than b × 10^−(p + 1). */
+export const S3_SMALL = [[3, 4, 8], [2, 5, 7], [4, 2, 9], [3, 5, 9]] as const
+/** Four numbers, smallest first. The smallest is never the one the first numbers, or the powers without their signs, would pick. */
+export const S3_ORDER: readonly (readonly [Pieces, Pieces, Pieces, Pieces])[] = [
+  [[9, -7], [5, -4], [6, -4], [8, 3]],
+  [[8, -5], [3, -4], [6, -4], [7, 2]],
+  [[9, -6], [4, -3], [8, -3], [5, 2]],
+  [[7, -6], [5, -2], [8, -2], [4, 3]],
+]
+
+const NUMBER_BOXES = ['the first number', 'the power'] as const
+const NUMBER_LAYOUT = [{}, { before: '× 10', raised: true }] as const
+
+function orderBlock(set: readonly [Pieces, Pieces, Pieces, Pieces]): Block {
+  const leastFirst = Math.min(...set.map(([a]) => a))
+  const wrongFor = ([a, p]: Pieces, left: readonly Pieces[]): WrongLine => {
+    const line = sf(a, p)
+    const lowest = Math.min(...left.map(([, q]) => q))
+    const shown = `${line} is ${ord(a, p)}`
+    if (p === lowest) {
+      return { line, why: `${shown}. Its power is the lowest left, but another number has the same power and a smaller first number.`, misconception: '' }
+    }
+    if (p > 0) {
+      return { line, why: `${shown}. The others left have negative powers, so they are all less than 1.`, misconception: 'sign_error' }
+    }
+    if (a === leastFirst) {
+      return { line, why: `${shown}. It has the smallest first number, but not the lowest power.`, misconception: 'compared_unlike_quantities' }
+    }
+    return { line, why: `${shown}. There is a number with a lower power than ${minus(p)}.`, misconception: '' }
+  }
+  return {
+    kind: 'solve',
+    label: 'Put them in order',
+    intro: 'Four numbers to put in order, smallest first. Pick them one at a time.',
+    start: [set[2], set[3], set[0], set[1]].map(([a, p]) => sf(a, p)).join(',  '),
+    steps: set.slice(0, 3).map(([a, p], k) => ({
+      move: `= ${ord(a, p)}`,
+      line: sf(a, p),
+      ask: {
+        kind: 'choose' as const,
+        prompt: k === 0 ? 'Which is the smallest?' : 'Which is the next smallest?',
+        wrong: set.slice(k + 1).map(x => wrongFor(x, set.slice(k))),
+      },
+    })),
+    after: `Smallest first: ${set.map(([a, p]) => sf(a, p)).join(', ')}. The powers settled all but `
+      + `${sf(...set[1])} and ${sf(...set[2])}, which have the same power, so there the first numbers decide.`,
+  }
+}
+
+function stageCompare(p: Params): Stage {
+  const [a, pw, b] = S3_PAIR[p.s3]
+  const q = pw - 1
+  const [t, tp] = S3_TARGET[p.s3]
+  const [c, m, d] = S3_SMALL[p.s3]
+  const target = sf(t, tp)
+  const split = (v: number) => splitInputs(v, 2) as [number, number]
+  const beats = ([x, y]: Pieces) => value(x, y) - value(t, tp)
+
+  const pieces: Block = {
+    kind: 'solve',
+    label: 'Why it works',
+    intro: 'Think of the power as the size of a piece, and the first number as how many pieces there are. Here are the two '
+      + 'numbers from the start, drawn to scale.',
+    start: `${sf(a, pw)} and ${sf(b, q)}`,
+    showMe: true,
+    figure: at => comparePieces(a, pw, b, at >= 2),
+    steps: [
+      {
+        move: 'Going up one power multiplies by 10',
+        line: `One piece of ${ten(pw)} makes 10 pieces of ${ten(q)}`,
+        ask: {
+          kind: 'type',
+          before: `One piece of ${ten(pw)} makes `,
+          answer: 10,
+          after: ` pieces of ${ten(q)}`,
+          wrong: [
+            { value: 1, why: `1 is how far apart the powers are. Going up one power multiplies by 10.`, misconception: 'added_instead_of_operating' },
+            { value: 100, why: `100 would be right for powers two apart. ${pw} and ${q} are one apart.`, misconception: '' },
+          ],
+        },
+      },
+      {
+        move: `${COUNT[a][0].toUpperCase()}${COUNT[a].slice(1)} long pieces, each cut into ten`,
+        line: `${sf(a, pw)} makes ${10 * a} pieces of ${ten(q)}`,
+        ask: {
+          kind: 'type',
+          before: `${sf(a, pw)} makes `,
+          answer: 10 * a,
+          after: ` pieces of ${ten(q)}`,
+          wrong: [
+            { value: a, why: `${a} is how many long pieces there are. Each one is cut into ten.`, misconception: '' },
+            { value: 10 + a, why: `${10 + a} is 10 + ${a}. There are ${COUNT[a]} long pieces, and each makes ten.`, misconception: 'added_instead_of_operating' },
+          ],
+        },
+      },
+    ],
+    after: `${10 * a} pieces against ${b}, all the same size. And ${b} short pieces don't even make one long one: that takes 10, `
+      + 'and a first number is always less than 10.',
+  }
+
+  const signs: Block = {
+    kind: 'compare',
+    label: 'Negative powers',
+    intro: `Ava and Ben are comparing ${sf(c, -m)} with ${sf(d, -(m + 1))}. They both look at the powers first.`,
+    start: `${sf(c, -m)} and ${sf(d, -(m + 1))}`,
+    methods: [
+      { name: 'Ava', lines: [{ move: `"${m + 1} is more than ${m}"`, line: `${sf(d, -(m + 1))} is bigger` }] },
+      { name: 'Ben', lines: [{ move: `"${minus(-m)} is more than ${minus(-(m + 1))}"`, line: `${sf(c, -m)} is bigger` }] },
+    ],
+    question: {
+      prompt: 'Who is right?',
+      options: ['Ben', 'Ava', 'Neither: they are equal'],
+      correct: 0,
+      wrong: [
+        '',
+        `Ava left out the minus signs. ${minus(-(m + 1))} is lower than ${minus(-m)}, so its pieces are smaller.`,
+        'The powers are different, so the pieces are different sizes, and there are not enough of the small ones to make up for it.',
+      ],
+      misconception: ['', 'sign_error', ''],
+    },
+    explain: [
+      `${sf(c, -m)} = ${ord(c, -m)}.`,
+      `${sf(d, -(m + 1))} = ${ord(d, -(m + 1))}, which is smaller.`,
+      `On the ladder ${ten(-(m + 1))} is one step below ${ten(-m)}: it takes ten of them to make one ${ten(-m)}, and there are only ${d}.`,
+    ],
+  }
+
+  return {
+    title: 'Bigger or smaller',
+    ask: `Which is bigger, ${sf(a, pw)} or ${sf(b, q)}?`,
+    predict: {
+      prompt: 'Choose one.',
+      on: {
+        kind: 'choice',
+        options: [sf(a, pw), sf(b, q), 'They are equal'],
+        correct: 0,
+        wrong: [
+          '',
+          `${sf(b, q)} has the bigger first number, but it is the smaller of the two.`,
+          'They would have to come to the same number when written out in full, and they don\'t.',
+        ],
+      },
+      right: `${sf(a, pw)} is bigger.`,
+      explain: [
+        `${sf(a, pw)} = ${a} × ${ord(1, pw)} = ${ord(a, pw)}.`,
+        `${sf(b, q)} = ${b} × ${ord(1, q)} = ${ord(b, q)}.`,
+        `${ord(a, pw)} is more than ${ord(b, q)}.`,
+      ],
+    },
+    control: {
+      name: 'your number',
+      inputs: NUMBER_BOXES,
+      inputLayout: NUMBER_LAYOUT,
+      prompt: `Now try to beat ${target}. Type any number in standard form.`,
+      hint: 'Whole numbers from 1 to 9 in both boxes.',
+      domain: { min: 1, max: 9, step: 1 },
+      label: v => sf(...split(v)),
+      row: v => {
+        const x = split(v)
+        const by = beats(x)
+        return [sf(...x), ord(...x), by > 0 ? 'bigger' : by < 0 ? 'smaller' : 'equal']
+      },
+      coverage: drawn => {
+        const tries = drawn.map(split)
+        if (!tries.some(x => x[0] < t && beats(x) > 0)) {
+          return `Can you beat ${target} with a first number less than ${t}?`
+        }
+        if (!tries.some(x => x[0] > t && beats(x) < 0)) {
+          return `Can you find one that loses to ${target}, with a first number more than ${t}?`
+        }
+        return null
+      },
+      found: drawn => {
+        const tries = drawn.map(split)
+        const won = tries.find(x => x[0] < t && beats(x) > 0)!
+        const lost = tries.find(x => x[0] > t && beats(x) < 0)!
+        return `${sf(...won)} beat ${target} with a smaller first number, and ${sf(...lost)} lost to it with a bigger one.`
+      },
+    },
+    observe: { headers: ['your number', 'written out', `against ${target}`] },
+    blocks: [pieces, signs, orderBlock(S3_ORDER[p.s3])],
+    conclude: {
+      sentence: ['To compare two numbers in standard form, look at ', ' first. The first numbers only matter when ', '.'],
+      slots: [
+        {
+          options: ['the powers', 'the first numbers'],
+          correct: 0,
+          diagnosis: ['', `By the first numbers, ${sf(b, q)} would beat ${sf(a, pw)}. It is ${ord(b, q)} against ${ord(a, pw)}.`],
+          misconception: ['', 'compared_unlike_quantities'],
+        },
+        {
+          options: ['the powers are equal', 'the powers are different'],
+          correct: 0,
+          diagnosis: ['', 'When the powers are different they have already settled it: the pieces are different sizes.'],
+          misconception: ['', 'compared_unlike_quantities'],
+        },
+      ],
+      because: `A first number is always less than 10, so it can never make up a whole piece of the next size: even ${sf('9.9', q)} is less `
+        + `than ${sf(1, pw)}. That is why both numbers must be in standard form before you compare them this way.`,
+    },
+    check: [
+      {
+        questionId: Q_ORDER,
+        because: 'Four to put in order, powers of both signs, as OCR sets it. Its traps ignore the signs or go by the first numbers.',
+      },
+      {
+        questionId: Q_ORDER_MIXED,
+        challenge: true,
+        because: 'Two equal powers, so the first numbers decide, and an ordinary decimal to put in standard form first.',
+      },
+    ],
+  }
+}
+
+// ─── Section 4: adding ───────────────────────────────────────────────────────
+
+/** [a, p, b]: a × 10^p + b × 10^(p − 1), a + b less than 10. */
+export const S4_SUM = [[2, 4, 6], [2, 5, 6], [2, 6, 7], [2, 7, 3]] as const
+/** [a, p, b]: powers two apart, a × 10^p + b × 10^(p − 2). */
+export const S4_TWO_APART = [[5, 6, 3], [3, 6, 5], [4, 7, 2], [6, 7, 2]] as const
+/** [a, b, p]: the same power, the first numbers passing 10. */
+export const S4_PASS_TEN = [[8, 9, 5], [6, 7, 4], [5, 9, 6], [4, 9, 5]] as const
+
+/** The wrong answers the sections name for adding a × 10^p and b × 10^q. */
+export const addTraps = (a: number, p: number, b: number, q: number) => ({
+  addedPowers: [a + b, p + q],
+  keptBigger: [a + b, p],
+  keptSmaller: [a + b, q],
+}) as const
+
+const SUM_BOXES = ['the first box', 'the power after it', 'the third box', 'the last power'] as const
+const SUM_LAYOUT = [{}, { before: '× 10', raised: true }, { before: '+' }, { before: '× 10', raised: true }] as const
+
+function stageAdd(p: Params): Stage {
+  const [a, pw, b] = S4_SUM[p.s1]
+  const q = pw - 1
+  const total = value(a, pw) + value(b, q)
+  const traps = addTraps(a, pw, b, q)
+  const [c, cp, d] = S4_TWO_APART[p.s1]
+  const dq = cp - 2
+  const far = value(c, cp) + value(d, dq)
+  const [ff, fp] = toStandard(far)
+  const farTraps = addTraps(c, cp, d, dq)
+  const [e, f, ep] = S4_PASS_TEN[p.s1]
+  const [gf, gp] = toStandard(value(e + f, ep))
+  const split = (v: number) => splitInputs(v, 4) as [number, number, number, number]
+  const same = (v: number) => { const [, x, , y] = split(v); return x === y }
+
+  const pieces: Block = {
+    kind: 'solve',
+    label: 'Make the pieces match',
+    intro: 'Writing both numbers out always works, but there are a lot of zeros. Here is another way. The long pieces and '
+      + 'the short ones can\'t be counted together, so cut the long ones up.',
+    start: `${sf(a, pw)} + ${sf(b, q)}`,
+    showMe: true,
+    figure: at => addPieces(a, pw, b, at >= 1),
+    steps: [
+      {
+        move: 'Each long piece is cut into ten',
+        line: `${sf(a, pw)} = ${10 * a} × ${ten(q)}`,
+        ask: {
+          kind: 'type',
+          before: `${sf(a, pw)} = `,
+          answer: 10 * a,
+          after: ` × ${ten(q)}`,
+          wrong: [
+            { value: a, why: `${a} is how many long pieces there are. Each makes ten short ones.`, misconception: 'combined_unlike_terms' },
+          ],
+        },
+      },
+      {
+        move: 'Now they are all the same size, so count them',
+        line: `${10 * a} × ${ten(q)} + ${sf(b, q)} = ${10 * a + b} × ${ten(q)}`,
+        ask: {
+          kind: 'type',
+          before: `${10 * a} × ${ten(q)} + ${sf(b, q)} = `,
+          answer: 10 * a + b,
+          after: ` × ${ten(q)}`,
+          wrong: [
+            { value: a + b, why: `${a + b} is ${a} + ${b}, the long pieces counted as if they were short ones.`, misconception: 'combined_unlike_terms' },
+          ],
+        },
+      },
+      {
+        move: 'Put it back into standard form',
+        line: `${10 * a + b} × ${ten(q)} = ${std(total)}`,
+        ask: {
+          kind: 'type',
+          standardForm: true,
+          before: `${10 * a + b} × ${ten(q)} = `,
+          answer: std(total),
+          after: '',
+          wrong: [
+            {
+              value: sf((10 * a + b) / 10, q),
+              why: `${sf((10 * a + b) / 10, q)} is ${ord((10 * a + b) / 10, q)}, ten times too small. Making the first number ten times smaller `
+                + 'means the power has to go up.',
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+    ],
+    after: `${std(total)} is ${ord(...toStandard(total))}, the same as writing both numbers out. Both ways are right.`,
+  }
+
+  const named = (first: number | string, power: number, rest: string, misconception: string): NamedWrong<string> => ({
+    value: sf(first, power), why: `${sf(first, power)} is ${rest}`, misconception,
+  })
+  const slip = [toStandard(value(c, cp) + value(d, cp - 1))] as const
+  const yours: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'These powers are further apart. Use whichever way you like.',
+    start: `${sf(c, cp)} + ${sf(d, dq)}`,
+    showMe: true,
+    steps: [{
+      move: 'Write both numbers out, or make the powers match, then add',
+      line: `${sf(c, cp)} + ${sf(d, dq)} = ${sf(ff, fp)}`,
+      ask: {
+        kind: 'type',
+        standardForm: true,
+        before: `${sf(c, cp)} + ${sf(d, dq)} = `,
+        answer: sf(ff, fp),
+        after: '',
+        wrong: [
+          named(...farTraps.addedPowers, `the first numbers added and the powers added. Adding the powers is for multiplying.`, 'combined_unlike_terms'),
+          named(...farTraps.keptBigger, `${c} + ${d} with the bigger power, but the ${d} counts pieces of ${ten(dq)}, which are smaller.`, 'combined_unlike_terms'),
+          named(...farTraps.keptSmaller, `${ord(...farTraps.keptSmaller)}, less than ${sf(c, cp)} on its own.`, 'combined_unlike_terms'),
+          named(...slip[0], `right for powers one apart. These are two apart, so ${sf(d, dq)} is smaller than that.`, 'converted_with_the_wrong_factor'),
+          named(ff, dq, `${ord(ff, dq)}, less than ${sf(c, cp)} on its own. The figures are right, but not the power.`, ''),
+        ],
+      },
+    }],
+    after: `Written out, ${ord(c, cp)} + ${ord(d, dq)} = ${ord(ff, fp)}. Or in pieces of ${ten(dq)}: ${100 * c} + ${d} = ${100 * c + d}.`,
+  }
+
+  const passTen: Block = {
+    kind: 'solve',
+    label: 'And one more',
+    intro: 'These powers match already, so the first numbers can be added. But watch the size of the answer.',
+    start: `${sf(e, ep)} + ${sf(f, ep)}`,
+    showMe: true,
+    steps: [{
+      move: 'Add the first numbers, then put the answer into standard form',
+      line: `${sf(e, ep)} + ${sf(f, ep)} = ${sf(gf, gp)}`,
+      ask: {
+        kind: 'type',
+        standardForm: true,
+        before: `${sf(e, ep)} + ${sf(f, ep)} = `,
+        answer: sf(gf, gp),
+        after: '',
+        wrong: [
+          named(gf, ep, `${ord(gf, ep)}, less than ${sf(f, ep)} on its own. ${e + f} was made ten times smaller, so the power has to go up.`, 'converted_with_the_wrong_factor'),
+        ],
+      },
+    }],
+    after: `${e} + ${f} = ${e + f}, so there are ${e + f} pieces of ${ten(ep)}. Ten of them make one ${ten(gp)}, so that is ${sf(gf, gp)}.`,
+  }
+
+  return {
+    title: 'Adding',
+    ask: `What is ${sf(a, pw)} + ${sf(b, q)}?`,
+    predict: {
+      prompt: `${sf(a, pw)} + ${sf(b, q)} is…`,
+      on: {
+        kind: 'choice',
+        options: [std(total), sf(...traps.addedPowers), sf(...traps.keptBigger), sf(toStandard(total)[0], q)],
+        correct: 0,
+        wrong: [
+          '',
+          `${sf(...traps.addedPowers)} is ${ord(...traps.addedPowers)}: far bigger than the two numbers together.`,
+          `${sf(...traps.keptBigger)} is ${ord(...traps.keptBigger)}. That adds ${a} and ${b} as if they counted the same thing, but one counts `
+            + `pieces of ${ten(pw)} and the other pieces of ${ten(q)}.`,
+          `${sf(toStandard(total)[0], q)} is ${ord(toStandard(total)[0], q)}, which is less than ${sf(a, pw)} on its own.`,
+        ],
+      },
+      right: `The answer is ${std(total)}.`,
+      explain: [
+        `Written out, ${sf(a, pw)} is ${ord(a, pw)} and ${sf(b, q)} is ${ord(b, q)}.`,
+        `${ord(a, pw)} + ${ord(b, q)} = ${ord(...toStandard(total))}.`,
+        `In standard form that is ${std(total)}.`,
+      ],
+    },
+    control: {
+      name: 'your sum',
+      inputs: SUM_BOXES,
+      inputLayout: SUM_LAYOUT,
+      prompt: 'Sometimes you can just add the first numbers, and sometimes you can\'t. Try some sums of your own, and find out when.',
+      hint: 'Whole numbers from 1 to 9 in every box.',
+      domain: { min: 1, max: 9, step: 1 },
+      label: v => { const [w, x, y, z] = split(v); return `${sf(w, x)} + ${sf(y, z)}` },
+      row: v => {
+        const [w, x, y, z] = split(v)
+        const sum = value(w, x) + value(y, z)
+        return [
+          `${sf(w, x)} + ${sf(y, z)}`,
+          // Second, so a phone shows it without scrolling: it is the column the rule comes from.
+          x === z ? `yes: ${w} + ${y} = ${w + y}` : 'no',
+          ord(...toStandard(sum)),
+          std(sum),
+        ]
+      },
+      coverage: drawn => {
+        if (!drawn.some(same)) return 'Now try a sum where the two powers are equal.'
+        if (drawn.every(same)) return 'Now try a sum where the two powers are different.'
+        return null
+      },
+    },
+    observe: { headers: ['your sum', 'just add?', 'written out', 'in standard form'] },
+    blocks: [pieces, yours, passTen],
+    conclude: {
+      sentence: ['You can add the first numbers as they are only when ', '. When you can\'t, ', '.'],
+      slots: [
+        {
+          options: ['the powers match', 'they add up to less than 10'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `${a} + ${b} is less than 10, but ${sf(...traps.keptBigger)} was not the answer to ${sf(a, pw)} + ${sf(b, q)}.`,
+          ],
+          misconception: ['', 'combined_unlike_terms'],
+        },
+        {
+          options: ['make them match, or write both numbers out', 'add the powers as well'],
+          correct: 0,
+          diagnosis: [
+            '',
+            `Adding the powers as well gives ${sf(...traps.addedPowers)}, which is ${ord(...traps.addedPowers)}. The sum came to ${ord(...toStandard(total))}.`,
+          ],
+          misconception: ['', 'combined_unlike_terms'],
+        },
+      ],
+      because: `The first numbers count pieces, and you can only count pieces together when they are the same size. ${sf(a, pw)} + ${sf(b, q)} is `
+        + `like ${a} metres + ${b} centimetres: you change one of them first. It is the same for taking away.`,
+    },
+    check: [
+      {
+        questionId: Q_ADD,
+        because: 'Two to add with powers one apart. Its traps add the first numbers as they stand, with either power or both added.',
+        avoidNumbersOf: `${sf(c, cp)} ${sf(d, dq)} ${sf(e, ep)} ${sf(f, ep)}`,
+      },
+      {
+        questionId: Q_ADD_NEGATIVE,
+        challenge: true,
+        because: 'Negative powers, and the first numbers pass 10, so both of the section\'s last two steps at once.',
+      },
+    ],
+  }
+}
+
+// ─── Section 5: multiplying ──────────────────────────────────────────────────
+
+/** [a, p, b, q]: a × 10^p by b × 10^q, as a rows of b blocks. */
+export const S5_BLOCKS = [[2, 4, 3, 7], [3, 7, 2, 4], [2, 5, 4, 7], [4, 7, 2, 9]] as const
+/** [a, p, b]: a × 10^p and b × 10^(p − 1), added and multiplied. */
+export const S5_BOTH = [[2, 8, 3], [2, 9, 3], [3, 8, 2], [3, 9, 2]] as const
+/** [a, b, p]: Mia's, two matching powers. Never p = 5, which would make the power 10. */
+export const S5_MIA = [[2, 4, 6], [2, 4, 7], [4, 2, 3], [4, 2, 9]] as const
+
+const POWER_BOXES = ['the first power', 'the second power'] as const
+const POWER_LAYOUT = [{ before: '10', raised: true }, { before: 'and 10', raised: true }] as const
+
+function stageMultiply(p: Params): Stage {
+  const [a, pw, b, q] = S5_BLOCKS[p.s2]
+  const [c, cp, d] = S5_BOTH[p.s2]
+  const dq = cp - 1
+  const sum = std(value(c, cp) + value(d, dq))
+  const [e, f, m] = S5_MIA[p.s2]
+  const split = (v: number) => splitInputs(v, 2) as [number, number]
+  const same = (v: number) => { const [x, y] = split(v); return x === y }
+  const rectangle = blocks(a, pw, b, q)
+
+  const both: Block = {
+    kind: 'solve',
+    label: 'Both ways',
+    intro: 'The same two numbers, first added and then multiplied. Notice which one needs something done to the powers first.',
+    start: `${sf(c, cp)} and ${sf(d, dq)}`,
+    showMe: true,
+    steps: [
+      {
+        move: 'Add: make the powers match first, or write both out',
+        line: `${bracket(c, cp)} + ${bracket(d, dq)} = ${sum}`,
+        ask: {
+          kind: 'type',
+          standardForm: true,
+          before: `${bracket(c, cp)} + ${bracket(d, dq)} = `,
+          answer: sum,
+          after: '',
+          wrong: [
+            {
+              value: sf(c + d, cp),
+              why: `${sf(c + d, cp)} is ${c} + ${d} with the bigger power. The two powers are different, so ${c} and ${d} count different sizes.`,
+              misconception: 'combined_unlike_terms',
+            },
+            {
+              value: sf(c + d, cp + dq),
+              why: `${sf(c + d, cp + dq)} is the first numbers added and the powers added. Adding the powers is for multiplying.`,
+              misconception: 'combined_unlike_terms',
+            },
+          ],
+        },
+      },
+      {
+        move: 'Multiply: the first numbers multiply, and the 10s all multiply together',
+        line: `${bracket(c, cp)} × ${bracket(d, dq)} = ${sf(c * d, cp + dq)}`,
+        ask: {
+          kind: 'type',
+          standardForm: true,
+          before: `${bracket(c, cp)} × ${bracket(d, dq)} = `,
+          answer: sf(c * d, cp + dq),
+          after: '',
+          wrong: [
+            {
+              value: sf(c + d, cp + dq),
+              why: `${sf(c + d, cp + dq)} has ${c} + ${d} in front. The power is right, but the first numbers multiply too.`,
+              misconception: 'added_instead_of_operating',
+            },
+            {
+              value: sf(c * d, cp * dq),
+              why: `${sf(c * d, cp * dq)} has ${cp} × ${dq} as its power. There are ${COUNT[cp]} 10s and then ${COUNT[dq]} more.`,
+              misconception: 'power_confused_with_multiply',
+            },
+            {
+              value: sf(c * d, cp),
+              why: `${sf(c * d, cp)} has only the 10s of the first number. The second number brings ${COUNT[dq]} more.`,
+              misconception: '',
+            },
+          ],
+        },
+      },
+    ],
+    after: `Adding gave ${sum}, and multiplying gave ${sf(c * d, cp + dq)}. When multiplying, nothing had to be done to the powers first.`,
+  }
+
+  const mia: Block = {
+    kind: 'mistake',
+    label: 'Spot the mistake',
+    intro: `Mia works out ${bracket(e, m)} × ${bracket(f, m)}. Which is the first line that is wrong?`,
+    start: `${bracket(e, m)} × ${bracket(f, m)}`,
+    lines: [
+      { move: 'Multiply the first numbers', line: `${e} × ${f} = ${e * f}` },
+      { move: 'The powers match, so keep the power', line: `${ten(m)} × ${ten(m)} = ${ten(m)}` },
+      { move: 'Put them together', line: sf(e * f, m) },
+    ],
+    wrongAt: 1,
+    notHere: [
+      `${e} × ${f} is ${e * f}, and multiplying the first numbers is right.`,
+      '',
+      'That follows from the two lines above it. The slip is earlier.',
+    ],
+    reason: {
+      prompt: 'What went wrong in that line?',
+      options: [
+        'Matching powers are kept when you add, not when you multiply',
+        `The powers should be multiplied, to give ${ten(m * m)}`,
+        'The powers have to be different before you can multiply',
+      ],
+      correct: 0,
+      wrong: [
+        '',
+        `${ten(m * m)} would be ${m * m} 10s multiplied together. Count them: there are ${COUNT[m]}, and then ${COUNT[m]} more.`,
+        'Any two powers can be multiplied, matching or not. Count how many 10s are multiplied together.',
+      ],
+      misconception: ['', 'power_confused_with_multiply', ''],
+    },
+    fix: [
+      `${ten(m)} × ${ten(m)} is ${COUNT[m]} 10s and then ${COUNT[m]} more, all multiplied: ${ten(2 * m)}.`,
+      `So ${bracket(e, m)} × ${bracket(f, m)} = ${sf(e * f, 2 * m)}.`,
+      `Added, they would have kept the power: ${sf(e, m)} + ${sf(f, m)} = ${sf(e + f, m)}.`,
+    ],
+  }
+
+  return {
+    title: 'Multiplying',
+    ask: `This rectangle is ${sf(a, pw)} by ${sf(b, q)}, cut into blocks that are ${ten(pw)} by ${ten(q)}. It isn't drawn to scale. What is its area, `
+      + `${bracket(a, pw)} × ${bracket(b, q)}?`,
+    axes: { x: rectangle.x, y: rectangle.y },
+    figure: rectangle,
+    predict: {
+      prompt: 'Count the blocks, then say how big each one is.',
+      on: {
+        kind: 'numbers',
+        parts: [
+          {
+            label: 'How many blocks are there?',
+            unit: 'blocks',
+            answer: a * b,
+            right: `${a * b} is right.`,
+            traps: [{ value: a + b, response: `${a + b} is ${a} + ${b}, the number of rows and the number across. Count the blocks inside.` }],
+            other: typed => `${typed} isn't it. Count the blocks inside the rectangle.`,
+          },
+          {
+            label: `Each block is ${ten(pw)} × ${ten(q)}. That is 10 to what power?`,
+            answer: pw + q,
+            right: `${pw + q} is right.`,
+            traps: [
+              { value: pw * q, response: `${pw * q} is ${pw} × ${q}. A power says how many 10s are multiplied together, so count them.` },
+              { value: q, response: `${q} is the power along the top only. A block has a height as well.` },
+              { value: pw, response: `${pw} is the power down the side only. A block has a width as well.` },
+            ],
+            other: typed => `${typed} isn't it. Count how many 10s are multiplied together.`,
+          },
+        ],
+      },
+      right: `The area is ${a * b} blocks of ${ten(pw + q)}, which is ${sf(a * b, pw + q)}.`,
+      explain: [
+        `${a} rows of ${b} blocks: ${a} × ${b} = ${a * b}.`,
+        `${ten(pw)} is ${COUNT[pw]} 10s multiplied together, and ${ten(q)} is ${COUNT[q]} more. That is ${pw + q} of them, so each block is ${ten(pw + q)}.`,
+        `The area is ${sf(a * b, pw + q)}. The powers were different, but the blocks are all the same size.`,
+      ],
+    },
+    control: {
+      name: 'your powers',
+      inputs: POWER_BOXES,
+      inputLayout: POWER_LAYOUT,
+      prompt: 'Try any two powers of 10. See what they come to multiplied, and what they come to added.',
+      hint: 'Whole numbers from 1 to 9 in both boxes.',
+      domain: { min: 1, max: 9, step: 1 },
+      label: v => { const [x, y] = split(v); return `${ten(x)} and ${ten(y)}` },
+      row: v => {
+        const [x, y] = split(v)
+        const added = value(1, x) + value(1, y)
+        return [`${ten(x)} and ${ten(y)}`, ten(x + y), ord(...toStandard(added)), 'no']
+      },
+      coverage: drawn => {
+        if (!drawn.some(v => !same(v))) return 'Now try two different powers.'
+        if (!drawn.some(same)) return 'Now try the same power in both boxes.'
+        return null
+      },
+    },
+    observe: { headers: ['powers', 'multiplied', 'added', 'is the sum a power of 10?'] },
+    blocks: [both, mia],
+    conclude: {
+      sentence: ['You can multiply numbers in standard form with ', ', because one power of 10 times another is ', '. Adding needs ', '.'],
+      slots: [
+        {
+          options: ['any powers', 'matching powers only'],
+          correct: 0,
+          diagnosis: ['', `The rectangle's powers were ${pw} and ${q}, which don't match, and every block came out the same size.`],
+          misconception: ['', ''],
+        },
+        {
+          options: ['always a power of 10', 'only sometimes a power of 10'],
+          correct: 0,
+          diagnosis: ['', 'Every row of your table had a power of 10 when multiplied. It was adding that did not.'],
+          misconception: ['', ''],
+        },
+        {
+          options: ['powers that match', 'no change to the powers'],
+          correct: 0,
+          diagnosis: ['', `${sf(c, cp)} + ${sf(d, dq)} was ${sum}, not ${sf(c + d, cp)}: the ${c} and the ${d} counted different sizes.`],
+          misconception: ['', 'combined_unlike_terms'],
+        },
+      ],
+      because: `Multiplying makes one kind of block: ${ten(pw)} × ${ten(q)} is just more 10s multiplied together, ${ten(pw + q)}, whatever the two powers are. `
+        + `Adding puts two kinds of piece side by side, and ${ten(pw)} + ${ten(q)} is not a power of 10 at all.`,
+    },
+    check: [{
+      questionId: Q_MULTIPLY,
+      because: 'Two to multiply, the first number passing 10. Its traps keep the power, multiply the powers, or stop outside standard form.',
+      avoidNumbersOf: `${sf(c, cp)} ${sf(d, dq)} ${sf(e, m)} ${sf(f, m)}`,
+    }],
+  }
+}
+
+/** A value for the try-its' boxes, for the tests: the two or four numbers as the page holds them. */
+export const tried = (...values: number[]): number => joinInputs(values)
+
+// ─── The investigation ───────────────────────────────────────────────────────
+
+export const standardFormInvestigation: Investigation = {
+  skillId: 'standard_form',
+  title: 'Standard form',
+  invite: 'you find out what the power is really telling you, and why multiplying is easier than adding.',
+  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
+  outcomes: {
+    lead: 'Standard form is a way of writing very big and very small numbers so they are easy to read and compare: the '
+      + 'distance to a planet, or the width of a cell. It is the same number, only written differently, just as 0.5 and ½ '
+      + 'are. It is not like much else in maths, so this starts with what it is and why anyone uses it.',
+    // write (remember); explain (understand); calculate (apply); compare (analyse).
+    points: [
+      'write a big or a small number in standard form',
+      'explain why the first number has to be at least 1 and less than 10',
+      'compare numbers in standard form by looking at their powers',
+      'calculate the sum of two numbers in standard form',
+      'explain why multiplying works with any powers and adding does not',
+    ],
+  },
+  parameters: {
+    // Three draws, two of them read by two sections far apart (s1: 1 and 4; s2: 2 and 5; s3: 3), so every section has
+    // four versions and all 64 draws can be walked quickly.
+    values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3], s3: [0, 1, 2, 3] },
+  },
+  build: p => [stageWhat(p), stageSmall(p), stageCompare(p), stageAdd(p), stageMultiply(p)],
+  transferQuestionIds: [Q_HANDOVER],
+  questionSections: {
+    // Adding, with one number to put into standard form first.
+    [Q_HANDOVER]: 4,
+    [Q_TO_ORDINARY]: 1,
+    [Q_TO_ORDINARY_SMALL]: 2,
+    [Q_MULTIPLY_PLAIN]: 5,
+    [Q_MULTIPLY_NEGATIVE]: 5,
+    // Dividing is the worked example's, and so is working in a context: null sends them there.
+    [Q_DIVIDE]: null,
+    [Q_DIVIDE_NEGATIVE]: null,
+    [Q_PLANET_MOON]: null,
+    [Q_LIGHT]: null,
+    [Q_GROWTH]: null,
+  },
+}

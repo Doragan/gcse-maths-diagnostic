@@ -11,6 +11,7 @@ import { typedReply, wantsSquareKey } from '../../../../lib/skills/typedExpressi
 import { boxes } from '../../../../lib/skills/standardForm'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
+import { still, useReducedMotion } from '../../../../components/lesson/motion'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
 import { solutionOf } from '../../../../lib/skills/equationLines'
 import {
@@ -1091,6 +1092,9 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
     setTimeout(() => el?.setSelectionRange(at + 1, at + 1), 0)
   }
 
+  const reduceMotion = useReducedMotion()
+  const figure = block.figure?.(Math.min(state.at, block.steps.length))
+
   const expression = step?.ask?.kind === 'type' && step.ask.expression === true
   // A time on the 24-hour clock needs a colon, which a phone's number pad does
   // not have: a text keyboard, and "hh:mm" in the box to say how to write it.
@@ -1125,10 +1129,13 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
             and the line it has just drawn marked in the shading's blue: above
             the card, the picture and the working read as two things, and it
             took a moment to see they were one process (review, 2026-12-15).
-            Under the question it stays put while the lines grow below it. */}
-        {block.figure && (
+            Under the question it stays put while the lines grow below it.
+            Keyed on what is drawn, so a picture that changes is a new one and
+            its animation plays: redrawn in place, it keeps the first picture's
+            clock, on which every animation is already over. */}
+        {figure && (
           <figure style={own.figure}>
-            <GridCanvas grid={block.figure(Math.min(state.at, block.steps.length))} value={[]} readOnly />
+            <GridCanvas key={figure.background} grid={reduceMotion ? still(figure) : figure} value={[]} readOnly />
           </figure>
         )}
         {block.steps.slice(0, state.at).map((s, k) => (
@@ -1223,7 +1230,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
 
       {step?.ask?.kind === 'choose' && (
         <>
-          <p style={styles.prompt}>{`Which ${stepWord} comes next?`}</p>
+          <p style={styles.prompt}>{step.ask.prompt ? prose(step.ask.prompt) : `Which ${stepWord} comes next?`}</p>
           <div style={styles.choices}>
             {lineOptions(step, `${seed}|${state.at}`).map((o, k) => {
               const tried = state.tried.includes(k)

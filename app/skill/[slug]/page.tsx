@@ -9,6 +9,7 @@ import { getBriefing, resolveBriefing } from '../../../data/skillBriefings'
 import type { MethodStep } from '../../../data/skillBriefings'
 import { hasInvestigation } from '../../../data/investigations'
 import { hasWorkedExample } from '../../../data/workedExamples'
+import { followOnFor } from '../../../lib/skills/skillEntry'
 import {
   getExamProfile, dressedFramings, bareClaim, chainClaim, calcClaim,
   sliceProvenance, codedBoards, answerFormClaim, kindClaim, type Tier,
@@ -425,6 +426,18 @@ export default function SkillBriefingPage() {
             >
               Work it out for yourself first →
             </a>
+            {followOnFor(skillId) && (
+              <>
+                {' Or, for the steps, '}
+                <a
+                  href={examplePath(skillId)}
+                  onClick={() => trackEvent('worked_example_prompt_click', { skill: skillId, from: 'no_briefing' })}
+                  style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+                >
+                  see it worked through →
+                </a>
+              </>
+            )}
           </p>
         )}
         {/* A worked example is a procedure skill's opening (docs/audit/35, D3):
@@ -592,6 +605,18 @@ export default function SkillBriefingPage() {
             >
               Work it out for yourself first →
             </a>
+            {followOnFor(skillId) && (
+              <>
+                {' Or, for the steps, '}
+                <a
+                  href={examplePath(skillId)}
+                  onClick={() => trackEvent('worked_example_prompt_click', { skill: skillId, from: 'briefing' })}
+                  style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+                >
+                  see it worked through →
+                </a>
+              </>
+            )}
           </p>
         )}
         {!hasInvestigation(skillId) && hasWorkedExample(skillId) && (

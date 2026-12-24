@@ -6,9 +6,10 @@ import SiteNav from '../../../../components/SiteNav'
 import BlockStep, { blankBlock, type BlockMove, type BlockState } from '../investigate/Blocks'
 import { prose } from '../../../../components/lesson/prose'
 import { skillsById } from '../../../../lib/skills/skillGraph'
-import { slugToSkillId, skillPath } from '../../../../lib/skills/slug'
+import { investigatePath, slugToSkillId, skillPath } from '../../../../lib/skills/slug'
 import { getWorkedExample, type ResolvedWorkedExample } from '../../../../data/workedExamples'
 import { hasBriefing } from '../../../../data/skillBriefings'
+import { hasInvestigation } from '../../../../data/investigations'
 import { blockDone } from '../../../../lib/skills/investigation'
 import { openSteps, resolveWorkedExample } from '../../../../lib/skills/workedExample'
 import { trackEvent } from '../../../../lib/analytics'
@@ -121,6 +122,20 @@ export default function WorkedExamplePage() {
             <p style={styles.eyebrow}>Worked example · {skill.topic}</p>
             <h1 style={styles.title}>{workedExample.title}</h1>
             <p style={styles.lead}>{say(workedExample.lead)}</p>
+            {/* A skill with both (standard form): this page is the steps, and the
+                lesson is what the thing is and why it works. */}
+            {hasInvestigation(skillId) && (
+              <p style={styles.lead}>
+                {'New to it, or not sure why it works? '}
+                <a
+                  href={investigatePath(skillId)}
+                  onClick={() => trackEvent('investigation_prompt_click', { skill: skillId, from: 'worked_example' })}
+                  style={{ color: colors.primary, fontWeight: '600', textDecoration: 'none' }}
+                >
+                  Start with the lesson →
+                </a>
+              </p>
+            )}
           </header>
 
           {/* What the thing is, and what it is for, before any method, for a
