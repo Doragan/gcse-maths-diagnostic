@@ -30,6 +30,7 @@ import { colors, font, radius, primaryButton, secondaryButton } from '../../../.
 import NextStop from '../../../../components/track/NextStop'
 import { prose } from '../../../../components/lesson/prose'
 import { withLinks } from '../../../../components/lesson/withLinks'
+import { numberBoxKeypad, numberKeypad, partNumbers } from '../../../../lib/skills/keypad'
 
 /**
  * The response to the answer this student actually gave: the option they
@@ -850,7 +851,8 @@ export default function InvestigatePage() {
                               <input
                                 id={`p-${i}-${k}`}
                                 type="text"
-                                inputMode="decimal"
+                                // A minus key if any box's answer or trap is below 0 (lib/skills/keypad.ts).
+                                inputMode={numberKeypad(partNumbers(parts))}
                                 autoComplete="off"
                                 value={board && st.predicted ? String(part.answer) : typed[k]}
                                 disabled={st.predicted || board}
@@ -976,7 +978,8 @@ export default function InvestigatePage() {
                                     id={`v-${i}-${k}`}
                                     aria-label={names[k]}
                                     type="number"
-                                    inputMode="numeric"
+                                    // No pad without a minus where the domain goes below 0 (lib/skills/keypad.ts).
+                                    inputMode={numberBoxKeypad(stage.control!.domain.min, 'numeric')}
                                     value={typed[k]}
                                     min={stage.control!.domain.min}
                                     max={stage.control!.domain.max}
@@ -1030,7 +1033,10 @@ export default function InvestigatePage() {
                                 <input
                                   id={`v-${i}`}
                                   type="number"
-                                  inputMode="decimal"
+                                  // An iPhone's decimal pad has no minus: a domain below 0 asks for
+                                  // the keyboard that has one, or a section needing a negative never
+                                  // opens (lib/skills/keypad.ts).
+                                  inputMode={numberBoxKeypad(stage.control.domain.min)}
                                   value={st.typed}
                                   min={stage.control.domain.min}
                                   max={stage.control.domain.max}
