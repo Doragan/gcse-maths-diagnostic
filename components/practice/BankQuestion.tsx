@@ -83,9 +83,11 @@ type Props = {
    * investigation section's own question, worked through just above the check.
    * A draw whose every number is in it is redrawn (lib/skills/checkValues.ts),
    * on the first roll and on every "Try another" — which also redraws the
-   * question just shown.
+   * question just shown. Several texts are each compared on their own: a
+   * section's question first, then a row of its table, a worked block, its
+   * card — where no draw keeps clear of them all, the earlier ones win.
    */
-  avoidNumbersOf?: string
+  avoidNumbersOf?: string | readonly string[]
 }
 
 export default function BankQuestion({
@@ -142,7 +144,12 @@ export default function BankQuestion({
       q.parameters ?? {},
     )
     // Nor the question just shown, on "Try another".
-    const next = drawFresh(draw, [avoidRef.current, shownRef.current])
+    // In order of how much each matters, for a space where nothing keeps clear
+    // of them all: the section's question, the question just shown, then the
+    // rest of what the section has on screen.
+    const avoid = avoidRef.current
+    const [first, ...rest] = typeof avoid === 'string' ? [avoid] : avoid ?? []
+    const next = drawFresh(draw, [first, shownRef.current, ...rest])
     shownRef.current = next.question
     setRendered(next)
     // A multiple-choice question's options, built from THIS roll the way the
