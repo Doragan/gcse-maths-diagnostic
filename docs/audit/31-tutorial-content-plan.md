@@ -214,7 +214,7 @@ rather than a single investigation:
 |---|---|---|
 | **bar model** — a proportionally split, labelled bar | ratio, fractions of amounts, FDP, reverse percentage | 929 |
 | **area / array model** — a rectangle in labelled regions | areas, expanding double brackets, factorising quadratics, algebraic fractions | 406 |
-| **place-value strip** — digits shifting rather than arithmetic | standard form, converting measurements | 316 |
+| **place-value strip** — digits shifting rather than arithmetic | converting measurements (standard form uses bars and blocks instead, 2026-12-22: comparing and adding need two numbers in one picture) | 316 |
 
 The area model is the strongest per unit of work: the grid method *is* the
 explanation for all four of its skills, and it is mostly `cells` plus the

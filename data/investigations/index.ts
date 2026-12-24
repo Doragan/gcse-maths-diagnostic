@@ -14,6 +14,7 @@ import { inverseProportionInvestigation } from './inverseProportion'
 import { functionMachinesInvestigation } from './functionMachines'
 import { substitutionInvestigation } from './substitution'
 import { indicesInvestigation } from './indices'
+import { standardFormInvestigation } from './standardForm'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Registry of authored investigations.
@@ -48,6 +49,7 @@ export const investigations: Record<string, Investigation> = {
   [functionMachinesInvestigation.skillId]: functionMachinesInvestigation,
   [substitutionInvestigation.skillId]: substitutionInvestigation,
   [indicesInvestigation.skillId]: indicesInvestigation,
+  [standardFormInvestigation.skillId]: standardFormInvestigation,
 }
 
 export const getInvestigation = (skillId: string): Investigation | null =>

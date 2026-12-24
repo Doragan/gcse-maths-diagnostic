@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { investigations } from '../../data/investigations'
+import type { Block } from '../../data/investigations/types'
 import { workedExamples } from '../../data/workedExamples'
 import { CELL, PAD, buildGridFrame, gridGeometry, labelExtent } from '../questions/gridSvg'
 import type { RenderedGrid } from '../questions/gridDraw'
@@ -86,6 +88,7 @@ describe('a bar chart', () => {
   it('says its scale and its bars in squares, never in values', () => {
     expect(g.alt).toBe('Bar chart. The scale up the side, cakes sold, is numbered 0, 20, 40, with 4 squares from each number to the next. '
       + 'Mon: 3 squares high. Tue: no bar yet.')
+    expect(barChart({ scale: { unit: 5, every: 4 }, counts: 'c', bars: [{ name: 'Wed', squares: 1 }] }).alt).toMatch(/Wed: 1 square high\.$/)
   })
 
   it('can have its missing bar drawn, in that bar\'s column', () => {
@@ -110,18 +113,26 @@ describe('the size of a figure in the working', () => {
     }
   })
 
-  it('leaves every other stop\'s pictures the width they were', () => {
-    let read = 0
-    for (const we of Object.values(workedExamples)) {
-      if (we.skillId === 'simple_charts') continue
-      for (const b of we.build(allDraws(we.parameters)[0])) {
-        if (b.kind !== 'solve' || !b.figure) continue
-        for (let at = 0; at <= b.steps.length; at++) {
-          read++
-          expect(figureWidth(b.figure(at)), `${we.skillId}: ${b.label}`).toBe(FIGURE_WIDTH)
-        }
+  it('leaves every other stop\'s pictures, and every lesson\'s, the width they were', () => {
+    const read = { examples: 0, lessons: 0 }
+    const wrong: string[] = []
+    const measure = (from: keyof typeof read, skill: string, b: Block) => {
+      if (b.kind !== 'solve' || !b.figure) return
+      for (let at = 0; at <= b.steps.length; at++) {
+        read[from]++
+        const w = figureWidth(b.figure(at))
+        if (w !== FIGURE_WIDTH) wrong.push(`${skill}, ${b.label}, ${at} lines: ${w}`)
       }
     }
-    expect(read).toBeGreaterThan(10)
+    for (const we of Object.values(workedExamples)) {
+      if (we.skillId === 'simple_charts') continue
+      for (const b of we.build(allDraws(we.parameters)[0])) measure('examples', we.skillId, b)
+    }
+    for (const inv of Object.values(investigations)) {
+      for (const stage of inv.build(allDraws(inv.parameters)[0])) for (const b of stage.blocks ?? []) measure('lessons', inv.skillId, b)
+    }
+    expect(wrong).toEqual([])
+    expect(read.examples).toBeGreaterThan(10)
+    expect(read.lessons).toBeGreaterThan(5)
   })
 })

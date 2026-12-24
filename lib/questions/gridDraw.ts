@@ -135,6 +135,11 @@ export type RenderedGrid = {
    * description of its axes.
    */
   alt?: string
+  /**
+   * In a solution's working: drawn to a size that suits its own shape, rather
+   * than the full width every other figure there takes (lib/skills/figureWidth.ts).
+   */
+  fitted?: boolean
   elements: RenderedGridElement[]
   tolerance: number
   // Rendered wrong-drawing traps (never drawn; marking metadata only).

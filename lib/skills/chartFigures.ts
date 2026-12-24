@@ -100,7 +100,7 @@ export function pictogram(opts: {
   labels.push({ x: -0.7, y: -0.61, text: 'Key:', dy: 4 }, { x: n(1.1 + wide / 2), y: -0.61, text, dy: 4 })
 
   return {
-    mode: 'points', x, y, background: parts.join(''), labels, showAxes: false, showGrid: false, elements: [], tolerance: 0,
+    mode: 'points', x, y, background: parts.join(''), labels, showAxes: false, showGrid: false, elements: [], tolerance: 0, fitted: true,
     alt: `Pictogram. Key: 1 symbol is ${key} ${things}. `
       + rows.map(r => `${r.name}: ${r.quarters === null ? 'not drawn yet' : symbolsSaid(r.quarters)}.`).join(' '),
   }
@@ -158,9 +158,9 @@ export function barChart(opts: {
   })
   const numbers = Array.from({ length: Math.floor(CHART_SQUARES / every) + 1 }, (_, k) => k * every * unit)
   return {
-    mode: 'points', x, y, background: parts.join(''), labels, elements: [], tolerance: 0,
+    mode: 'points', x, y, background: parts.join(''), labels, elements: [], tolerance: 0, fitted: true,
     alt: `Bar chart. The scale up the side, ${counts.toLowerCase()}, is numbered ${numbers.join(', ')}, with ${every} squares from each `
-      + `number to the next. ${bars.map(b => `${b.name}: ${b.squares === null ? 'no bar yet' : `${b.squares} squares high`}.`).join(' ')}`,
+      + `number to the next. ${bars.map(b => `${b.name}: ${b.squares === null ? 'no bar yet' : `${b.squares} ${b.squares === 1 ? 'square' : 'squares'} high`}.`).join(' ')}`,
   }
 }
 

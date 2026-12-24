@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import GridCanvas from '../../../../components/practice/GridCanvas'
+import { still, useReducedMotion } from '../../../../components/lesson/motion'
 import BankQuestion from '../../../../components/practice/BankQuestion'
 import FormulaTriangle from '../../../../components/practice/FormulaTriangle'
 import BlockStep, { blankBlock, type BlockState } from './Blocks'
@@ -11,6 +12,7 @@ import { skillsById } from '../../../../lib/skills/skillGraph'
 import { slugToSkillId, skillPath, investigatePath } from '../../../../lib/skills/slug'
 import { getInvestigation } from '../../../../data/investigations'
 import { getBriefing } from '../../../../data/skillBriefings'
+import { followOnFor } from '../../../../lib/skills/skillEntry'
 import {
   resolveInvestigation, predictionCorrect, markTyped, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
   sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale, tableOrder,
@@ -19,7 +21,7 @@ import {
 } from '../../../../lib/skills/investigation'
 import { statedTier } from '../../../../lib/skills/tierPreference'
 import type { Stage, ResolvedInvestigation } from '../../../../data/investigations/types'
-import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
+import type { GridPoint } from '../../../../lib/questions/gridDraw'
 import { trackEvent } from '../../../../lib/analytics'
 import { useLeaveEvent } from '../../../../lib/engagement/useLeaveEvent'
 import { getCachedStudentId, getSession } from '../../../../lib/auth'
@@ -41,21 +43,6 @@ function wrongResponse(stage: Stage, picked: number | null): string {
   if (on.kind === 'grid') return on.wrong
   if (on.kind === 'numbers') return ''
   return picked === null ? '' : on.wrong[picked] ?? ''
-}
-
-/**
- * A figure with its animations taken out, leaving it in its finished state —
- * for a student who has asked their device for less motion. The finished state
- * is the elements' own attributes; the animations only lead up to it.
- */
-function still(grid: RenderedGrid): RenderedGrid {
-  return {
-    ...grid,
-    background: grid.background.replace(/<animate\b[^>]*\/>/g, ''),
-    // Labels fade in through their own field, drawn at render, not in the
-    // background markup above, so they are stilled here too.
-    labels: grid.labels?.map(l => ({ ...l, appear: undefined })),
-  }
 }
 
 /**
@@ -311,18 +298,7 @@ export default function InvestigatePage() {
   useEffect(() => {
     if (finished) finishRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [finished])
-  /**
-   * A student who has asked their device for less motion gets each figure in
-   * its finished state, without the bar growing or shrinking into place.
-   */
-  const [reduceMotion, setReduceMotion] = useState(false)
-  useEffect(() => {
-    const q = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => setReduceMotion(q.matches)
-    sync()
-    q.addEventListener('change', sync)
-    return () => q.removeEventListener('change', sync)
-  }, [])
+  const reduceMotion = useReducedMotion()
 
   useEffect(() => {
     if (!investigation) return
@@ -965,6 +941,7 @@ export default function InvestigatePage() {
                               {!stage.control.pick && stage.control.inputs && (() => {
                                 const names = stage.control.inputs
                                 const unit = stage.control.inputUnit
+                                const layout = stage.control.inputLayout
                                 // Wide enough for the domain's biggest number: 64px
                                 // held one or two digits and clipped "1500".
                                 const width = `${Math.max(64, 16 + 14 * String(stage.control.domain.max).length)}px`
@@ -985,7 +962,11 @@ export default function InvestigatePage() {
                                     onKeyDown={e => {
                                       if (e.key === 'Enter') { e.preventDefault(); draw(i, stage, st.typed) }
                                     }}
-                                    style={{ ...styles.numberInput, width }}
+                                    style={{
+                                      ...styles.numberInput, width,
+                                      ...(layout ? { width: '56px' } : {}),
+                                      ...(layout?.[k]?.raised ? styles.raisedInput : {}),
+                                    }}
                                   />
                                 )
                                 const tryButton = (
@@ -996,6 +977,32 @@ export default function InvestigatePage() {
                                     {drawsIt(stage) ? 'Draw it' : 'Try it'}
                                   </button>
                                 )
+                                if (layout) {
+                                  // A line of maths with boxes in it: "[ ] × 10^[ ]".
+                                  // Each raised box stays on the line with what
+                                  // it is a power of, so a phone breaks between
+                                  // two numbers and never inside one.
+                                  const groups: number[][] = []
+                                  names.forEach((_, k) => {
+                                    if (layout[k]?.raised && groups.length) groups[groups.length - 1].push(k)
+                                    else groups.push([k])
+                                  })
+                                  return (
+                                    <div style={styles.row}>
+                                      {groups.map(g => (
+                                        <span key={g[0]} style={styles.mathBoxes}>
+                                          {g.map(k => (
+                                            <Fragment key={k}>
+                                              {layout[k]?.before && <span aria-hidden="true" style={styles.mathText}>{layout[k].before}</span>}
+                                              {box(k)}
+                                            </Fragment>
+                                          ))}
+                                        </span>
+                                      ))}
+                                      {tryButton}
+                                    </div>
+                                  )
+                                }
                                 if (unit) {
                                   return (
                                     <div style={styles.row}>
@@ -1549,6 +1556,17 @@ export default function InvestigatePage() {
               >
                 Try some questions
               </button>
+              {followOnFor(resolved.skillId) && (
+                <button
+                  style={{ ...secondaryButton, width: 'auto' }}
+                  onClick={() => {
+                    track('worked_example_prompt_click', { skill: resolved.skillId, from: 'investigation_finish' })
+                    router.push(followOnFor(resolved.skillId)!)
+                  }}
+                >
+                  See the steps worked through
+                </button>
+              )}
               {getBriefing(resolved.skillId) && (
                 <button
                   style={{ ...secondaryButton, width: 'auto' }}
@@ -1708,6 +1726,10 @@ const styles: Record<string, React.CSSProperties> = {
     border: `1px solid ${colors.primary}`, borderRadius: radius.sm,
     background: colors.card, color: colors.textPrimary,
   },
+  /** A number in standard form as boxes, kept on one line, with room above for the raised one. */
+  mathBoxes: { display: 'inline-flex', alignItems: 'flex-start', gap: '6px', whiteSpace: 'nowrap', paddingTop: '10px' },
+  mathText: { alignSelf: 'center', fontSize: font.lg, color: colors.textPrimary },
+  raisedInput: { width: '52px', minHeight: '36px', padding: '4px 6px', fontSize: font.sm, marginTop: '-10px', boxSizing: 'border-box' },
   choices: { display: 'flex', flexDirection: 'column', gap: '8px' },
   letter: { display: 'inline-block', minWidth: '1.6em', color: colors.primaryHover },
   boardWhy: { display: 'block', marginTop: '6px', fontSize: font.sm, color: colors.textSecondary, lineHeight: '1.5' },

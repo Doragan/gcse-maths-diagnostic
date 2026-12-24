@@ -14,6 +14,7 @@ import { figureWidth } from '../../../../lib/skills/figureWidth'
 import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
 import { colors, font, radius, primaryButton, secondaryButton, SITE_NAV_HEIGHT } from '../../../../lib/styles'
 import GridCanvas from '../../../../components/practice/GridCanvas'
+import { still, useReducedMotion } from '../../../../components/lesson/motion'
 import { equationBars, barsLength, barsMissing } from '../../../../lib/skills/equationBars'
 import { solutionOf } from '../../../../lib/skills/equationLines'
 import {
@@ -1062,11 +1063,18 @@ function NotThat({ text, prose, styles }: { text: string; prose: Props['prose'];
   )
 }
 
-/** A picture inside the working: a figure moving on with it, or the question's own chart. */
+/**
+ * A picture inside the working: a figure moving on with it, or the question's own chart.
+ *
+ * Keyed on what is drawn, so a picture that changes is a new one and its
+ * animation plays: redrawn in place, it keeps the first picture's clock, on
+ * which every animation is already over.
+ */
 function Picture({ grid }: { grid: RenderedGrid }) {
+  const reduceMotion = useReducedMotion()
   return (
     <figure style={{ ...own.figure, margin: '2px auto 4px', maxWidth: `${figureWidth(grid)}px` }}>
-      <GridCanvas grid={grid} value={[]} readOnly />
+      <GridCanvas key={grid.background} grid={reduceMotion ? still(grid) : grid} value={[]} readOnly />
     </figure>
   )
 }
@@ -1260,7 +1268,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
 
       {step?.ask?.kind === 'choose' && (
         <>
-          <p style={styles.prompt}>{`Which ${stepWord} comes next?`}</p>
+          <p style={styles.prompt}>{step.ask.prompt ? prose(step.ask.prompt) : `Which ${stepWord} comes next?`}</p>
           <div style={styles.choices}>
             {lineOptions(step, `${seed}|${state.at}`).map((o, k) => {
               const tried = state.tried.includes(k)

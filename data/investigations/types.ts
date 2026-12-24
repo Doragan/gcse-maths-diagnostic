@@ -238,6 +238,14 @@ export type Control = {
    */
   inputUnit?: string | readonly string[]
   /**
+   * With `inputs`: the boxes sit inside a line of maths, "[ ] × 10^[ ]", one
+   * entry a box, in order: what is written before it, and whether it is raised
+   * as a power is. Two numbers in standard form to add are four boxes, the
+   * third with ' + ' before it (standard form, 2026-12-22). The names in
+   * `inputs` are then for error messages and screen readers only.
+   */
+  inputLayout?: readonly { before?: string; raised?: true }[]
+  /**
    * A rule the boxes must keep TOGETHER, which no one box's domain can say —
    * Cara needing more parts than Amy. null when the value is fine, else what
    * to tell the student. Values it refuses are not part of the control.
@@ -632,7 +640,8 @@ export type SolveStep = WorkingLine & {
    */
   opensFigure?: (at: number) => RenderedGrid
   ask?:
-    | { kind: 'choose'; wrong: readonly WrongLine[] }
+    /** `prompt` replaces "Which line comes next?" where the lines are not lines of working: an order picked one at a time. */
+    | { kind: 'choose'; prompt?: string; wrong: readonly WrongLine[] }
     | TypeNumberAsk
     | TypeExpressionAsk
     | TypeClockAsk

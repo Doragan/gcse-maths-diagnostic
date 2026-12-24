@@ -1,0 +1,456 @@
+import { describe, it, expect } from 'vitest'
+import {
+  standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_TARGET, S3_SMALL,
+  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, addTraps, firstKind, ord, toStandard, tried,
+} from '../../data/investigations/standardForm'
+import { allDraws, controlValues, markTyped, rejectValue, sectionForQuestion } from './investigation'
+import { entryForSkills, openingFor } from './skillEntry'
+import { typedReply } from './typedExpression'
+import { inRange, readStandardForm } from './standardForm'
+import { comparePieces, addPieces, blocks, WIDTH } from './standardFormFigures'
+import { labelHalfWidth } from './investigationFigures'
+import { CELL } from '../questions/gridSvg'
+import type { Block, Stage } from '../../data/investigations/types'
+
+/**
+ * Standard form. Every sum on the page is true, no wrong method lands on the
+ * right answer, no number stands for two things in one step, and a wrong
+ * answer in practice opens the section, or the worked example, that teaches it.
+ */
+
+const expectNone = (problems: string[]) => expect(problems.slice(0, 10)).toEqual([])
+const distinct = (xs: readonly (number | string)[]) => new Set(xs).size === xs.length
+
+/** Each section, once per version of it. */
+function stages(section: number): Stage[] {
+  const seen = new Map<string, Stage>()
+  for (const p of allDraws(inv.parameters)) {
+    const s = inv.build(p)[section]
+    const key = JSON.stringify([s.ask, s.blocks])
+    if (!seen.has(key)) seen.set(key, s)
+  }
+  return [...seen.values()]
+}
+const block = <K extends Block['kind']>(s: Stage, kind: K, nth = 0) =>
+  s.blocks!.filter(b => b.kind === kind)[nth] as Extract<Block, { kind: K }>
+
+// ─── Sums on the page ────────────────────────────────────────────────────────
+
+const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+
+/** A line of arithmetic as the page writes it, worked out, or null if it is not one. */
+function worth(text: string): number | null {
+  const js = text.trim()
+    .replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1')
+    .replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, m => `**(${m.startsWith('⁻') ? '-' : ''}${[...m.replace('⁻', '')].map(c => RAISED.indexOf(c)).join('')})`)
+    .replace(/−/g, '-').replace(/×/g, '*').replace(/÷/g, '/')
+  if (!/^[\d\s+\-*/().]+$/.test(js) || !/\d/.test(js)) return null
+  try {
+    const v = Function(`return (${js})`)() as number
+    return Number.isFinite(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** Every "this = that" in a piece of text that is not true. */
+function falseSums(raw: string): string[] {
+  // "10 to the power 6" is how a line with a box in it writes 10⁶; one still waiting for its box is no sum yet.
+  const text = raw.replace(/ to the power (\d+)/g, (_, n: string) => [...n].map(c => RAISED[Number(c)]).join(''))
+    .replace(/=[^=]*to the power\s*$/, '')
+  const out: string[] = []
+  const SUM = /[(−\d][\d\s\u00a0.()+−×÷⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*(?:=\s*[(−\d][\d\s\u00a0.()+−×÷⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*)+/g
+  for (const chain of text.match(SUM) ?? []) {
+    const sides = chain.split('=').map(s => s.trim().replace(/[.\s]+$/, ''))
+    const values = sides.map(worth)
+    for (let k = 1; k < sides.length; k++) {
+      const [l, r] = [values[k - 1], values[k]]
+      if (l === null || r === null) continue
+      if (Math.abs(l - r) > 1e-9 * Math.max(Math.abs(l), Math.abs(r))) out.push(`"${sides[k - 1]} = ${sides[k]}"`)
+    }
+  }
+  return out
+}
+
+/** Every string anywhere in a stage, less Mia's wrong lines, which are wrong on purpose. */
+function strings(x: unknown): string[] {
+  if (typeof x === 'string') return [x]
+  if (Array.isArray(x)) return x.flatMap(strings)
+  if (!x || typeof x !== 'object') return []
+  const o = x as Record<string, unknown>
+  return Object.entries(o).flatMap(([k, v]) => (o.kind === 'mistake' && k === 'lines' ? [] : strings(v)))
+}
+
+describe('every sum the page writes', () => {
+  it('is true, in every version of every section', () => {
+    const problems: string[] = []
+    let read = 0
+    for (let k = 0; k < 5; k++) {
+      for (const s of stages(k)) {
+        const texts = strings({ ...s, figure: undefined })
+        const c = s.control
+        if (c?.row) for (const v of controlValues(c)) texts.push(...(k === 3 && v % 7 ? [] : c.row(v)))
+        for (const t of texts) {
+          read += (t.match(/=/g) ?? []).length
+          problems.push(...falseSums(t).map(f => `section ${k + 1}: ${f} in "${t}"`))
+        }
+      }
+    }
+    expectNone(problems)
+    expect(read).toBeGreaterThan(200)
+  })
+
+  it('is caught when it is not', () => {
+    expect(falseSums('2 × 10⁵ = 20 000')).toHaveLength(1)
+    expect(falseSums('8 × 10⁻⁶ = 0.00008')).toHaveLength(1)
+    expect(falseSums('Written out, 5 000 000 + 30 000 = 5 030 000. Or 500 + 3 = 503.')).toEqual([])
+    expect(falseSums('(2 × 10⁸) + (3 × 10⁷) = 2.3 × 10⁸')).toEqual([])
+    expect(falseSums('A million is 1 000 000 = 10 to the power 7')).toHaveLength(1)
+    expect(falseSums('20 × 10⁴ + 6 × 10⁴ = 25 × 10⁴')).toHaveLength(1)
+  })
+
+  it('is written in standard form wherever it is said to be', () => {
+    expect(toStandard(2_600_000)).toEqual(['2.6', 6])
+    expect(toStandard(1_700_000)).toEqual(['1.7', 6])
+    expect(toStandard(7)).toEqual(['7', 0])
+    expect(ord('7.8', 11).replace(/\s/g, '')).toBe('780000000000')
+  })
+})
+
+describe('every typed answer', () => {
+  it('is right as written, and each named wrong one is answered as itself, opening with it', () => {
+    const problems: string[] = []
+    let steps = 0
+    for (let k = 0; k < 5; k++) {
+      for (const s of stages(k)) {
+        for (const b of s.blocks ?? []) {
+          if (b.kind !== 'solve') continue
+          for (const step of b.steps) {
+            const ask = step.ask
+            if (ask?.kind !== 'type') continue
+            steps++
+            if (!typedReply(step, String(ask.answer))?.right) problems.push(`${ask.answer} marked wrong at "${step.line}"`)
+            for (const w of ask.wrong ?? []) {
+              const r = typedReply(step, String(w.value))
+              if (!r || r.right || r.why !== w.why) problems.push(`${w.value} not answered as itself at "${step.line}"`)
+              if (!w.why.startsWith(`${w.value} `)) problems.push(`"${w.why}" does not open with ${w.value}`)
+            }
+          }
+        }
+        if (s.predict?.on.kind === 'numbers') {
+          for (const part of s.predict.on.parts) {
+            if (!distinct([part.answer, ...part.traps.map(t => t.value)])) problems.push(`${s.ask}: two values are the same`)
+            for (const t of part.traps) {
+              const m = markTyped([part], [String(t.value)])
+              if (m?.parts[0].text !== t.response || !t.response.startsWith(`${t.value} `)) problems.push(`${t.value}: ${t.response}`)
+            }
+          }
+        }
+      }
+    }
+    expectNone(problems)
+    expect(steps).toBeGreaterThan(40)
+  })
+
+  it('never tells a try outside standard form that it is right', () => {
+    const step = block(stages(3)[0], 'solve', 1).steps[0]
+    const [c, p, d] = S4_TWO_APART[0]
+    expect(typedReply(step, `${100 * c + d} × 10^${p - 2}`)).toMatchObject({ right: false, misconception: 'answer_not_in_requested_form' })
+  })
+})
+
+describe('section 1: what it is, and why', () => {
+  it('has the nearer planet start with the bigger figures, so going by those is always wrong', () => {
+    for (const [, [nf, np], , [ff, fp]] of S1_PLANETS) {
+      expect(fp).toBeGreaterThan(np)
+      expect(Number(nf)).toBeGreaterThan(Number(ff))
+    }
+  })
+
+  it('names the planets only once the question is answered', () => {
+    for (const s of stages(0)) {
+      const asked = [s.intro, s.ask, s.predict!.prompt, ...(s.predict!.on.kind === 'choice' ? s.predict!.on.options : [])].join(' ')
+      expect(asked).not.toMatch(/Mars|Jupiter|Saturn|Uranus|Neptune/)
+    }
+  })
+
+  it('finds exactly one power that gives standard form, with others either side of it', () => {
+    for (const n of S1_NUMBER) {
+      const kinds = Array.from({ length: 9 }, (_, i) => firstKind(n, i + 1))
+      expect(kinds.filter(k => k === 'at least 1 and less than 10')).toHaveLength(1)
+      expect(kinds.indexOf('at least 1 and less than 10')).toBe(n[1] - 1)
+      expect(kinds).toContain('10 or more')
+      expect(kinds).toContain('less than 1')
+    }
+  })
+
+  it('says which kind each first number is', () => {
+    const n = S1_NUMBER[0]
+    expect(firstKind(n, 3)).toBe('10 or more')
+    expect(firstKind(n, 4)).toBe('at least 1 and less than 10')
+    expect(firstKind(n, 5)).toBe('less than 1')
+    expect(stages(0)[0].control!.row!(5)).toEqual(['0.63 × 10⁵', 'less than 1'])
+  })
+
+  it('opens the rule only once a first number too big, one too small and the right one have been found', () => {
+    const c = stages(0)[0].control!
+    const right = S1_NUMBER[0][1]
+    expect(c.coverage([right])).not.toBeNull()
+    expect(c.coverage([right - 1, right + 1])).not.toBeNull()
+    expect(c.coverage([right, right - 1])).not.toBeNull()
+    expect(c.coverage([right - 1, right, right + 1])).toBeNull()
+  })
+
+  it('has a first number in the words with neither the power, nor the zeros, nor the figures of the word in it', () => {
+    for (const [, first, word] of S1_WORDS) {
+      const p = word === 'million' ? 6 : 9
+      for (const n of [p, p - 1, p + 1]) expect(first, `${first} ${word}`).not.toContain(String(n))
+    }
+  })
+})
+
+describe('section 2: small numbers', () => {
+  it('never has the first number equal to the power, or to what a slip counts', () => {
+    for (const [, , a, n] of S2_SMALL) expect(distinct([a, n, n - 1, n + 1])).toBe(true)
+  })
+
+  it('offers one size that could be real, all with the same first number', () => {
+    for (const s of S2_SIZES) {
+      expect(distinct([s.power, ...s.wrong.map(w => w.power)])).toBe(true)
+      expect(s.wrong.some(w => w.power === -s.power), s.what).toBe(true)
+    }
+  })
+
+  it('goes down the ladder past 10⁰', () => {
+    for (const s of stages(1)) expect(block(s, 'ladder').down).toEqual([1, 0, -1, -2, -3])
+  })
+})
+
+describe('section 3: bigger or smaller', () => {
+  it('always has the bigger number with the smaller first number', () => {
+    for (const [a, p, b] of S3_PAIR) {
+      expect(a).toBeLessThan(b)
+      expect(a * 10 ** p).toBeGreaterThan(b * 10 ** (p - 1))
+      expect(distinct([a, b, p, p - 1])).toBe(true)
+    }
+    for (const [a, p, b] of S3_SMALL) {
+      expect(a).toBeLessThan(b)
+      expect(distinct([a, b, p, p + 1])).toBe(true)
+    }
+  })
+
+  it('has a target that can be beaten with a smaller first number and lost to with a bigger one', () => {
+    for (const [t, tp] of S3_TARGET) {
+      expect(t).toBeGreaterThan(1)
+      expect(t).toBeLessThan(9)
+      expect(tp).toBeGreaterThan(1)
+      expect(tp).toBeLessThan(9)
+    }
+    stages(2).forEach((s, k) => {
+      const [t, tp] = S3_TARGET[k]
+      const c = s.control!
+      expect(c.coverage([tried(t - 1, tp + 1)])).not.toBeNull()
+      expect(c.coverage([tried(t + 1, tp - 1)])).not.toBeNull()
+      expect(c.coverage([tried(t + 1, tp + 1), tried(t - 1, tp - 1)])).not.toBeNull()
+      expect(c.coverage([tried(t - 1, tp + 1), tried(t + 1, tp - 1)])).toBeNull()
+    })
+  })
+
+  it('puts four in the right order, which no wrong method starts the same way', () => {
+    for (const set of S3_ORDER) {
+      const v = set.map(([a, p]) => a * 10 ** p)
+      expect([...v].sort((x, y) => x - y)).toEqual(v)
+      const first = (by: (x: readonly [number, number]) => number) => [...set].sort((x, y) => by(x) - by(y))[0]
+      expect(first(([a]) => a)).not.toBe(set[0])
+      expect(first(([a, p]) => a * 10 ** Math.abs(p))).not.toBe(set[0])
+      expect(set[1][1]).toBe(set[2][1])
+      expect(distinct([...set.map(([a]) => a), ...new Set(set.map(([, p]) => Math.abs(p)))])).toBe(true)
+    }
+  })
+
+  it('answers each wrong pick with something true of it', () => {
+    const problems: string[] = []
+    for (const s of stages(2)) {
+      const order = block(s, 'solve', 1)
+      order.steps.forEach((step, k) => {
+        if (step.ask?.kind !== 'choose') return
+        const left = [step.line, ...step.ask.wrong.map(w => w.line)].map(t => readStandardForm(t)!)
+        const lowest = Math.min(...left.map(r => r.power))
+        for (const w of step.ask.wrong) {
+          const r = readStandardForm(w.line)!
+          if (/lowest left/.test(w.why) !== (r.power === lowest)) problems.push(`step ${k + 1}: ${w.why}`)
+          if (/all less than 1/.test(w.why) && left.some(x => x !== r && x.power > 0 && x.power !== r.power)) problems.push(`step ${k + 1}: ${w.why}`)
+          if (/smallest first number, but/.test(w.why) && r.power === lowest) problems.push(`step ${k + 1}: ${w.why}`)
+        }
+      })
+    }
+    expectNone(problems)
+  })
+})
+
+describe('section 4: adding', () => {
+  it('never has a wrong method come to the right answer, nor a number that means two things', () => {
+    const problems: string[] = []
+    const check = (a: number, p: number, b: number, q: number) => {
+      const right = a * 10 ** p + b * 10 ** q
+      for (const [f, e] of Object.values(addTraps(a, p, b, q))) {
+        if (f * 10 ** e === right) problems.push(`${a},${p} + ${b},${q}: ${f} × 10^${e}`)
+        if (f >= 10) problems.push(`${a} + ${b} passes 10`)
+      }
+      if (!distinct([a, b, a + b, p, q])) problems.push(`${a},${p} + ${b},${q} repeats a number`)
+    }
+    for (const [a, p, b] of S4_SUM) check(a, p, b, p - 1)
+    for (const [a, p, b] of S4_TWO_APART) check(a, p, b, p - 2)
+    for (const [a, b, p] of S4_PASS_TEN) {
+      if (a + b <= 10) problems.push(`${a} + ${b} does not pass 10`)
+      if (!distinct([a, b, p, p + 1])) problems.push(`${a}, ${b}, ${p} repeats a number`)
+    }
+    expectNone(problems)
+  })
+
+  it('says the first numbers just add exactly when the powers match', () => {
+    const c = stages(3)[0].control!
+    expect(c.row!(tried(8, 5, 9, 5))).toEqual(['8 × 10⁵ + 9 × 10⁵', 'yes: 8 + 9 = 17', ord('1.7', 6), '1.7 × 10⁶'])
+    expect(c.row!(tried(2, 4, 6, 3))[1]).toBe('no')
+    expect(c.coverage([tried(2, 4, 6, 3)])).toContain('are equal')
+    expect(c.coverage([tried(2, 4, 6, 4)])).toContain('are different')
+    expect(c.coverage([tried(2, 4, 6, 4), tried(2, 4, 6, 3)])).toBeNull()
+  })
+})
+
+describe('section 5: multiplying', () => {
+  it('never repeats a number, or has a wrong power that is right', () => {
+    for (const [a, p, b, q] of S5_BLOCKS) {
+      expect(a * b).toBeLessThan(10)
+      expect(distinct([a, b, a * b, p, q, p + q, p * q])).toBe(true)
+    }
+    for (const [a, p, b] of S5_BOTH) expect(distinct([a, b, a * b, a + b, p, p - 1, 2 * p - 1])).toBe(true)
+    for (const [a, b, p] of S5_MIA) {
+      expect(distinct([a, b, a * b, p, 2 * p])).toBe(true)
+      expect(2 * p).not.toBe(10)
+    }
+  })
+
+  it('is right that two powers of 10 never add to a power of 10, and always multiply to one', () => {
+    const c = stages(4)[0].control!
+    const problems: string[] = []
+    for (const v of controlValues(c)) {
+      const [, multiplied, added, no] = c.row!(v)
+      if (/^1[0\s]*$/.test(added) || no !== 'no' || !/^10[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(multiplied)) problems.push(added)
+    }
+    expectNone(problems)
+  })
+
+  it('has Mia slip on the second line, and only there', () => {
+    for (const s of stages(4)) {
+      const m = block(s, 'mistake')
+      expect(m.wrongAt).toBe(1)
+      expect(falseSums(m.lines[0].line)).toEqual([])
+      expect(falseSums(m.lines[1].line)).toHaveLength(1)
+    }
+  })
+})
+
+describe('the pictures', () => {
+  const rects = (svg: string) => [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+
+  it('draw the pieces to scale, inside the frame, and cut each long one into ten', () => {
+    for (const [a, p, b] of S3_PAIR) {
+      const whole = rects(comparePieces(a, p, b, false).background)
+      expect(whole).toHaveLength(a + b)
+      expect(whole[0][2] / whole[a][2]).toBeCloseTo(10, 1)
+      expect(rects(comparePieces(a, p, b, true).background)).toHaveLength(a + b + 10 * a)
+    }
+    for (const [a, p, b] of S4_SUM) {
+      const cut = rects(addPieces(a, p, b, true).background)
+      expect(cut).toHaveLength(a + b + 10 * a)
+      for (const [x, , w] of cut) expect(x + w).toBeLessThanOrEqual(WIDTH + 0.001)
+    }
+  })
+
+  it('keep labels on the same line clear of each other', () => {
+    const problems: string[] = []
+    const drawn = [
+      ...S3_PAIR.flatMap(([a, p, b]) => [comparePieces(a, p, b, false), comparePieces(a, p, b, true)]),
+      ...S4_SUM.flatMap(([a, p, b]) => [addPieces(a, p, b, false), addPieces(a, p, b, true)]),
+    ]
+    for (const g of drawn) {
+      for (const l of g.labels!) for (const m of g.labels!) {
+        if (l === m || l.y !== m.y || l.x > m.x) continue
+        if (m.x - l.x < (labelHalfWidth(l.text) + labelHalfWidth(m.text)) / CELL + 0.1) problems.push(`"${l.text}" and "${m.text}"`)
+      }
+    }
+    expectNone(problems)
+  })
+
+  it('leave the blocks blank, since what is in them is the question', () => {
+    for (const [a, p, b, q] of S5_BLOCKS) {
+      const g = blocks(a, p, b, q)
+      expect(g.labels).toHaveLength(a + b)
+    }
+  })
+})
+
+describe('the boxes', () => {
+  it('take a number in standard form, and say which box is wrong', () => {
+    const s = stages(2)[0]
+    expect(rejectValue(s, '4:7')).toBeNull()
+    expect(rejectValue(s, '4:')).toBe('Type a number for each of the first number and the power.')
+    expect(rejectValue(s, '12:3')).toBe('Keep the first number between 1 and 9.')
+    expect(rejectValue(s, '2.5:3')).toBe('Whole numbers only for the first number here.')
+  })
+
+  it('fill tables whose headings are all different, which the page keys on', () => {
+    for (let k = 0; k < 5; k++) for (const s of stages(k)) if (s.observe) expect(distinct(s.observe.headers)).toBe(true)
+  })
+
+  it('are laid out one entry a box', () => {
+    for (let k = 0; k < 5; k++) {
+      const c = stages(k)[0].control
+      if (c?.inputs) expect(c.inputLayout).toHaveLength(c.inputs.length)
+    }
+  })
+})
+
+describe('where a wrong answer goes', () => {
+  const at = (q: string, tag?: string) => sectionForQuestion(inv, q, tag)
+  const ADD = '4dd9006d-df3b-45c6-b170-04cf68ec4f7b'
+  const MULTIPLY = '9dc18c05-9099-4328-b687-f93cfd2c1374'
+  const MULTIPLY_PLAIN = 'a95eebeb-8750-4d9b-8e6c-b46fd4d2acaa'
+  const ORDER = '95394239-96e4-4c4b-a569-a2f7a96028c1'
+  const DIVIDE = '7aedc199-b3d5-4ac8-81a5-40798ede9728'
+  const LIGHT = '5eca9cc8-635c-4be6-98b8-afe0164347ed'
+
+  it('is the section on it, whatever slip the trap names', () => {
+    expect(at(ORDER)).toBe(2)
+    expect(at(ORDER, 'sign_error')).toBe(2)
+    expect(at(ORDER, 'compared_unlike_quantities')).toBe(2)
+    expect(at(ADD, 'combined_unlike_terms')).toBe(3)
+    expect(at(ADD, 'converted_with_the_wrong_factor')).toBe(3)
+    expect(at(MULTIPLY, 'power_confused_with_multiply')).toBe(4)
+    expect(at(MULTIPLY_PLAIN, 'added_instead_of_operating')).toBe(4)
+    // Not in standard form: the section that says what that is, wherever it happened.
+    expect(at(MULTIPLY, 'answer_not_in_requested_form')).toBe(0)
+  })
+
+  it('is the worked example for dividing, which only that teaches', () => {
+    for (const q of [DIVIDE, LIGHT]) {
+      for (const misconception of [null, 'added_instead_of_operating', 'answer_not_in_requested_form']) {
+        expect(entryForSkills(['standard_form'], new Set(), { questionId: q, misconception }))
+          .toEqual({ kind: 'workedExample', skillId: 'standard_form' })
+      }
+    }
+    expect(entryForSkills(['standard_form'], new Set(), { questionId: ADD })).toMatchObject({ kind: 'investigation', section: 3 })
+  })
+
+  it('and the track opens the skill with the lesson', () => {
+    expect(openingFor('standard_form')?.kind).toBe('investigation')
+  })
+})
+
+it('says "first number", never "front number" or "coefficient", as the worked example does', () => {
+  const problems: string[] = []
+  for (let k = 0; k < 5; k++) for (const s of stages(k)) for (const t of strings(s)) if (/front number|coefficient|mantissa/i.test(t)) problems.push(t)
+  expectNone(problems)
+  expect(inRange({ negative: false, digits: '1', exp: 0 })).toBe(true)
+})
