@@ -279,7 +279,10 @@ export default function ExamReview({
                 {/* Redundant under an options list, which already marks both. */}
                 {!u.options && (
                   <p style={{ fontSize: font.sm, margin: '6px 0 0', color: colors.textSecondary }}>
-                    Your answer: <strong><span dangerouslySetInnerHTML={{ __html: r.studentAnswer || '—' }} /></strong>
+                    {/* As TEXT, never HTML: the student typed this and their
+                        TEACHER opens it, so markup here would run in the
+                        teacher's browser. */}
+                    Your answer: <strong>{r.studentAnswer || '—'}</strong>
                     {!r.correct && <> · Correct: <strong><span dangerouslySetInnerHTML={{ __html: r.correctAnswer }} /></strong></>}
                   </p>
                 )}
