@@ -27,6 +27,7 @@ import {
   STEP_KINDS, patternStep, patternSteps, rowResponse, rowsShown, stepResponse,
 } from '../../../../lib/skills/patternBlock'
 import { fmt, opText } from '../../../../lib/skills/machine'
+import { blockNumbers, ladderKeypad, numberKeypad } from '../../../../lib/skills/keypad'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The other kinds of step a section can be made of (data/investigations/types,
@@ -507,8 +508,10 @@ function LadderBlock({ block, state, update, onMove, prose, styles }: Omit<Props
                   ref={inputRef}
                   aria-label={`${powerName(block.base, n)} as a number`}
                   aria-invalid={state.mark === false || undefined}
-                  // A fraction needs its /, which a phone's number pad does not have.
-                  inputMode={wantsFraction(block, n) ? 'text' : 'decimal'}
+                  // A negative power's row wants more than a phone's number pad: a
+                  // fraction needs its /, and a student who writes the power's minus
+                  // into the number (10⁻² as −100) needs a minus (lib/skills/keypad.ts).
+                  inputMode={ladderKeypad(n)}
                   autoComplete="off"
                   value={state.typed}
                   onChange={e => typing(e.target.value)}
@@ -733,6 +736,8 @@ function PatternTable({ block, state, update, onMove, prose, styles }: Omit<Prop
   const { at } = state
   const steps = patternSteps(block)
   const step = patternStep(block, at)
+  // A minus key wherever a row, or a wrong row worth naming, goes below 0 (lib/skills/keypad.ts).
+  const keypad = numberKeypad(blockNumbers(block))
   const shown = rowsShown(block, at)
   const live = step?.kind === 'row' ? step.row : null
   const stepFound = at > block.stepAfter
@@ -780,7 +785,7 @@ function PatternTable({ block, state, update, onMove, prose, styles }: Omit<Prop
                   ref={inputRef}
                   aria-label={block.letter ? `The value when ${name(r)}` : `${row.line}, as a number`}
                   aria-invalid={state.mark === false || undefined}
-                  inputMode="decimal"
+                  inputMode={keypad}
                   autoComplete="off"
                   value={state.typed}
                   onChange={e => update({ typed: e.target.value, mark: null })}
@@ -845,6 +850,8 @@ function MachineBuild({ block, state, update, onMove, prose, styles }: Omit<Prop
   const n = block.ops.length
   const steps = machineSteps(block)
   const building = at < n
+  // A minus key wherever a number out of a box can go below 0 (lib/skills/keypad.ts).
+  const keypad = numberKeypad(blockNumbers(block))
   const { inputRef, controlsRef } = useStepFocus(at, state.said)
   const ordinal = (k: number) => (n === 1 ? 'the box' : ['the first box', 'the second box'][k])
 
@@ -908,7 +915,7 @@ function MachineBuild({ block, state, update, onMove, prose, styles }: Omit<Prop
             <input
               ref={inputRef}
               aria-label={`The number out of ${ordinal(at - n)}`}
-              inputMode="decimal"
+              inputMode={keypad}
               autoComplete="off"
               value={state.typed}
               onChange={e => update({ typed: e.target.value, mark: null })}
@@ -1061,6 +1068,9 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   const step = block.steps[state.at]
   const done = state.at >= block.steps.length
   const advance = () => update({ at: state.at + 1, tried: [], said: '', typed: '', misses: 0 })
+  // A minus key when any number step, or a wrong one worth naming, is below 0:
+  // decided for the whole block, so the keyboard never singles a step out (lib/skills/keypad.ts).
+  const keypad = numberKeypad(blockNumbers(block))
 
   const typedRef = useRef<HTMLInputElement>(null)
 
@@ -1192,7 +1202,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
                   ref={typedRef}
                   aria-label={expression ? 'The missing expression' : clock ? 'The missing time' : 'The missing number'}
                   type="text"
-                  inputMode={words ? 'text' : 'decimal'}
+                  inputMode={words ? 'text' : keypad}
                   autoCapitalize={words ? 'off' : undefined}
                   autoCorrect={words ? 'off' : undefined}
                   spellCheck={words ? false : undefined}
