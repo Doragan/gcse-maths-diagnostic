@@ -42,7 +42,7 @@ import { buildTeacherSignupAlert, type SignupMethod } from './teacherSignupAlert
  * Read per call rather than once at import, so the override takes effect
  * wherever the module happens to be loaded before the environment is.
  */
-const alertRecipient = () => process.env.FOUNDER_ALERT_EMAIL || 'christopher.reay89@gmail.com'
+export const alertRecipient = () => process.env.FOUNDER_ALERT_EMAIL || 'christopher.reay89@gmail.com'
 
 export type NotifyOutcome =
   /** Sent. */

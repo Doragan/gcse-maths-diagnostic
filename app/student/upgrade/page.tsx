@@ -21,6 +21,9 @@ export default function StudentUpgradePage() {
   const [selectedPlan, setSelectedPlan] = useState<Plan>('annual')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The checkout refused because a subscription already exists. Offer the page
+  // where it can be changed, not just the refusal.
+  const [hasSubscription, setHasSubscription] = useState(false)
   const [upgraded, setUpgraded] = useState(false)
 
   /**
@@ -91,9 +94,28 @@ export default function StudentUpgradePage() {
         window.location.href = data.url
       } else {
         setError(data.error ?? 'Something went wrong. Please try again.')
+        setHasSubscription(data.code === 'ALREADY_SUBSCRIBED')
       }
     } catch {
       setError('Something went wrong. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function manageSubscription() {
+    setLoading(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/stripe/portal', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${session?.access_token}` },
+      })
+      const data = await res.json()
+      if (data.url) window.location.href = data.url
+      else setError(data.error ?? 'Could not open your subscription. Please try again.')
+    } catch {
+      setError('Could not open your subscription. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -296,6 +318,11 @@ export default function StudentUpgradePage() {
 
         {error && (
           <p style={{ fontSize: font.base, color: colors.dangerText, margin: 0 }}>{error}</p>
+        )}
+        {hasSubscription && (
+          <button onClick={manageSubscription} disabled={loading} style={{ ...secondaryButton, opacity: loading ? 0.6 : 1 }}>
+            Manage subscription
+          </button>
         )}
 
         {payer === 'self' && (

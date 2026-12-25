@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { verifyPayToken } from '../../../../lib/parentPay'
 import { isPaidStudent } from '../../../../lib/entitlements'
 import { fetchClassGrant } from '../../../../lib/classGrant'
+import { liveSubscriptionStatus } from '../../../../lib/duplicateSubscription'
 import { priceIdFor, isSubscriptionPlan, toPlan } from '../../../../lib/stripePlans'
 
 /**
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
     )
     const { data: student } = await admin
       .from('students')
-      .select('subscription_tier, paid_until')
+      .select('subscription_tier, paid_until, stripe_subscription_id')
       .eq('id', studentId)
       .single()
 
@@ -58,6 +59,16 @@ export async function POST(req: Request) {
     }
 
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+
+    // Not paid up, but a subscription can still exist: Stripe keeps retrying a
+    // failed card, so selling another here could charge twice.
+    if (await liveSubscriptionStatus(stripe, student.stripe_subscription_id)) {
+      return NextResponse.json({
+        error: 'This account already has a subscription whose last payment didn’t go through, so we haven’t charged you. '
+          + 'The card can be updated from “Manage subscription” on the student’s dashboard.',
+        code: 'ALREADY_SUBSCRIBED',
+      }, { status: 409 })
+    }
     const isSubscription = isSubscriptionPlan(plan)
 
     const session = await stripe.checkout.sessions.create({
