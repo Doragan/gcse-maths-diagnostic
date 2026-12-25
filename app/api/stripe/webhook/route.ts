@@ -108,6 +108,48 @@ export async function POST(req: Request) {
     return null
   }
 
+  /**
+   * Two checkouts can both be paid (a student's and a parent's, or two tabs).
+   * Keep one subscription and cancel the other BEFORE the row is written; see
+   * lib/duplicateSubscription.ts for the order. Returns a 500 for Stripe to
+   * retry when it cannot tell.
+   */
+  async function settle(
+    table: 'students' | 'teachers', accountId: string, newId: string,
+  ): Promise<{ settled: Settled; existingId: string | null } | NextResponse> {
+    const { data: current, error: readError } = await adminClient
+      .from(table)
+      .select('stripe_subscription_id')
+      .eq('id', accountId)
+      .maybeSingle()
+    if (readError) {
+      console.error(`[stripe webhook] ${table} lookup failed:`, readError.message)
+      return NextResponse.json({ error: `${table} lookup: ${readError.message}` }, { status: 500 })
+    }
+    const existingId: string | null = current?.stripe_subscription_id ?? null
+    try {
+      return { settled: await settleSubscriptions(stripe, existingId, newId), existingId }
+    } catch (err) {
+      console.error('[stripe webhook] duplicate subscription check failed:', err)
+      return NextResponse.json({ error: 'Could not check for a duplicate subscription' }, { status: 500 })
+    }
+  }
+
+  /** Email the owner if settle() cancelled anything. Call after the row is written. */
+  async function reportSettled(
+    account: 'student' | 'tutor', accountId: string, newId: string,
+    { settled, existingId }: { settled: Settled; existingId: string | null },
+  ) {
+    if (!settled.cancelled) return
+    const refundLikely = settled.keep === 'existing'
+    await alertDuplicateSubscription({
+      account, accountId,
+      kept: refundLikely ? existingId! : newId,
+      cancelled: settled.cancelled,
+      refundLikely,
+    })
+  }
+
   // ── One-off and subscription initial checkout ──────────────────────────────
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session
@@ -122,23 +164,30 @@ export async function POST(req: Request) {
       // invoice before this event (see lib/tutorBilling.ts).
       const subscriptionId = stripeId(session.subscription)
       const customerId = stripeId(session.customer)
-      let subscription: unknown = null
-      if (subscriptionId) {
-        try {
-          subscription = await stripe.subscriptions.retrieve(subscriptionId)
-        } catch (err) {
-          console.warn('[stripe webhook] tutor subscription lookup failed, using fallback period end:', err)
+
+      const result = subscriptionId ? await settle('teachers', teacherId, subscriptionId) : null
+      if (result instanceof NextResponse) return result
+
+      if (result?.settled.keep !== 'existing') {
+        let subscription: unknown = null
+        if (subscriptionId) {
+          try {
+            subscription = await stripe.subscriptions.retrieve(subscriptionId)
+          } catch (err) {
+            console.warn('[stripe webhook] tutor subscription lookup failed, using fallback period end:', err)
+          }
         }
+        const fail = await applyOrFail('tutor plan start', () =>
+          adminClient.from('teachers').update({
+            paid_until: periodEndOf(subscription),
+            covered_seats: TUTOR_PLAN.coveredSeats,
+            ...(subscriptionId ? { stripe_subscription_id: subscriptionId } : {}),
+            ...(customerId ? { stripe_customer_id: customerId } : {}),
+          }).eq('id', teacherId))
+        if (fail) return fail
+        await recordEvent('tutor_conversion', { teacher_id: teacherId, plan })
       }
-      const fail = await applyOrFail('tutor plan start', () =>
-        adminClient.from('teachers').update({
-          paid_until: periodEndOf(subscription),
-          covered_seats: TUTOR_PLAN.coveredSeats,
-          ...(subscriptionId ? { stripe_subscription_id: subscriptionId } : {}),
-          ...(customerId ? { stripe_customer_id: customerId } : {}),
-        }).eq('id', teacherId))
-      if (fail) return fail
-      await recordEvent('tutor_conversion', { teacher_id: teacherId, plan })
+      if (subscriptionId && result) await reportSettled('tutor', teacherId, subscriptionId, result)
 
     } else if (teacherId) {
       // The retired fixed-date teacher pass, left exactly as it was for any
@@ -155,29 +204,10 @@ export async function POST(req: Request) {
           return NextResponse.json({ error: 'No subscription on the session' }, { status: 500 })
         }
 
-        // Two checkouts can both be paid (a student's and a parent's, or two
-        // tabs). Keep one subscription and cancel the other BEFORE the row is
-        // written; see lib/duplicateSubscription.ts for the order.
-        const { data: current, error: readError } = await adminClient
-          .from('students')
-          .select('stripe_subscription_id')
-          .eq('id', studentId)
-          .maybeSingle()
-        if (readError) {
-          console.error('[stripe webhook] student lookup failed:', readError.message)
-          return NextResponse.json({ error: `student lookup: ${readError.message}` }, { status: 500 })
-        }
-        const existingId: string | null = current?.stripe_subscription_id ?? null
-        let settled: Settled
-        try {
-          settled = await settleSubscriptions(stripe, existingId, newId)
-        } catch (err) {
-          // Not known to be settled, so ask Stripe to deliver this again.
-          console.error('[stripe webhook] duplicate subscription check failed:', err)
-          return NextResponse.json({ error: 'Could not check for a duplicate subscription' }, { status: 500 })
-        }
+        const result = await settle('students', studentId, newId)
+        if (result instanceof NextResponse) return result
 
-        if (settled.keep === 'new') {
+        if (result.settled.keep === 'new') {
           // Set paid_until here as well as on renewal. Stripe may deliver the
           // first invoice before this event, when no row holds the id yet, and
           // the student would then look unpaid while the checkout, rightly,
@@ -199,15 +229,7 @@ export async function POST(req: Request) {
           if (fail) return fail
           await recordConversion(studentId, plan)
         }
-        if (settled.cancelled) {
-          const refundLikely = settled.keep === 'existing'
-          await alertDuplicateSubscription({
-            studentId,
-            kept: refundLikely ? existingId! : newId,
-            cancelled: settled.cancelled,
-            refundLikely,
-          })
-        }
+        await reportSettled('student', studentId, newId, result)
       } else {
         // One-off payment (exam season pass — fixed expiry, no renewal).
         //

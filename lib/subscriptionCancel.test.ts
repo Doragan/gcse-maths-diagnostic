@@ -62,8 +62,8 @@ describe('subscriptionToCancel — is there anything to cancel', () => {
     expect(subscriptionToCancel({ stripe_subscription_id: '   ' })).toBeNull()
   })
 
-  // A teacher has no such column, and no row is returned for a teacher at all.
-  it('returns null when there is no account row, which is every teacher', () => {
+  // A student has no teachers row and a teacher no students row.
+  it('returns null when there is no account row', () => {
     expect(subscriptionToCancel(null)).toBeNull()
     expect(subscriptionToCancel(undefined)).toBeNull()
     expect(subscriptionToCancel({})).toBeNull()

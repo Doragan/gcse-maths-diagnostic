@@ -27,6 +27,9 @@ export default function TutorPlanCard() {
   const [justBought] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tutor') === 'started')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The checkout refused because a plan already exists, usually one whose last
+  // payment failed. Offer the page where the card can be changed.
+  const [hasPlan, setHasPlan] = useState(false)
 
   useEffect(() => {
     authHeader()
@@ -50,6 +53,7 @@ export default function TutorPlanCard() {
       const data = await res.json().catch(() => ({}))
       if (data.url) { window.location.href = data.url; return }
       setError(data.error ?? 'Something went wrong. Please try again.')
+      setHasPlan(data.code === 'ALREADY_SUBSCRIBED')
     } catch {
       setError('Something went wrong. Please try again.')
     }
@@ -95,8 +99,11 @@ export default function TutorPlanCard() {
             </p>
             <div style={{ marginTop: '12px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' as const }}>
               <button onClick={startCheckout} disabled={busy} style={button}>
-                {busy ? 'Opening checkout…' : `Cover them for ${TUTOR_PLAN.price} a ${TUTOR_PLAN.period}`}
+                {busy ? 'Opening…' : `Cover them for ${TUTOR_PLAN.price} a ${TUTOR_PLAN.period}`}
               </button>
+              {hasPlan && (
+                <button onClick={openPortal} disabled={busy} style={quiet}>Manage billing</button>
+              )}
             </div>
           </>
         )}
