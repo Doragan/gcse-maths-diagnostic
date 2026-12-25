@@ -91,6 +91,23 @@ export function buildPaperSnapshot(
 }
 
 /**
+ * Only the stored values whose NAMES the question itself declares.
+ *
+ * SECURITY: the template engine passes these names to `new Function` as
+ * parameter names, where a name can itself be code. Students can write their own
+ * exam_sessions row, and a teacher opens it, so a name from storage is never
+ * trusted: the names come from the question, and storage only supplies values.
+ */
+function declaredParams(stored: Record<string, number>, row: QuestionRow): Record<string, number> {
+  const kept: Record<string, number> = {}
+  for (const name of Object.keys(row.parameters ?? {})) {
+    const value = stored[name]
+    if (typeof value === 'number') kept[name] = value
+  }
+  return kept
+}
+
+/**
  * Rebuild a stored paper into exactly what the review renders.
  *
  * A question that has since been deleted or unpublished is skipped rather than
@@ -108,7 +125,7 @@ export function rehydratePaper(
   snapshot.questions.forEach((entry, i) => {
     const row = questionsById.get(entry.id)
     if (!row) { missingQuestionIds.push(entry.id); return }
-    items.push(buildItem(row, i + 1, entry.params))
+    items.push(buildItem(row, i + 1, declaredParams(entry.params, row)))
   })
 
   const { results, earned, unknown } = gradeUnits(items, snapshot.answers)
