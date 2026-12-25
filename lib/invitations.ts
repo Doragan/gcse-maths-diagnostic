@@ -217,6 +217,35 @@ export function wouldTakeSomeoneElsesPlace(
   return acceptedElsewhere(invitedEmail, accountEmail)
 }
 
+/** Longest class name quoted in an email. Longer ones are cut, not refused. */
+const MAX_CLASS_NAME_IN_EMAIL = 80
+
+/**
+ * Make teacher-typed text safe to quote in an email we send.
+ *
+ * Anyone can sign up as a teacher, and the class name and display name go into
+ * a message from our domain to an address they choose. Left raw, a class called
+ * "Claim your prize at evil.example" is a working spam link. Mail apps turn
+ * bare domains into links, so taking out "http://" is not enough: a dot joined
+ * to a letter gets a space after it, which breaks the link but leaves a real
+ * name readable ("Mr.Smith" becomes "Mr. Smith").
+ *
+ * Applied when the email is built, not when the name is saved, because classes
+ * are written straight to the database from the browser.
+ */
+export function plainForEmail(raw: string, max: number): string {
+  const text = raw
+    .normalize('NFKC')
+    // Control and invisible formatting characters, which could hide a link.
+    .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+    .replace(/:\/\/+/g, ' ')
+    .replace(/[.\u3002](?=\p{L})/gu, '. ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const chars = [...text]
+  return chars.length > max ? chars.slice(0, max - 1).join('').trimEnd() + '…' : text
+}
+
 /**
  * The invitation email.
  *
@@ -233,10 +262,11 @@ export function wouldTakeSomeoneElsesPlace(
  * would misdescribe the one step that matters.
  */
 export function invitationEmail(
-  { className, teacherName, acceptUrl }:
+  { className: rawClassName, teacherName, acceptUrl }:
   { className: string; teacherName: string | null; acceptUrl: string },
 ): { subject: string; text: string } {
-  const inviter = teacherName?.trim() ? teacherName.trim() : 'Your teacher'
+  const inviter = plainForEmail(teacherName ?? '', MAX_DISPLAY_NAME) || 'Your teacher'
+  const className = plainForEmail(rawClassName, MAX_CLASS_NAME_IN_EMAIL) || 'a maths class'
 
   return {
     subject: `${inviter} has invited you to ${className} on Mathsense`,

@@ -1,5 +1,6 @@
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
+import { createHash } from 'node:crypto'
 
 // ── Public-endpoint rate limiting (audit S3) ─────────────────────────────────
 // Backed by Upstash Redis so limits hold across Vercel's serverless instances
@@ -47,16 +48,44 @@ const lookupLimiter = makeLimiter(20, '1 m')
 // is global and the throttle stays on IP. See the note on identifier() below.
 // Override with EMAIL_DAILY_CAP. Parsed defensively: a typo'd value must not
 // silently become NaN and hand fixedWindow() a meaningless ceiling.
-const parsedCap = Number(process.env.EMAIL_DAILY_CAP)
-const EMAIL_DAILY_CAP = Number.isFinite(parsedCap) && parsedCap > 0 ? Math.floor(parsedCap) : 200
+function capFromEnv(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : fallback
+}
+const EMAIL_DAILY_CAP = capFromEnv(process.env.EMAIL_DAILY_CAP, 200)
 
-const emailBudget: Ratelimit | null = (!url || !token) ? null : new Ratelimit({
-  redis: new Redis({ url, token }),
-  // Fixed (not sliding) window: this is a budget that resets, not a smoothed rate.
-  limiter: Ratelimit.fixedWindow(EMAIL_DAILY_CAP, '24 h'),
-  prefix: 'budget',
-  analytics: false,
-})
+function makeDailyBudget(limit: number, prefix: string): Ratelimit | null {
+  if (!url || !token) return null
+  return new Ratelimit({
+    redis: new Redis({ url, token }),
+    // Fixed (not sliding) window: this is a budget that resets, not a smoothed rate.
+    limiter: Ratelimit.fixedWindow(limit, '24 h'),
+    prefix,
+    analytics: false,
+  })
+}
+
+const emailBudget = makeDailyBudget(EMAIL_DAILY_CAP, 'budget')
+
+// ── Class invitations: tighter budgets inside the global one ─────────────────
+// Anyone can sign up as a teacher, and an invitation goes to whatever address
+// they type. Without these, one account could spend the whole global cap on
+// strangers, or mail one person over and over with "Send again".
+//
+//   per teacher   — two full classes a day. Keyed on the VERIFIED user id, so
+//                   unlike the public routes above it cannot be spoofed.
+//                   Override with INVITE_DAILY_CAP_PER_TEACHER.
+//   per recipient — across every class and teacher, so making more classes or
+//                   accounts does not reach the same inbox more often.
+//   all teachers  — three quarters of the global cap, so invitations can never
+//                   use up what the contact and report forms need.
+const INVITES_PER_TEACHER = capFromEnv(process.env.INVITE_DAILY_CAP_PER_TEACHER, 60)
+const INVITES_PER_RECIPIENT = 3
+const INVITES_OVERALL = Math.max(1, Math.floor(EMAIL_DAILY_CAP * 0.75))
+
+const inviteTeacherBudget = makeDailyBudget(INVITES_PER_TEACHER, 'invite-teacher')
+const inviteRecipientBudget = makeDailyBudget(INVITES_PER_RECIPIENT, 'invite-recipient')
+const inviteOverallBudget = makeDailyBudget(INVITES_OVERALL, 'invite-all')
 
 let warned = false
 function warnOnce() {
@@ -117,4 +146,41 @@ export async function emailSendBudget(): Promise<{ ok: boolean; reason?: string 
     console.error('[rateLimit] budget check failed — failing CLOSED:', e)
     return { ok: false, reason: 'budget_unavailable' }
   }
+}
+
+export type InviteRefusal = 'teacher_limit' | 'recipient_limit' | 'daily_cap' | 'budget_unavailable'
+
+/**
+ * Claim permission to send one class invitation. Replaces emailSendBudget() on
+ * that route: it claims the global budget too, last.
+ *
+ * Same failure rules as emailSendBudget(): not configured → allow, configured
+ * but erroring → deny. All the windows reset together, so a unit claimed here
+ * by a send that a later check refuses is never carried into the next day.
+ *
+ * The recipient is hashed because the key is stored with a third party and the
+ * address may be a child's.
+ */
+export async function inviteSendBudget(
+  { teacherId, email }: { teacherId: string; email: string },
+): Promise<{ ok: true } | { ok: false; reason: InviteRefusal }> {
+  const recipient = createHash('sha256').update(email.trim().toLowerCase()).digest('hex')
+  const steps: [Ratelimit | null, string, InviteRefusal][] = [
+    [inviteTeacherBudget, teacherId, 'teacher_limit'],
+    [inviteRecipientBudget, recipient, 'recipient_limit'],
+    [inviteOverallBudget, 'global', 'daily_cap'],
+  ]
+  try {
+    for (const [limiter, key, reason] of steps) {
+      if (!limiter) { warnOnce(); continue }
+      const { success } = await limiter.limit(key)
+      if (!success) return { ok: false, reason }
+    }
+  } catch (e) {
+    console.error('[rateLimit] invitation budget check failed — failing CLOSED:', e)
+    return { ok: false, reason: 'budget_unavailable' }
+  }
+  const overall = await emailSendBudget()
+  if (overall.ok) return { ok: true }
+  return { ok: false, reason: overall.reason === 'daily_cap' ? 'daily_cap' : 'budget_unavailable' }
 }
