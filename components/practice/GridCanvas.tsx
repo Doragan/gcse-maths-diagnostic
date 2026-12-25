@@ -38,10 +38,18 @@ type Props = {
    * nothing: "0 of 0 points placed", every tap ignored.
    */
   maxPoints?: number
+  /**
+   * `bars` drawn on a chart whose scale is the student's to read. The bar has
+   * the gaps of the chart it joins (`grid.barWidth`), and the height under the
+   * pointer is not written out: "Height 12" beside the chart reads the scale
+   * for them. A screen reader is still told each height, which it has no other
+   * way to know (simple charts, 2026-12-23).
+   */
+  readsScale?: boolean
 }
 
 export default function GridCanvas({
-  grid, value, onChange, readOnly, showCanonical, perElement, maxPoints: maxPointsProp,
+  grid, value, onChange, readOnly, showCanonical, perElement, maxPoints: maxPointsProp, readsScale,
 }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   // Where a pointer went down, so we can tell a tap (place a point) from a
@@ -309,7 +317,8 @@ export default function GridCanvas({
   }
 
   // bars/number_line need their slot widths and axes to draw.
-  const layerExtra = { slots: grid.elements, axes: { x: grid.x, y: grid.y } }
+  const barWidth = readsScale ? grid.barWidth ?? 1 : 1
+  const layerExtra = { slots: grid.elements, axes: { x: grid.x, y: grid.y }, barWidth }
 
   const ghost = showCanonical
     ? buildPointsLayer(grid.elements.map(toGhostPoint(grid)),
@@ -339,11 +348,17 @@ export default function GridCanvas({
   // the keyboard cursor, so key users get the same look-before-you-commit.
   const indicator = hover ?? cursor
 
+  /** bars: the width of the column under the pointer, for its preview. */
+  const previewWidth = indicator
+    ? geo.px(grid.elements.find(s => Math.abs(s.x - indicator.x) < 1e-9)?.x2 ?? indicator.x + grid.x.step) - geo.px(indicator.x)
+    : 0
+
   const marker = value[0]
   const counterText =
     grid.mode === 'line' ? `${value.length} of 2 points placed — place 2 points on the line`
     : grid.mode === 'cells' ? `${value.length} of ${maxPoints} squares shaded`
     : grid.mode === 'polygon' ? `${value.length} of ${maxPoints} corners placed`
+    : readsScale && maxPoints === 1 ? (value.length ? 'Bar drawn: tap again to move its top' : 'No bar drawn yet')
     : grid.mode === 'bars' || grid.mode === 'bars_free' ? `${value.length} of ${maxPoints} bars drawn`
     : grid.mode === 'number_line' ? (marker ? `Marked at ${marker.x}` : 'No value marked yet')
     : `${value.length} of ${maxPoints} points placed`
@@ -357,7 +372,7 @@ export default function GridCanvas({
     pending ? (indicator && indicator.x !== pending.x
         ? `Bar from ${Math.min(pending.x, indicator.x)} to ${Math.max(pending.x, indicator.x)}, height ${pending.y}`
         : `Height ${pending.y} — now tap the other edge`)
-    : !indicator ? ''
+    : !indicator || readsScale ? ''
     : grid.mode === 'bars' || grid.mode === 'bars_free' ? `Height ${indicator.y}`
     : grid.mode === 'number_line' ? `${indicator.x}`
     : `(${indicator.x}, ${indicator.y})`
@@ -378,7 +393,7 @@ export default function GridCanvas({
       tabIndex={readOnly ? -1 : 0}
       onKeyDown={handleKeyDown}
       style={{ outline: 'none', display: 'flex', flexDirection: 'column', gap: '8px' }}
-      aria-label={`Grid from ${grid.x.min} to ${grid.x.max} on the x-axis and ${grid.y.min} to ${grid.y.max} on the y-axis. Use the arrow keys to move and Enter to place or remove a point.`}
+      aria-label={grid.alt ?? `Grid from ${grid.x.min} to ${grid.x.max} on the x-axis and ${grid.y.min} to ${grid.y.max} on the y-axis. Use the arrow keys to move and Enter to place or remove a point.`}
     >
       {!readOnly && (
         <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: 0 }}>{instruction}</p>
@@ -388,6 +403,7 @@ export default function GridCanvas({
         viewBox={`0 0 ${geo.W} ${geo.H}`}
         width="100%"
         role="img"
+        aria-label={grid.alt}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerMove={handlePointerMove}
@@ -481,9 +497,9 @@ export default function GridCanvas({
             what makes the columns discoverable without trial clicking. */}
         {!readOnly && indicator && grid.mode === 'bars' && (
           <rect
-            x={geo.px(indicator.x)}
+            x={geo.px(indicator.x) + previewWidth * (1 - barWidth) / 2}
             y={geo.py(indicator.y)}
-            width={geo.px(grid.elements.find(s => Math.abs(s.x - indicator.x) < 1e-9)?.x2 ?? indicator.x + grid.x.step) - geo.px(indicator.x)}
+            width={previewWidth * barWidth}
             height={geo.py(grid.y.min) - geo.py(indicator.y)}
             fill={colors.primary} fillOpacity={0.18}
             stroke={colors.primary} strokeWidth={1.5} strokeDasharray="4 4"

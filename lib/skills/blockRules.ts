@@ -5,6 +5,7 @@ import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { expressionReply } from './typedExpression'
 import { clockReply, clockText, minutesOf, readClock } from './clockTime'
 import { inRange, numberText, ordinaryText, readStandardForm, sameValue, sfText, standardFormReply } from './standardForm'
+import { barHeight, drawReply } from './barDrawing'
 import { fmt, opText, run } from './machine'
 import { BOX_KINDS } from './machineBlock'
 import { signed, STEP_KINDS } from './patternBlock'
@@ -121,6 +122,27 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       // Typed as it is written, it gets its own words.
       if (standardFormReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
     })
+  }
+  if (ask?.kind === 'draw') {
+    if (!ask.prompt.trim()) problems.push(`${where}: nothing says what to draw`)
+    const { grid } = ask
+    if (grid.mode !== 'bars' || grid.elements.length !== 1) problems.push(`${where}: a drawing step is one bar on a chart`)
+    // On a line of the chart, above its foot and no higher than its top: the
+    // canvas can draw nothing else.
+    const drawable = (h: number) => h > grid.y.min && h <= grid.y.max && Number.isInteger((h - grid.y.min) / grid.y.step)
+    const drawn = (h: number) => drawReply(ask, s.move, [{ x: grid.elements[0].x, y: h }])
+    const answer = barHeight(ask)
+    if (!drawable(answer) || !drawn(answer).right) problems.push(`${where}: the bar wanted, ${answer} high, cannot be drawn`)
+    const heights = (ask.wrong ?? []).map(w => w.value)
+    if (heights.includes(answer)) problems.push(`${where}: a named wrong bar is the right one`)
+    if (new Set(heights).size !== heights.length) problems.push(`${where}: a wrong bar named twice`)
+    for (const w of ask.wrong ?? []) {
+      if (w.why.trim().length < 10) problems.push(`${where}: a bar ${w.value} high has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+      if (!drawable(w.value)) problems.push(`${where}: a bar ${w.value} high cannot be drawn`)
+      // Drawn at that height, it gets its own words.
+      else if (drawn(w.value).why !== w.why) problems.push(`${where}: a bar ${w.value} high is not answered as itself`)
+    }
   }
   if (ask?.kind === 'type' && !ask.expression && !ask.clock && !ask.standardForm) {
     // The box sits where the number goes, so the line has to read the same:
@@ -253,6 +275,11 @@ export function checkBlock(b: Block, where: string, problems: string[]) {
   }
   if (b.kind === 'solve') {
     if (b.steps.length === 0) problems.push(`${where}: a solution with no lines`)
+    // The question's chart and a picture of the working are not both drawn: which is help would be anyone's guess.
+    if (b.chart && b.figure) problems.push(`${where}: a chart and a figure`)
+    b.steps.forEach((s, k) => {
+      if (s.opensFigure && s.opens === undefined) problems.push(`${where} step ${k + 1}: a second picture with no second example`)
+    })
     b.steps.forEach((s, k) => checkStep(s, `${where} step ${k + 1}`, problems))
     b.steps.forEach((s, k) => {
       if (s.opens === undefined) return

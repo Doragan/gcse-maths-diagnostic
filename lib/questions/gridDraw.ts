@@ -29,6 +29,13 @@ export type RenderedAxis = {
    * their own bar and the numerals are dropped.
    */
   categories?: string[]
+  /**
+   * Number every nth gridline of a y-axis only, from its minimum: 0, 20, 40 with
+   * 4 squares between, the way a printed chart's scale is, so that finding what
+   * a square is worth is a step to do (simple charts, 2026-12-23). Default 1:
+   * every gridline, as before.
+   */
+  labelEvery?: number
 }
 
 /** Hollow or solid endpoint circle on a number line. */
@@ -122,6 +129,17 @@ export type RenderedGrid = {
   barWidth?: number
   // Rendered method overlay, drawn only on the answer reveal ('' = none).
   solution?: string
+  /**
+   * What the figure shows, for a screen reader, where the figure itself holds
+   * what the question needs: a chart's bars and scale. Absent: the canvas's own
+   * description of its axes.
+   */
+  alt?: string
+  /**
+   * In a solution's working: drawn to a size that suits its own shape, rather
+   * than the full width every other figure there takes (lib/skills/figureWidth.ts).
+   */
+  fitted?: boolean
   elements: RenderedGridElement[]
   tolerance: number
   // Rendered wrong-drawing traps (never drawn; marking metadata only).

@@ -164,7 +164,8 @@ export function buildGridFrame(grid: RenderedGrid, geo: GridGeometry): string {
   // A 1-D grid has a single y value, so its lone tick would read as a mystery
   // label floating beside the number line.
   if (!oneDimensional) {
-    for (let r = 0; r <= geo.rows; r++) {
+    const every = y.labelEvery ?? 1
+    for (let r = 0; r <= geo.rows; r += every) {
       const v = y.min + r * y.step
       parts.push(`<text x="${PAD.left - 6}" y="${geo.py(v) + 3.5}" text-anchor="end" font-size="10" fill="${colors.textHint}">${tick(v)}</text>`)
     }

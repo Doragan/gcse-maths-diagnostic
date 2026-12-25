@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import type { Block, SolveStep, TypeExpressionAsk } from '../../data/investigations/types'
+import type { Block, DrawBarAsk, SolveStep, TypeExpressionAsk } from '../../data/investigations/types'
 import { checkBlock } from './blockRules'
+import { barChart, barToDraw } from './chartFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The rules a solution's expression step keeps (simplifying expressions,
@@ -71,6 +72,49 @@ describe('an expression step\'s rules', () => {
   })
 })
 
+describe('a drawing step\'s rules', () => {
+  const chart = barChart({ scale: { unit: 5, every: 2 }, counts: 'c', bars: [{ name: 'Mon', squares: null }] })
+  const wrong = { value: 15, why: '15 reads the scale wrong.', misconception: 'misread_the_scale' }
+  const problemsOf = (ask: Partial<DrawBarAsk>, more: object = {}) => {
+    const out: string[] = []
+    checkBlock({
+      kind: 'solve', label: 'l', intro: 'i', start: 's', ...more,
+      steps: [{ move: 'Draw it', line: 'Up to 30', ask: { kind: 'draw', prompt: 'Draw', grid: barToDraw(chart, 0, 30), wrong: [wrong], ...ask } }],
+    } as Block, 'here', out)
+    return out
+  }
+
+  it('passes one that keeps them', () => {
+    expect(problemsOf({})).toEqual([])
+  })
+
+  it('needs a bar that can be drawn: on a line, and on the chart', () => {
+    for (const h of [0, 32, 45]) expect(problemsOf({ grid: barToDraw(chart, 0, h) })).toContain(`here step 1: the bar wanted, ${h} high, cannot be drawn`)
+    for (const h of [0, 45]) expect(problemsOf({ wrong: [{ ...wrong, value: h }] })).toContain(`here step 1: a bar ${h} high cannot be drawn`)
+  })
+
+  it('refuses a named wrong bar that is the right one, or named twice, or answered as another', () => {
+    expect(problemsOf({ wrong: [{ ...wrong, value: 30 }] })).toContain('here step 1: a named wrong bar is the right one')
+    const twice = problemsOf({ wrong: [wrong, { ...wrong, why: '15 again, never seen.' }] })
+    expect(twice).toEqual(expect.arrayContaining(['here step 1: a wrong bar named twice', 'here step 1: a bar 15 high is not answered as itself']))
+  })
+
+  it('needs words to say what to draw, a response, and a known misconception', () => {
+    expect(problemsOf({ prompt: ' ' })).toContain('here step 1: nothing says what to draw')
+    expect(problemsOf({ wrong: [{ value: 15, why: 'no', misconception: 'made_up' }] }))
+      .toEqual(expect.arrayContaining(['here step 1: a bar 15 high has no response', 'here step 1: unknown misconception "made_up"']))
+  })
+
+  it('needs a chart in the bars mode, with the one bar', () => {
+    expect(problemsOf({ grid: { ...barToDraw(chart, 0, 30), mode: 'points' } })).toContain('here step 1: a drawing step is one bar on a chart')
+  })
+
+  it('refuses a chart and a figure on one block', () => {
+    expect(problemsOf({}, { chart })).toEqual([])
+    expect(problemsOf({}, { chart, figure: () => chart })).toEqual(['here: a chart and a figure'])
+  })
+})
+
 describe('a second example opened in a solution', () => {
   /** A solution of two steps, the second example opened at step ${opensAt + 1}, and that step asked or not. */
   const solution = (opensAt: number, asked = false): Block => {
@@ -90,6 +134,15 @@ describe('a second example opened in a solution', () => {
 
   it('refuses one opened at the first step, where the question already opens it', () => {
     expect(problems(solution(0))).toEqual(['here: the first step opens an example, but the question already does'])
+  })
+
+  it('refuses a second picture with no second example', () => {
+    const b = solution(1)
+    if (b.kind !== 'solve') throw new Error('not a solution')
+    const figure = () => barChart({ scale: { unit: 5, every: 2 }, counts: 'c', bars: [] })
+    const withFigure = (k: number): Block => ({ ...b, steps: b.steps.map((s, j) => (j === k ? { ...s, opensFigure: figure } : s)) })
+    expect(problems(withFigure(1))).toEqual([])
+    expect(problems(withFigure(0))).toEqual(['here step 1: a second picture with no second example'])
   })
 
   it('refuses one opened on a step the student is asked', () => {
