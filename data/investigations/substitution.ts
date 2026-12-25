@@ -407,7 +407,9 @@ function stageNegative(p: Params): Stage {
     conclude: {
       // Review, 2026-12-19: "put a negative in brackets" was a slot here, but it
       // is a habit for the working, not a rule — it moved to onThePaper.
-      sentence: ['Taking away a negative number is like ', ' that number.'],
+      // 'that number' was the negative one, so read literally it said 18 − (−8) is 18 + (−8)
+      // (review, 2026-12-24).
+      sentence: ['Taking away a negative number is like ', ' the same number without its minus sign.'],
       slots: [
         {
           options: ['adding', 'taking away'],

@@ -499,6 +499,9 @@ function jo(p: Params): WorkedBlock {
   const [h, t] = S4[p.s4]
   const d = `${h}.${t}`
   const right = 6 * t
+  // "1 whole hours" and "1 minutes" on the draws with a 1 (review, 2026-12-24).
+  const hours = `${h} ${h === 1 ? 'hour' : 'hours'}`
+  const minutes = `${t} ${t === 1 ? 'minute' : 'minutes'}`
   return {
     kind: 'mistake',
     label: 'Spot the mistake',
@@ -511,7 +514,7 @@ function jo(p: Params): WorkedBlock {
     ],
     wrongAt: 1,
     notHere: [
-      `${d} hours is ${h} whole hours and 0.${t} of an hour. That step is right.`,
+      `${d} hours is ${h} whole ${h === 1 ? 'hour' : 'hours'} and 0.${t} of an hour. That step is right.`,
       '',
       `${h} h and ${10 * t} min make ${h} h ${10 * t} min, so that follows from the line before. The slip is earlier.`,
     ],
@@ -520,12 +523,12 @@ function jo(p: Params): WorkedBlock {
       options: [
         `Jo read 0.${t} h as ${10 * t} minutes, but an hour is 60 minutes, not 100: 0.${t} h is 0.${t} of 60 minutes`,
         `Jo should have written 0.${t} h as ${t} min`,
-        `Jo should have turned the ${h} hours into minutes first`,
+        `Jo should have turned the ${hours} into minutes first`,
       ],
       correct: 0,
       wrong: [
         '',
-        `0.${t} h isn't ${t} minutes either: the figures after the point aren't minutes at all. It is 0.${t} of the `
+        `0.${t} h isn't ${minutes} either: the figures after the point aren't minutes at all. It is 0.${t} of the `
           + '60 minutes in an hour.',
         `Turning it all into minutes works too: ${d} × 60 is the time in minutes. The order isn't what went wrong.`,
       ],
@@ -569,8 +572,10 @@ function twentyFour(p: Params): WorkedBlock {
         line: `${amText} = ${clockText(at(ah, am))}`,
       },
     ],
-    after: 'So add 12 to the hours of a pm time, and keep the hours of an am time, with a 0 in front of a single '
-      + 'figure. Noon itself is 12:00, and midnight is 00:00.',
+    // True of the 12 o'clock hours too: 12:30 pm is not 24:30, nor 12:30 am 12:30 (review, 2026-12-24).
+    after: 'So add 12 to the hours of a pm time from 1 pm on, and keep the hours of an am time, with a 0 in front of a '
+      + 'single figure. The 12 o\'clock hours are the exceptions: from 12 noon to 12:59 pm the hours stay 12, and '
+      + 'from midnight to 12:59 am they are 00. Noon itself is 12:00, and midnight is 00:00.',
   }
 }
 
@@ -637,8 +642,8 @@ function film(p: Params): WorkedBlock {
               // am_pm_confusion and 24_hour_format are two parts of one skill,
               // short of data/misconceptions.ts's bar (2026-12-19).
               value: twelve,
-              why: `${twelve} is a time in the morning on the 24-hour clock. The film starts in the evening and ends in `
-                + 'the evening, so on the 24-hour clock its hours are past 12.',
+              why: `${twelve} is a time in the morning on the 24-hour clock. The film starts and ends after 12 noon, so on `
+                + 'the 24-hour clock its hours are past 12.',
               misconception: '',
             },
             {

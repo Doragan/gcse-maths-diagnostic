@@ -704,7 +704,9 @@ function stageTwo(p: Params): Stage {
           misconception: ['', 'steps_in_wrong_order'],
         },
         {
-          options: ['adding or subtracting', 'multiplying or dividing'],
+          // Not 'the adding or subtracting': in (x + 3)/2 = 5 the adding was done first, so
+          // it is undone last (review, 2026-12-24).
+          options: ['last thing done to x', 'first thing done to x'],
           correct: 0,
           diagnosis: [
             '',

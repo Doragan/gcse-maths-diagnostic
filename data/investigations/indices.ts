@@ -420,14 +420,23 @@ function cubeWrong(b: number): NamedWrong<number>[] {
   ]
 }
 
-/** The slips worth naming on ∛c: a third (exact, or to 1 and 2 places), a half, and the square root. */
-export function cubeRootWrong(c: number): NamedWrong<number>[] {
+/**
+ * The slips worth naming on ∛c: a third (exact, or to 1 and 2 places), a half,
+ * and the square root. `asPower` words the third for c^⅓ in the fractional
+ * indices lesson, which has no Ravi, and never writes "÷ 3" — on 27^⅓ that
+ * would say the answer (review, 2026-12-24).
+ */
+export function cubeRootWrong(c: number, asPower = false): NamedWrong<number>[] {
   const third = c / 3
   const thirds = Number.isInteger(third) ? [third] : [+third.toFixed(2), +third.toFixed(1)]
+  const rounded = Number.isInteger(third) ? '' : ', rounded'
   const out: NamedWrong<number>[] = thirds.map(v => ({
     value: v,
-    why: `${num(v)} is ${c} ÷ 3${Number.isInteger(third) ? '' : ', rounded'}: a third, which was Ravi's slip. Three of `
-      + 'the cube root multiply to make the number.',
+    why: asPower
+      ? `${num(v)} is a third of ${c}${rounded}: the ⅓ taken as a multiplier. Three of the cube root multiply to `
+        + 'make the number.'
+      : `${num(v)} is ${c} ÷ 3${rounded}: a third, which was Ravi's slip. Three of the cube root multiply to make `
+        + 'the number.',
     misconception: 'power_confused_with_multiply',
   }))
   out.push({ value: c / 2, why: `${num(c / 2)} is half of ${c}. A cube root is not a share of the number.`, misconception: '' })
@@ -503,7 +512,11 @@ function stageCubes(p: Params): Stage {
     steps: [{
       move: `${times(ro, 3)} = ${O}`,
       line: `= ${ro}`,
-      ask: { kind: 'type', before: '= ', answer: ro, after: '', wrong: cubeRootWrong(O) },
+      ask: {
+        kind: 'type', before: '= ', answer: ro, after: '', wrong: cubeRootWrong(O),
+        // The move holds the answer (review, 2026-12-24).
+        nudge: `Which number, three times over, multiplies to make ${O}?`,
+      },
     }],
     after: `So ∛${O} = ${ro}: ${O} is on your list of cube numbers.`,
   }
@@ -691,6 +704,8 @@ function stageDecimals(p: Params): Stage {
         before: '= ',
         answer: rootDecimal,
         after: '',
+        // The move holds the answer (review, 2026-12-24).
+        nudge: `Which number of tenths, times itself, makes 0.${h}?`,
         wrong: [
           {
             value: root / 100,
@@ -719,9 +734,10 @@ function stageDecimals(p: Params): Stage {
         options: ['Bigger', 'Smaller', 'The same'],
         correct: 1,
         wrong: [
-          `Squaring a whole number makes it bigger, as 3² = 9 does. But ${x}² is ${x} × ${x}. When you multiply a `
-            + `number by a number less than 1, like ${x}, it gets smaller, so squaring a number less than 1 makes it `
-            + 'smaller too.',
+          // True for every number (review, 2026-12-24): 0 and 1 do not grow, and a negative squared is not smaller.
+          `Squaring a whole number bigger than 1 makes it bigger, as 3² = 9 does. But ${x}² is ${x} × ${x}. When you `
+            + `multiply a positive number by a number between 0 and 1, like ${x}, it gets smaller, so squaring a number `
+            + 'between 0 and 1 makes it smaller too.',
           '',
           'Only 0 and 1 stay the same when they are squared.',
         ],
@@ -784,7 +800,7 @@ function stageDecimals(p: Params): Stage {
       ],
       // The reason first, on its own line, before any decimals (review, 2026-12-22). 0.5 is a half, so it
       // is likened to a quarter.
-      because: 'Multiplying by a number less than 1 takes only part of what you started with, so the answer is '
+      because: 'Multiplying by a number between 0 and 1 takes only part of what you started with, so the answer is '
         + `smaller.\nIt is like multiplying by a fraction: × ${x} is × {${a}/10}, which takes ${a} tenths of a number, `
         + `just as ${a === 5 ? '× {1/4} takes a quarter' : '× {1/2} takes half'} of it.\nIn the picture, the whole square `
         + `is 1 by 1, cut into 100 small squares. A square with side ${x} covers only ${a * a} of them: ${a * a} `
@@ -909,8 +925,9 @@ function stagePowersFirst(p: Params): Stage {
   return {
     title: 'Powers first',
     links: [{ text: 'the substitution lesson', skillId: 'substitution' }],
-    ask: `Work out ${k} × ${a}². Which comes first, the multiply or the square? (It is the same as 3x² in `
-      + 'the substitution lesson, with a number for x.)',
+    // ${k}x², not a fixed 3x²: on 2 × 3² the 3 being squared read as the 3 of 3x² (review, 2026-12-24).
+    ask: `Work out ${k} × ${a}². Which comes first, the multiply or the square? (It is ${k}x², as in the `
+      + `substitution lesson, with ${a} for x.)`,
     predict: {
       // The ask has just set the sum: not said twice more (review, 2026-12-22).
       prompt: 'Work it out, and type your answer.',
@@ -988,6 +1005,8 @@ function stagePowersFirst(p: Params): Stage {
     },
     check: [{
       questionId: Q_ROOT_OF_DIFFERENCE,
+      // Not Jo's own take-away, whose root the fix has just worked (review, 2026-12-24).
+      avoidNumbersOf: `${x}² ${y}²`,
       because: 'A root over a take-away of two squares, the paper\'s own form. Its traps root each square apart, '
         + 'stop before the root, or halve.',
     }],

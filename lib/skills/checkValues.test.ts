@@ -19,6 +19,14 @@ describe('numbersIn', () => {
     // The section's 5² and the check's 5⁻²: the same two numbers.
     expect(repeatsNumbers('<p>Write <strong>5<sup>−2</sup></strong> as a fraction.</p>', 'the powers of 5: 5² = 25')).toBe(true)
   })
+
+  it('reads an entity as its character, never as a number (review, 2026-12-24)', () => {
+    // 18 published rows write a minus as &#8722;, read as 8722 until now.
+    expect(numbersIn('Write 10<sup>&#8722;2</sup> as a decimal.')).toEqual([10, 2])
+    expect(numbersIn('10&#x2212;3 &minus; 4&nbsp;cm')).toEqual([10, 3, 4])
+    expect(numbersIn('5&#178;')).toEqual([5, 2])
+    expect(repeatsNumbers('Write 10<sup>&#8722;2</sup> as a decimal.', 'the ladder: 10⁻² = 0.01')).toBe(true)
+  })
 })
 
 describe('repeatsNumbers', () => {
@@ -70,5 +78,33 @@ describe('drawFresh', () => {
 
   it('settles for a repeat once every draw has been refused', () => {
     expect(drawFresh(() => cubes[0], ['∛27']).question).toBe('∛27')
+  })
+
+  it('keeps clear of the earliest texts when no draw clears them all (review, 2026-12-24)', () => {
+    // Every draw is on screen somewhere — as under the indices table of cubes —
+    // so the one kept is clear of the section's question, then of the rest in order.
+    const onScreen = ['∛27 ∛216', '∛729', '∛1728']
+    expect(drawFresh(inTurn(), onScreen).question).toBe('∛1728')
+    expect(drawFresh(inTurn(3), ['∛1728', '∛27 ∛216 ∛729']).question).toBe('∛27')
+  })
+})
+
+describe('a check against several pieces of a section (review, 2026-12-24)', () => {
+  // The card above ratio's section 3 check works "2/5 of a class are boys … 2 : 3";
+  // compared with the section's question alone, the check could draw it.
+  const card = 'It works backwards too. If {2/5} of a class are boys, then 2 in every 5 are boys and the other 3 are '
+    + 'girls — so boys to girls is 2 : 3, not 2 : 5.'
+  const check = { question: '<p>2/5 of the counters are red. The rest are blue. Write down the ratio of red to blue.</p>' }
+  const fresh = { question: '<p>4/7 of the counters are red. The rest are blue. Write down the ratio of red to blue.</p>' }
+
+  it('refuses a draw whose numbers are all in one piece of the section', () => {
+    let k = 0
+    const draw = () => [check, fresh][k++ % 2]
+    expect(drawFresh(draw, ['The ratio of boys to girls is 3 : 5.', card]).question).toBe(fresh.question)
+  })
+
+  it('compares each piece on its own: numbers spread across two are not a repeat', () => {
+    expect(repeatsNumbers('What is the gradient of y = 2x + 5?', 'y = 2x + 1')).toBe(false)
+    expect(repeatsNumbers('What is the gradient of y = 2x + 5?', 'c = 5')).toBe(false)
   })
 })

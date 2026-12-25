@@ -58,6 +58,16 @@ describe('an expression step', () => {
     expect(expressionReply(ask('2x + 3y'), 'm', '6x − 2y − 4x + 5y').why).toMatch(/not simplified yet/)
   })
 
+  it('says a bracket is to be multiplied out, not that its like terms need collecting (review, 2026-12-24)', () => {
+    // 2(5x + 3y) for a perimeter, from P = 2(l + w): its terms are collected already.
+    for (const [answer, typed] of [['10x + 6y', '2(5x+3y)'], ['12x − 9y', '3(4x-3y)'], ['19x² − 3x', 'x(19x-3)']]) {
+      const r = expressionReply(ask(answer), 'm', typed)
+      expect(r.right, typed).toBe(false)
+      expect(r.counted, typed).toBe(true)
+      expect(r.why, typed).toBe(`${shownAs(typed)} has the right value, but the question wants it without brackets: multiply the bracket out.`)
+    }
+  })
+
   it('says how to write a number after a letter, without counting it as a try', () => {
     const last = expressionReply(ask('12ab'), 'm', 'ba12')
     expect(last).toEqual({ right: false, why: 'ba12 has its number after the letters. Write the number first, then the letters.', misconception: '', counted: false })

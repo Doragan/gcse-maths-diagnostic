@@ -524,13 +524,13 @@ describe('review round 3 (2026-12-21)', () => {
     }
   })
 
-  it('answers "bigger" on 0.a² with multiplying by a number less than 1, and likens it to a fraction', () => {
+  it('answers "bigger" on 0.a² with multiplying by a number between 0 and 1, and likens it to a fraction', () => {
     for (const s of stages(3)) {
       const on = s.predict!.on
       if (on.kind !== 'choice') throw new Error('expected a choice')
       const bigger = on.options.indexOf('Bigger')
-      expect(on.wrong[bigger]).toMatch(/When you multiply a number by a number less than 1, like 0\.\d, it gets smaller/)
-      expect(on.wrong[bigger]).toMatch(/squaring a number less than 1 makes it smaller too/)
+      expect(on.wrong[bigger]).toMatch(/When you multiply a positive number by a number between 0 and 1, like 0\.\d, it gets smaller/)
+      expect(on.wrong[bigger]).toMatch(/squaring a number between 0 and 1 makes it smaller too/)
       expect(s.conclude!.because).toMatch(/like multiplying by a fraction: × 0\.\d is × \{\d\/10\}/)
     }
   })
@@ -555,7 +555,7 @@ describe('review round 4 (2026-12-22)', () => {
     for (const s of stages(3)) {
       const lines = s.conclude!.because.split('\n')
       expect(lines.length).toBeGreaterThan(1)
-      expect(lines[0]).toMatch(/^Multiplying by a number less than 1 takes only part of what you started with/)
+      expect(lines[0]).toMatch(/^Multiplying by a number between 0 and 1 takes only part of what you started with/)
       expect(lines[0]).not.toMatch(/0\.\d/)
       expect(s.conclude!.because).not.toMatch(/corner/)
       // The fraction it is likened to is another one: 5/10 is not "just as" a half.

@@ -17,6 +17,13 @@
 export function numbersIn(text: string): number[] {
   const plain = text
     .replace(/<[^>]*>/g, ' ')
+    // An entity is one character, not a number: 18 published rows write their
+    // minus as &#8722;, which was read as 8722, so a check on 10⁻² never
+    // matched the 10⁻² just worked (review, 2026-12-24). Numbered ones become
+    // their character (&#178; is ², read below); named ones a space.
+    .replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(Number(c)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, c) => String.fromCodePoint(parseInt(c, 16)))
+    .replace(/&[a-z]+\d*;/gi, ' ')
     // A power is a number too: "5² = 25" shows a 2. Read as a separate number,
     // never joined to its base — 5² is 5 and 2, not 52. Without this a check
     // asking for 5⁻² sat under a section that had just worked 5² (2026-12-03).
@@ -53,10 +60,23 @@ export const REDRAWS = 40
  * it must not simply repeat: the section's own working, and on "Try another"
  * the question just shown, which a small space of draws otherwise hands back
  * one time in four (indices, review 2026-12-21) — or until REDRAWS runs out.
+ *
+ * `avoid` is in order of how much each matters. When no draw keeps clear of
+ * them all, the one kept is the draw that keeps clear of the earliest: a check
+ * under the indices table of cubes, 1³ to 5³, has every draw on screen
+ * somewhere, and must still keep off the section's own question rather than
+ * take whatever came last (review, 2026-12-24).
  */
 export function drawFresh<T extends { question: string }>(draw: () => T, avoid: readonly (string | null | undefined)[]): T {
   const texts = avoid.filter((t): t is string => !!t)
-  let next = draw()
-  for (let k = 0; k < REDRAWS && texts.some(t => repeatsNumbers(next.question, t)); k++) next = draw()
-  return next
+  // Which texts a draw repeats, as 0s and 1s in order: a smaller string is better.
+  const score = (q: T) => texts.map(t => (repeatsNumbers(q.question, t) ? '1' : '0')).join('')
+  let best = draw()
+  let bestScore = score(best)
+  for (let k = 0; k < REDRAWS && bestScore.includes('1'); k++) {
+    const next = draw()
+    const s = score(next)
+    if (s < bestScore) { best = next; bestScore = s }
+  }
+  return best
 }

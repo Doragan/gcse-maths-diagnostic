@@ -516,7 +516,7 @@ function stageIncrease(p: Params): Stage {
             '',
             'Check a bar: the piece added on is the percentage of the STARTING '
             + 'amount, not of the total you reach. Which amount a percentage is taken from is '
-            + 'the thing to keep hold of — section 3 is entirely about it.',
+            + 'the thing to keep hold of — section 4 is entirely about it.',
           ],
           misconception: ['', 'percentage_from_the_wrong_base'],
         },

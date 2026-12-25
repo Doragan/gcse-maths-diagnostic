@@ -698,9 +698,9 @@ function stageSalePrice(p: Params): Stage {
         correct: 0,
         wrong: [
           '',
-          `${money((sale * (100 + q)) / 100)} adds ${q}% of the SALE price back on. But the ${q}% came off `
+          `${money((sale * (100 + q)) / 100)} is what you get by adding ${q}% of the SALE price back on. But the ${q}% came off `
             + 'the original price, which is bigger — so it is not enough to get back.',
-          `${money((sale * 100) / q)} treats ${money(sale)} as the ${q}% that came off. ${money(sale)} is `
+          `${money((sale * 100) / q)} is what you get if ${money(sale)} is taken as the ${q}% that came off. ${money(sale)} is `
             + 'what was LEFT after the sale.',
         ],
       },
@@ -736,8 +736,10 @@ function stageSalePrice(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            'That is the part that came OFF — the dashed end of the bar. The sale price is the part '
-            + 'that is left, the shaded part.',
+            // Not 'the dashed end': once tried, the bar grows that end back as a light part (#359),
+            // and the rule opens only after tries (seen live, review 2026-12-24).
+            'That is the part that came OFF — the end the bar grows back over, labelled with the percentage '
+            + 'off. The sale price is the part that is left, the shaded part.',
             'The original is 100%. The sale price is what is left once the percentage has come off, '
             + 'so it is less than 100% of the original.',
           ],
@@ -851,12 +853,12 @@ function stageUndoRise(p: Params): Stage {
         correct: 0,
         wrong: [
           '',
-          `${money((now * (100 - q)) / 100)} takes ${q}% of ${money(now)} off. But the ${q}% that went on was `
+          `${money((now * (100 - q)) / 100)} is what you get by taking ${q}% of ${money(now)} off. But the ${q}% that went on was `
             + `${q}% of the price before, which is less than ${money(now)} — so ${q}% of ${money(now)} takes `
             + 'off too much.',
-          `${money(now / (1 - q / 100))} treats ${money(now)} as ${100 - q}% of the price before, as if `
+          `${money(now / (1 - q / 100))} is what you get if ${money(now)} is taken as ${100 - q}% of the price before, as if `
             + `the price had come DOWN by ${q}%. It went up, so it is ${100 + q}% of the price before.`,
-          `${money(now / q)} divides by ${q}, the rise on its own. But ${money(now)} is ${100 + q}% of the `
+          `${money(now / q)} is what you get by dividing by ${q}, the rise on its own. But ${money(now)} is ${100 + q}% of the `
             + `price before, not ${q}% of it — dividing by ${100 + q} is what finds 1%.`,
         ],
       },
@@ -1013,10 +1015,10 @@ function stageTwoChanges(p: Params): Stage {
         correct: 0,
         wrong: [
           '',
-          `${money(added)} adds the two percentages into one change of ${signed(a - b)}%. But the ${b}% came off `
+          `${money(added)} is what you get by adding the two percentages into one change of ${signed(a - b)}%. But the ${b}% came off `
             + 'the price after the rise, not the price before it — the two percentages are of different '
             + 'amounts, so they cannot be added.',
-          `${money(eachBack)} puts ${b}% of ${money(now)} back on, then takes ${a}% of that off. Each of those `
+          `${money(eachBack)} is what you get by putting ${b}% of ${money(now)} back on, then taking ${a}% of that off. Each of those `
             + 'is a percentage of the price AFTER a change — and each change was a percentage of the price '
             + 'before it.',
         ],

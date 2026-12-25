@@ -167,6 +167,16 @@ describe('the scenarios', () => {
     expect(can(4, 6, 3)).toBe(true)
   })
 
+  it('never sets a job or a curve sections 2 and 4’s checks draw, so no row of the table holds a check’s answer (review, 2026-12-24)', () => {
+    // 10d8d4b8: workers [8,4,9,6,6,5] × days [10,14,4,10,15,13]. With job 36 and a
+    // deadline of 7 tried, the table had the row for "9 workers, 4 days, built in 7 days".
+    const jobs = [80, 56, 36, 60, 90, 65]
+    for (const [n, d, T] of S2) expect(jobs, `S2 ${[n, d, T]}`).not.toContain(n * d)
+    // d4fac2d4: x × y for its 16 curves. With x = 6 tried at k = 24, the table had y at x = 6.
+    const curves = [24, 36, 48, 60, 30, 42, 60, 24, 60, 24, 36, 60, 60, 20, 30, 48]
+    for (const k of S4) expect(curves, `S4 ${k}`).not.toContain(k)
+  })
+
   it('wants fewer workers in two of section 1’s walls and more in two', () => {
     expect(S1.filter(([n, , m]) => m < n)).toHaveLength(2)
     expect(S1.filter(([n, , m]) => m > n)).toHaveLength(2)

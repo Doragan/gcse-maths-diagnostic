@@ -540,7 +540,7 @@ function stageDecay(p: Params): Stage {
           `£0 is what taking ${money(start * r / 100)} — ${r}% of the price new — off every year would leave, `
             + `since ${n} lots of ${r}% make 100%. But each year's ${r}% is of the value that year, which keeps `
             + 'shrinking, so less comes off every year.',
-          `${money(lostOnly)} multiplies by ${dec(r / 100)} every year — and ${dec(r / 100)} is the ${r}% that is `
+          `${money(lostOnly)} is what you get by multiplying by ${dec(r / 100)} every year — and ${dec(r / 100)} is the ${r}% that is `
             + 'LOST each year. That keeps only the part that goes.',
         ],
       },
@@ -666,7 +666,7 @@ function stagePower(p: Params): Stage {
           '',
           `${dec(n * m)} is the ${n} multipliers ADDED, ${dec(m)} + ${dec(m)} + ${dec(m)} + ${dec(m)}. That would `
             + `make ${money(start * n * m)}: over ${n} times the money in ${n} years.`,
-          `${dec(1 + (n * r) / 100)} adds ${n * r}% once — ${r}% for each year, simple interest. It leaves out the `
+          `${dec(1 + (n * r) / 100)} is ${n * r}% added once — ${r}% for each year, simple interest. It leaves out the `
             + 'interest earned on the interest.',
         ],
       },

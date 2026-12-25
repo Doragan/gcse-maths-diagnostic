@@ -1,4 +1,5 @@
-import type { Block, Investigation, Params, Stage } from './types'
+import type { Block, Investigation, NamedWrong, Params, Stage } from './types'
+import { cubeRootWrong, times } from './indices'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Negative and fractional indices — the seventh investigation, and the first
@@ -81,6 +82,69 @@ export const vulgar = (m: number, n: number) => VULGAR[`${m}/${n}`] ?? `${m}/${n
 
 const ROOT: Readonly<Record<number, string>> = { 2: 'square root', 3: 'cube root', 4: 'fourth root', 5: 'fifth root' }
 const POWER: Readonly<Record<number, string>> = { 2: 'square', 3: 'cube', 4: 'fourth power' }
+const SHARE: Readonly<Record<number, string>> = { 2: 'half', 3: 'third', 4: 'quarter', 5: 'fifth' }
+const COUNT: Readonly<Record<number, string>> = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' }
+const RAISED: Readonly<Record<number, string>> = { 2: 'squared', 3: 'cubed', 4: 'raised to the power 4' }
+
+/** The named wrongs with any value already named dropped, the first kept. */
+const distinct = (wrong: NamedWrong<number>[]) =>
+  wrong.filter((w, k) => wrong.findIndex(o => Math.abs(o.value - w.value) < 1e-9) === k)
+
+/**
+ * The slips worth naming where the root of c is typed: a share of c (the
+ * fraction taken as a multiplier, exact or to 2 and 1 places), half of it, the
+ * square root, and c with no root taken. For a cube root, the indices lesson's
+ * own. Before the review of 2026-12-24 none was named here, and every wrong
+ * number was told the move, which held the root.
+ */
+function rootWrong(c: number, n: number): NamedWrong<number>[] {
+  const notTaken: NamedWrong<number> = {
+    value: c, why: `${c} is the number itself: its ${ROOT[n]} still has to be taken.`, misconception: 'stopped_one_step_early',
+  }
+  if (n === 3) return distinct([...cubeRootWrong(c, true), notTaken])
+  const share = c / n
+  // 32 ÷ 5 = 6.4 ends, and is named once, unrounded.
+  const ends = Math.abs(share * 100 - Math.round(share * 100)) < 1e-9
+  const shares = ends ? [share] : [+share.toFixed(2), +share.toFixed(1)]
+  const sq = Math.sqrt(c)
+  return distinct([
+    ...shares.map(v => ({
+      value: v,
+      why: `${v} is a ${SHARE[n]} of ${c}${ends ? '' : ', rounded'}: the ${vulgar(1, n)} taken as a `
+        + `multiplier. ${COUNT[n][0].toUpperCase()}${COUNT[n].slice(1)} of the ${ROOT[n]} multiply to make the number.`,
+      misconception: 'power_confused_with_multiply',
+    })),
+    ...(n !== 2 ? [{ value: c / 2, why: `${c / 2} is half of ${c}. A root is not a share of the number.`, misconception: '' }] : []),
+    ...(n !== 2 && Number.isInteger(sq) ? [{
+      value: sq, why: `${sq} is the square root: ${sq} × ${sq} = ${c}. A ${ROOT[n]} needs ${COUNT[n]} of it to multiply.`, misconception: '',
+    }] : []),
+    notTaken,
+  ])
+}
+
+/**
+ * The slips worth naming where r to the power m is typed, after the root of
+ * a^(m/n) is found: r × m, the square done as times 2 that section 5 is built
+ * round; the root left as it is; and a × m/n, the fraction taken as a
+ * multiplier all along (review, 2026-12-24).
+ */
+function powerWrong(a: number, m: number, n: number, r: number): NamedWrong<number>[] {
+  const asMultiplier = a * m / n
+  return distinct([
+    {
+      value: r * m,
+      why: `${r * m} is ${r} × ${m}: the power taken as a multiplier. ${r}${sup(m)} is ${times(r, m)}.`,
+      misconception: 'power_confused_with_multiply',
+    },
+    { value: r, why: `${r} is the ${ROOT[n]} alone: it still has to be ${RAISED[m]}.`, misconception: 'stopped_one_step_early' },
+    ...(Number.isInteger(asMultiplier) ? [{
+      value: asMultiplier,
+      why: `${asMultiplier} is ${a} × ${vulgar(m, n)}: the fraction taken as a multiplier. As a power, it is a root and a `
+        + 'power.',
+      misconception: 'power_confused_with_multiply',
+    }] : []),
+  ])
+}
 
 // ─── Stage 1: powers of 10 ───────────────────────────────────────────────────
 //
@@ -146,6 +210,8 @@ function powersOfTen(): Stage {
     },
     check: [{
       questionId: Q_POWER_OF_TEN,
+      // Not a number this section has just worked (review, 2026-12-24).
+      avoidNumbersOf: '10⁻²',
       because: 'Write a negative power of 10 as a decimal — one of the ladder\'s lower rows. Its traps '
         + 'make the answer negative, multiply 10 by the power, or put the 1 a place too far or too near.',
     }],
@@ -261,6 +327,8 @@ function otherBases(p: Params): Stage {
     },
     check: [{
       questionId: Q_NEGATIVE,
+      // Not a number this section has just worked (review, 2026-12-24).
+      avoidNumbersOf: `${a}⁻²`,
       because: 'Write a negative power as a fraction, asked straight — the rule this section built. '
         + 'Its traps make the answer negative, or forget the 1 over.',
     }],
@@ -316,14 +384,11 @@ function halfAPower(p: Params): Stage {
         before: `${d}^{⅓} = `,
         answer: rd,
         after: '',
-        wrong: [
-          ...(d % 3 === 0 ? [{
-            value: d / 3, why: `That is a third of ${d}: the ⅓ taken as a multiplier.`, misconception: 'power_confused_with_multiply',
-          }] : []),
-          ...(Number.isInteger(Math.sqrt(d)) ? [{
-            value: Math.sqrt(d), why: `That is the square root: two of it multiply to ${d}, and a power of ⅓ needs three.`, misconception: '',
-          }] : []),
-        ],
+        // The indices lesson's slips on a cube root, each opening with its own
+        // value: on 8^⅓ none was named at all, and every wrong number was told
+        // the move, "2 × 2 × 2 = 8" (review, 2026-12-24).
+        wrong: cubeRootWrong(d, true),
+        nudge: `Which number, three times over, multiplies to make ${d}?`,
       },
     }],
     after: `${rd} × ${rd} × ${rd} = ${d} ✓`,
@@ -357,10 +422,14 @@ function halfAPower(p: Params): Stage {
     check: [
       {
         questionId: Q_HALF,
+        // Not a number this section has just worked (review, 2026-12-24).
+        avoidNumbersOf: `${b} ${c} ${d}`,
         because: 'A power of ½, asked straight. Its traps halve the number or square it.',
       },
       {
         questionId: Q_THIRD,
+        // Not a number this section has just worked (review, 2026-12-24).
+        avoidNumbersOf: `${b} ${c} ${d}`,
         because: 'A power of ⅓, asked straight. Its traps take a third, or the square root.',
       },
     ],
@@ -470,12 +539,16 @@ function rootFirst(p: Params): Stage {
       {
         move: `${e}^{${vulgar(1, en)}} = ${ro.r}`,
         line: `= ${ro.r}${sup(em)}`,
-        ask: { kind: 'type', before: '= ', answer: ro.r, after: sup(em) },
+        ask: {
+          kind: 'type', before: '= ', answer: ro.r, after: sup(em),
+          wrong: rootWrong(e, en),
+          nudge: `Which number, ${COUNT[en]} times over, multiplies to make ${e}?`,
+        },
       },
       {
         move: `Work out ${ro.r}${sup(em)}`,
         line: `= ${ro.value}`,
-        ask: { kind: 'type', before: '= ', answer: ro.value, after: '' },
+        ask: { kind: 'type', before: '= ', answer: ro.value, after: '', wrong: powerWrong(e, em, en, ro.r) },
       },
     ],
     after: `${e}^{${ownFrac}} = ${ro.value}`,
@@ -533,12 +606,16 @@ function rootFirst(p: Params): Stage {
       {
         move: `${g}^{${vulgar(1, gn)}} = ${rg.r}`,
         line: `= 1 ÷ ${rg.r}${sup(gm)}`,
-        ask: { kind: 'type', before: '= 1 ÷ ', answer: rg.r, after: sup(gm) },
+        ask: {
+          kind: 'type', before: '= 1 ÷ ', answer: rg.r, after: sup(gm),
+          wrong: rootWrong(g, gn),
+          nudge: `Which number, ${COUNT[gn]} times over, multiplies to make ${g}?`,
+        },
       },
       {
         move: `Work out ${rg.r}${sup(gm)}`,
         line: `= 1 ÷ ${rg.value}`,
-        ask: { kind: 'type', before: '= 1 ÷ ', answer: rg.value, after: '' },
+        ask: { kind: 'type', before: '= 1 ÷ ', answer: rg.value, after: '', wrong: powerWrong(g, gm, gn, rg.r) },
       },
       { move: 'As a fraction', line: `= {1/${rg.value}}` },
     ],
@@ -567,6 +644,8 @@ function rootFirst(p: Params): Stage {
     },
     check: [{
       questionId: Q_ROOT_THEN_POWER,
+      // Not a number this section has just worked (review, 2026-12-24).
+      avoidNumbersOf: `${a} ${m}/${n} ${e} ${em}/${en} ${g} ${gm}/${gn}`,
       because: 'A fractional power with a top bigger than 1, asked straight. Its traps multiply by the '
         + 'fraction, stop at the root, power without rooting, or double where they should square.',
     }],
@@ -685,11 +764,13 @@ function spotTheMistake(p: Params): Stage {
         },
       ],
       because: 'A power tells you how many of a number multiply together, and every kind of power carries that '
-        + 'on: a 2 is two of the number multiplied, a minus is 1 over the positive power, and a fraction is a root. None of them '
+        + 'on: a 2 is two of the number multiplied, a minus is 1 over the positive power, and a fraction is a root and a power together, as in section 4. None of them '
         + 'is a times-by, and none of them makes the answer negative.',
     },
     check: [{
       questionId: Q_NEGATIVE_FRACTION,
+      // Not a number this section has just worked (review, 2026-12-24).
+      avoidNumbersOf: `${kn} 2 3`,
       because: 'A negative fractional power, asked straight — both slips have somewhere to land. Its traps '
         + 'make the answer negative, forget the 1 over, or stop at the root.',
     }],

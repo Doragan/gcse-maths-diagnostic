@@ -16,7 +16,7 @@ import { followOnFor } from '../../../../lib/skills/skillEntry'
 import {
   resolveInvestigation, predictionCorrect, markTyped, concludeGate, rejectValue, addValue, showTry, triedValue, splitInputs, inputBase,
   sentenceState, stageComplete, stepNumbers, parseSectionEntry, sectionOpen, nextSection, parseBoardMode, boardScale, tableOrder,
-  blockDone, optionalSections,
+  blockDone, optionalSections, sectionShows,
   type SectionEntry,
 } from '../../../../lib/skills/investigation'
 import { statedTier } from '../../../../lib/skills/tierPreference'
@@ -1375,8 +1375,11 @@ export default function InvestigatePage() {
                                     <BankQuestion
                                       questionId={check.questionId}
                                       // Not the numbers this section just
-                                      // worked, or the answer is on screen.
-                                      avoidNumbersOf={check.avoidNumbersOf ? `${ask} ${check.avoidNumbersOf}` : ask}
+                                      // worked, or the answer is on screen:
+                                      // its question, each row of the
+                                      // student's table, each block, the card
+                                      // and the aside.
+                                      avoidNumbersOf={[`${ask} ${check.avoidNumbersOf ?? ''}`, ...sectionShows(stage, st.drawn)]}
                                       // A check that cannot load must not
                                       // trap the student on the section.
                                       onUnavailable={() => {
