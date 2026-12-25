@@ -3,6 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { priceIdFor, isSubscriptionPlan, toPlan } from '../../../../lib/stripePlans'
 import { fetchClassGrant } from '../../../../lib/classGrant'
+import { isPaidStudent } from '../../../../lib/entitlements'
+import { liveSubscriptionStatus } from '../../../../lib/duplicateSubscription'
 
 export async function POST(req: Request) {
   try {
@@ -43,6 +45,33 @@ export async function POST(req: Request) {
     }
 
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+
+    // Never sell to someone who is already paying. A failed read stops the sale:
+    // not knowing is not the same as "no subscription".
+    const { data: student, error: studentError } = await grantClient
+      .from('students')
+      .select('subscription_tier, paid_until, stripe_subscription_id')
+      .eq('id', user.id)
+      .maybeSingle()
+    if (studentError) throw new Error('Could not check your account. Please try again.')
+
+    // Covers the exam pass as well as another subscription: a renewal would
+    // overwrite the pass's end date, and cancelling would clear it.
+    const status = await liveSubscriptionStatus(stripe, student?.stripe_subscription_id)
+    if (status) {
+      return NextResponse.json({
+        error: status === 'active' || status === 'trialing'
+          ? 'You already have a subscription, so we haven’t charged you. To change plan, cancel it first. You can buy the new plan once it ends.'
+          : 'You already have a subscription, but its last payment didn’t go through. Update the card and it will carry on.',
+        code: 'ALREADY_SUBSCRIBED',
+      }, { status: 409 })
+    }
+    if (student && isPaidStudent(student)) {
+      return NextResponse.json(
+        { error: 'You already have the full plan, so there is nothing to buy.', code: 'ALREADY_PAID' },
+        { status: 409 },
+      )
+    }
 
     const isSubscription = isSubscriptionPlan(plan)
 

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { STUDENT_EXAM_PASS_UNTIL } from '../../../../lib/examPass'
 import { TUTOR_PLAN } from '../../../../lib/tutorPlan'
 import { periodEndOf, stripeId } from '../../../../lib/tutorBilling'
+import { settleSubscriptions, alertDuplicateSubscription, type Settled } from '../../../../lib/duplicateSubscription'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -148,16 +149,65 @@ export async function POST(req: Request) {
 
     } else if (studentId && plan) {
       if (plan === 'monthly' || plan === 'annual') {
-        // Recurring subscription — store Stripe IDs; paid_until is set by
-        // invoice.payment_succeeded (works for any billing interval).
-        const fail = await applyOrFail('student subscription init', () =>
-          adminClient.from('students').update({
-            subscription_tier: 'paid',
-            stripe_customer_id: session.customer as string,
-            stripe_subscription_id: session.subscription as string,
-          }).eq('id', studentId))
-        if (fail) return fail
-        await recordConversion(studentId, plan)
+        const newId = stripeId(session.subscription)
+        if (!newId) {
+          console.error(`[stripe webhook] ${event.id}: subscription checkout with no subscription id`)
+          return NextResponse.json({ error: 'No subscription on the session' }, { status: 500 })
+        }
+
+        // Two checkouts can both be paid (a student's and a parent's, or two
+        // tabs). Keep one subscription and cancel the other BEFORE the row is
+        // written; see lib/duplicateSubscription.ts for the order.
+        const { data: current, error: readError } = await adminClient
+          .from('students')
+          .select('stripe_subscription_id')
+          .eq('id', studentId)
+          .maybeSingle()
+        if (readError) {
+          console.error('[stripe webhook] student lookup failed:', readError.message)
+          return NextResponse.json({ error: `student lookup: ${readError.message}` }, { status: 500 })
+        }
+        const existingId: string | null = current?.stripe_subscription_id ?? null
+        let settled: Settled
+        try {
+          settled = await settleSubscriptions(stripe, existingId, newId)
+        } catch (err) {
+          // Not known to be settled, so ask Stripe to deliver this again.
+          console.error('[stripe webhook] duplicate subscription check failed:', err)
+          return NextResponse.json({ error: 'Could not check for a duplicate subscription' }, { status: 500 })
+        }
+
+        if (settled.keep === 'new') {
+          // Set paid_until here as well as on renewal. Stripe may deliver the
+          // first invoice before this event, when no row holds the id yet, and
+          // the student would then look unpaid while the checkout, rightly,
+          // refused to sell them another. If the lookup fails, leave the date
+          // to the invoice, as before.
+          let paidUntil: string | null = null
+          try {
+            paidUntil = periodEndOf(await stripe.subscriptions.retrieve(newId))
+          } catch (err) {
+            console.warn('[stripe webhook] student subscription lookup failed, leaving paid_until to the invoice:', err)
+          }
+          const fail = await applyOrFail('student subscription init', () =>
+            adminClient.from('students').update({
+              subscription_tier: 'paid',
+              stripe_customer_id: session.customer as string,
+              stripe_subscription_id: newId,
+              ...(paidUntil ? { paid_until: paidUntil } : {}),
+            }).eq('id', studentId))
+          if (fail) return fail
+          await recordConversion(studentId, plan)
+        }
+        if (settled.cancelled) {
+          const refundLikely = settled.keep === 'existing'
+          await alertDuplicateSubscription({
+            studentId,
+            kept: refundLikely ? existingId! : newId,
+            cancelled: settled.cancelled,
+            refundLikely,
+          })
+        }
       } else {
         // One-off payment (exam season pass — fixed expiry, no renewal).
         //

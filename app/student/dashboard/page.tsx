@@ -783,7 +783,9 @@ export default function StudentDashboardPage() {
           subscription. Nothing changes unless you do.
         </p>
       )}
-      {isPaid && profile.stripe_subscription_id && (
+      {/* Not gated on isPaid: after a failed payment the account looks unpaid,
+          and that is exactly when the card needs updating. */}
+      {profile.stripe_subscription_id && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: '4px' }}>
           <button
             onClick={manageSubscription}
