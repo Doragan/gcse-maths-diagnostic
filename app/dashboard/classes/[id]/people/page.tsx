@@ -122,8 +122,10 @@ export default function ClassPeoplePage() {
           ? `${r.failed} could not be emailed`
           : `${r.failed} not emailed (email is not set up)`)
       }
+      if (r.limited > 0) parts.push(`${r.limited} saved but not emailed yet`)
       if (r.rejected.length > 0) parts.push(`skipped ${r.rejected.join(', ')}`)
       setInviteResult(parts.join('; '))
+      if (r.limitMessage) setInviteError(r.limitMessage)
 
       setEmailInput('')
       await loadInvitations()
@@ -135,6 +137,8 @@ export default function ClassPeoplePage() {
   }
 
   async function handleResend(id: string, email: string) {
+    setInviteError('')
+    setInviteResult(null)
     setBusyId(id)
     try {
       const sent = await resendInvitation(classId, id)

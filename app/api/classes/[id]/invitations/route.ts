@@ -5,7 +5,7 @@ import {
   MAX_EMAILS,
 } from '../../../../../lib/invitations'
 import { sendTransactionalEmail, isEmailConfigured } from '../../../../../lib/email/brevo'
-import { emailSendBudget } from '../../../../../lib/rateLimit'
+import { inviteSendBudget, type InviteRefusal } from '../../../../../lib/rateLimit'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teacher-side class invitations: prepare a roster in advance, and see who has
@@ -145,6 +145,20 @@ export async function GET(
   }
 }
 
+type Delivery = 'sent' | 'failed' | InviteRefusal
+
+/** What to tell the teacher when a limit, not a bad address, stopped the email. */
+const LIMIT_MESSAGE: Record<InviteRefusal, string> = {
+  teacher_limit: 'You have reached today’s limit for invitation emails. Please send the rest tomorrow, or share the join code.',
+  recipient_limit: 'That address has already had several invitations today. Please try again tomorrow, or share the join code.',
+  daily_cap: 'Mathsense has reached today’s limit for invitation emails. Please try again tomorrow, or share the join code.',
+  budget_unavailable: 'Invitation emails are not available right now. Please try again later, or share the join code.',
+}
+
+function isLimited(d: Delivery): d is InviteRefusal {
+  return d !== 'sent' && d !== 'failed'
+}
+
 /**
  * Email one invitation and record whether it went.
  *
@@ -158,8 +172,8 @@ async function deliver(
   invitation: { id: string; email: string; token: string },
   origin: string,
   teacherName: string | null,
-): Promise<boolean> {
-  // The global daily cap on outbound email (audit F4). Claimed per message,
+): Promise<Delivery> {
+  // Per-teacher, per-recipient and global daily caps. Claimed per message,
   // immediately before sending, and only after the invitation row is already
   // written — so a refusal costs a notification, never the data.
   //
@@ -167,10 +181,10 @@ async function deliver(
   // 200 sends. It composes exactly with `sent_at` — a suppressed invitation
   // keeps sent_at null, so it shows as "Not sent" on the teacher's roster with
   // a Send button, which is precisely the state they need to see and act on.
-  const budget = await emailSendBudget()
+  const budget = await inviteSendBudget({ teacherId: ctx.user.id, email: invitation.email })
   if (!budget.ok) {
     console.error(`invitation ${invitation.id} not emailed: ${budget.reason}`)
-    return false
+    return budget.reason
   }
 
   const { subject, text } = invitationEmail({
@@ -186,14 +200,14 @@ async function deliver(
       // recipients are children. The invitation id is enough to find the row.
       console.error(`invitation ${invitation.id} send failed: ${result.detail}`)
     }
-    return false
+    return 'failed'
   }
 
   await ctx.admin
     .from('class_invitations')
     .update({ sent_at: new Date().toISOString() })
     .eq('id', invitation.id)
-  return true
+  return 'sent'
 }
 
 /**
@@ -253,8 +267,11 @@ export async function POST(
         )
       }
 
-      const sent = await deliver(ctx, invitation, origin, await inviterName(ctx))
-      return NextResponse.json({ sent: sent ? 1 : 0, failed: sent ? 0 : 1 })
+      const result = await deliver(ctx, invitation, origin, await inviterName(ctx))
+      if (isLimited(result)) {
+        return NextResponse.json({ error: LIMIT_MESSAGE[result] }, { status: 429 })
+      }
+      return NextResponse.json({ sent: result === 'sent' ? 1 : 0, failed: result === 'sent' ? 0 : 1 })
     }
 
     // ── Invite a pasted list ─────────────────────────────────────────────────
@@ -316,15 +333,30 @@ export async function POST(
     const pending = (toSend ?? []).filter(i => !i.sent_at)
 
     let sent = 0
+    let failed = 0
+    let limit: InviteRefusal | null = null
     for (const invitation of pending) {
-      if (await deliver(ctx, invitation, origin, teacherName)) sent++
+      const result = await deliver(ctx, invitation, origin, teacherName)
+      if (result === 'sent') sent++
+      else if (result === 'failed') failed++
+      else {
+        limit = result
+        // One address being over its limit says nothing about the next. Every
+        // other limit does, so stop. The rest stay "Not sent" on the roster, and
+        // pasting the list again tomorrow emails only those.
+        if (result !== 'recipient_limit') break
+      }
     }
 
     return NextResponse.json({
       invited: valid.length,
       rejected,
       sent,
-      failed: pending.length - sent,
+      failed,
+      limited: pending.length - sent - failed,
+      limitMessage: limit === 'recipient_limit'
+        ? 'Anyone still marked “Not sent” has already had several invitations today. Please try again tomorrow, or share the join code.'
+        : limit && LIMIT_MESSAGE[limit],
       emailConfigured: isEmailConfigured(),
     })
   } catch (err) {

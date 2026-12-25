@@ -410,6 +410,10 @@ export type InviteResult = {
   sent: number
   /** How many could not be emailed — a wrong address, or no key configured. */
   failed: number
+  /** How many were saved but held back by a daily sending limit. */
+  limited: number
+  /** Why, in words for the teacher. Null when nothing was held back. */
+  limitMessage: string | null
   emailConfigured: boolean
 }
 
@@ -433,6 +437,8 @@ export async function inviteToClass(classId: string, emails: string): Promise<In
     rejected: json?.rejected ?? [],
     sent: json?.sent ?? 0,
     failed: json?.failed ?? 0,
+    limited: json?.limited ?? 0,
+    limitMessage: json?.limitMessage ?? null,
     emailConfigured: json?.emailConfigured !== false,
   }
 }
