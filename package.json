@@ -20,7 +20,7 @@
     "jspdf": "^4.2.0",
     "jspdf-autotable": "^5.0.7",
     "katex": "^0.16.45",
-    "next": "^16.2.3",
+    "next": "^16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "resend": "^6.12.4",
@@ -35,7 +35,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.8"
