@@ -282,6 +282,41 @@ describe('section 4: root first', () => {
     })
   })
 
+  it('names the slips at every typed root and power, each opening with its own value (review, 2026-12-24)', () => {
+    // These had no named wrongs: 6 for 2³ got the move, though the times-2
+    // slip is the one section 5 is built round.
+    const typedSteps = (b: Block) => solve(b).steps.flatMap(s =>
+      (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? [s.ask] : []))
+    const problems: string[] = []
+    each((stages, where) => {
+      for (const b of blocks(stages[3]).slice(1)) {
+        const [root, power] = typedSteps(b)
+        const r = root.answer
+        const m = power.answer === r ** 2 ? 2 : power.answer === r ** 3 ? 3 : 4
+        const named = (ask: typeof root) => (ask.wrong ?? []).map(w => w.value)
+        if (!named(power).includes(r * m)) problems.push(`${where} ${b.label}: ${r} × ${m} not named at ${r}${sup(m)}`)
+        if (!named(power).includes(r)) problems.push(`${where} ${b.label}: the root left as it is not named`)
+        if (named(root).length < 2) problems.push(`${where} ${b.label}: the root has ${named(root).length} named`)
+        for (const ask of [root, power]) {
+          const values = named(ask)
+          if (new Set(values).size !== values.length) problems.push(`${where} ${b.label}: a value named twice`)
+          if (values.includes(ask.answer)) problems.push(`${where} ${b.label}: the answer named as wrong`)
+          for (const w of ask.wrong ?? []) if (!w.why.startsWith(`${w.value} is`)) problems.push(`${where}: "${w.why}"`)
+          if (!ask.nudge && ask === root) problems.push(`${where} ${b.label}: no nudge where the move holds the root`)
+        }
+      }
+      // Section 3's own cube root: 8^⅓ named nothing at all.
+      const own = solve(blocks(stages[2])[2]).steps[0].ask
+      if (own?.kind === 'type' && !own.expression && !own.clock && !own.standardForm) {
+        const d = own.answer ** 3
+        const third = (own.wrong ?? []).find(w => Math.abs(w.value - +(d / 3).toFixed(2)) < 1e-9)
+        if (!third) problems.push(`${where}: the third of ${d} is not named`)
+        for (const w of own.wrong ?? []) if (!w.why.startsWith(`${w.value} is`)) problems.push(`${where}: "${w.why}"`)
+      }
+    })
+    expect(problems.slice(0, 10)).toEqual([])
+  })
+
   it('writes each root as a power on its own line before working it out, in both', () => {
     each((stages, where) => {
       for (const b of blocks(stages[3]).slice(1).map(solve)) {

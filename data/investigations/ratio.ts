@@ -89,6 +89,13 @@ function money(n: number): string {
   const r = Math.round(n * 100) / 100
   return Number.isInteger(r) ? `£${r}` : `£${r.toFixed(2)}`
 }
+/**
+ * '= £9', or '≈ £9.33' for a part that does not stop at a penny: '£56 ÷ 6 = £9.33' had 3 × £9.33 = £27.99
+ * beside Amy's £28 (review, 2026-12-24).
+ */
+function equalsMoney(n: number): string {
+  return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? `= ${money(n)}` : `≈ ${money(n)}`
+}
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
 /** n/d as prose markup: stacked, in lowest terms. */
 function fracMark(n: number, d: number): string {
@@ -336,7 +343,7 @@ function stageShare(p: Params): Stage {
           each: one,
           above: `${money(total)} shared in the ratio ${a} : ${v}`,
           under: [`Amy ${money(a * one)}`, `Ben ${money(v * one)}`],
-          working: [`${a} + ${v} = ${a + v} parts, so one part is ${money(total)} ÷ ${a + v} = ${money(one)}`],
+          working: [`${a} + ${v} = ${a + v} parts, so one part is ${money(total)} ÷ ${a + v} ${equalsMoney(one)}`],
         })
       },
       prompt: `Keep the ${money(total)} and Amy's ${a}, and change Ben's number in the ratio. `
@@ -744,7 +751,7 @@ function stageDifference(p: Params): Stage {
           above: `Cara gets ${money(diff)} more than Amy, in ${x} : ${y} : ${z}`,
           working: [
             `Cara has ${z} − ${x} = ${more} more ${more === 1 ? 'part' : 'parts'} than Amy`,
-            `${more === 1 ? '1 part is' : `${more} parts are`} ${money(diff)}, so one part is ${money(one)}`,
+            `${more === 1 ? '1 part is' : `${more} parts are`} ${money(diff)}, so one part is ${more === 1 ? money(one) : `${money(diff)} ÷ ${more} ${equalsMoney(one)}`}`,
           ],
           // From the end of Amy's row down through Cara's: Cara's parts past
           // the line are the difference.
@@ -774,7 +781,9 @@ function stageDifference(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `Past the dashed line, Cara's extra is ${gap} parts, not one. The difference is as `
+            // Named by its ratio: the figure beside it shows the student's last try, not ${a} : ${b} : ${c}
+            // (review, 2026-12-24).
+            `In ${a} : ${b} : ${c}, Cara's extra is ${gap} parts, not one: the parts past the dashed line. The difference is as `
             + 'many parts as one person has more than the other.',
           ],
           misconception: ['', 'stopped_at_an_intermediate'],

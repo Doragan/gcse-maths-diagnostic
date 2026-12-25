@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   allDraws, resolveAt, lineOptions, typedResponse, blockDone, stepNumbers, stageComplete, readNumber, tableTargetResponse, tableMultiplierResponse, tableCellResponse,
-  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse,
+  tableOwnTargetResponse, multiplierText, tableBackMultiplierResponse, tableBackPeopleResponse, sectionShows,
 } from './investigation'
+import { repeatsNumbers } from './checkValues'
 import { investigations } from '../../data/investigations'
 import { checkBlock } from './blockRules'
+import { fmt } from './investigationFigures'
 import type { Block, BlockChoice, SolveStep, Stage } from '../../data/investigations/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,6 +15,7 @@ import type { Block, BlockChoice, SolveStep, Stage } from '../../data/investigat
 // ─────────────────────────────────────────────────────────────────────────────
 
 const every = () => Object.values(investigations)
+const expectNone = (problems: string[]) => expect(problems.slice(0, 20)).toEqual([])
 
 /** Every section of every draw, with where it is. */
 function* sections(): Generator<{ where: string; stage: Stage }> {
@@ -159,6 +162,77 @@ describe('a choose step and a typed one', () => {
     expect(typedResponse(typed, 5).right).toBe(true)
     expect(typedResponse(typed, 12)).toEqual({ right: false, why: 'That takes 3 away.', misconception: '' })
     expect(typedResponse(typed, 7).why).toBe('Divide both sides by 3, then work out the new number.')
+  })
+
+  it('says the nudge, not the move, to an unnamed number where the move holds the answer', () => {
+    const typed: SolveStep = {
+      move: '4 × 4 × 4 = 64', line: '= 4',
+      ask: { kind: 'type', before: '= ', answer: 4, after: '', nudge: 'Which number, three times over, multiplies to make 64?' },
+    }
+    expect(typedResponse(typed, 5).why).toBe('Which number, three times over, multiplies to make 64?')
+    expect(typedResponse(typed, 4).right).toBe(true)
+  })
+})
+
+describe('what a section shows, for its check to keep off (review, 2026-12-24)', () => {
+  const stageOf = (id: string, n: number) => {
+    const inv = investigations[id as keyof typeof investigations]
+    return inv.build(allDraws(inv.parameters)[0])[n - 1]
+  }
+
+  it('holds the card above the check: ratio section 3 works "2/5 of a class … 2 : 3"', () => {
+    const shown = sectionShows(stageOf('ratio', 3), [])
+    expect(shown.some(t => repeatsNumbers('2/5 of the counters are red. Write down the ratio of red to blue.', t))).toBe(true)
+    expect(shown.some(t => repeatsNumbers('4/7 of the counters are red. Write down the ratio of red to blue.', t))).toBe(false)
+  })
+
+  it('holds each row of the student\'s own table, and each worked block', () => {
+    const ip = stageOf('inverse_proportion', 2)
+    const tried = ip.control!.suggest!.slice(0, 1) as number[]
+    const rows = sectionShows(ip, tried)
+    const row = ip.control!.row!(tried[0]).join(' ')
+    expect(rows).toContain(row)
+    expect(sectionShows(ip, [])).not.toContain(row)
+    // Jo's slip and its fix, in indices section 5.
+    const jo = sectionShows(stageOf('indices', 5), [])
+    expect(jo.some(t => /√/.test(t) && repeatsNumbers('Work out √(10² − 8²)', t))).toBe(true)
+  })
+})
+
+/** A number on its own in a text: not part of a longer one, and not the size of a negative. */
+const mentions = (text: string, v: number) =>
+  new RegExp(`(?<![\\d.−-])${fmt(v).replace('.', '\\.')}(?![\\d]|\\.\\d)`).test(text)
+
+describe('a typed step never gives the answer away (review, 2026-12-24)', () => {
+  // Ported from the worked examples' own test. An unnamed wrong number got the
+  // move back, and some moves hold the answer: ∛64 typed as 5 was told
+  // "4 × 4 × 4 = 64" (indices, 3,072 of 10,240 step draws; fractional indices,
+  // 768 of 1,280). Every typed step of every lesson, on every draw.
+  //
+  // An answer already on screen at that step (the question, the lines above,
+  // the box's own line) is not given away by saying it: x = 4 after 4x = 16,
+  // or 1⁶ = 1 × 1 × … × 1. Another draw of the same step still catches a move
+  // that states its answer.
+  it('says the answer in no named response, and not in what any other number is told', () => {
+    const problems: string[] = []
+    let read = 0
+    for (const { where, stage } of sections()) {
+      for (const b of stage.blocks ?? []) {
+        if (b.kind !== 'solve') continue
+        b.steps.forEach((s, k) => {
+          if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) return
+          const answer = s.ask.answer
+          const onScreen = [b.start, ...b.steps.slice(0, k).map(x => x.line), s.ask.before].join(' ')
+          if (mentions(onScreen, answer)) return
+          read++
+          for (const w of s.ask.wrong ?? []) if (mentions(w.why, answer)) problems.push(`${where} "${b.label}": "${w.why}"`)
+          const other = typedResponse(s, answer + 1000).why
+          if (mentions(other, answer)) problems.push(`${where} "${b.label}": "${other}"`)
+        })
+      }
+    }
+    expect(read).toBeGreaterThan(1000)
+    expectNone(problems)
   })
 })
 

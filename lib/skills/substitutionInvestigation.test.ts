@@ -316,7 +316,7 @@ describe('section 2: negative numbers in', () => {
     for (const [k, s] of stages(1).entries()) {
       const [p, q, a, b] = S2[k]
       const c = s.conclude!
-      expect(c.sentence.join('…')).toBe('Taking away a negative number is like … that number.')
+      expect(c.sentence.join('…')).toBe('Taking away a negative number is like … the same number without its minus sign.')
       expect(c.slots).toHaveLength(1)
       expect(c.slots[0].options[c.slots[0].correct]).toBe('adding')
       expect(s.naming!.onThePaper).toContain(`${p} × ${a} − ${q} × (${fmt(b)})`)

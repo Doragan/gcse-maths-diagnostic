@@ -663,6 +663,13 @@ export type TypeNumberAsk = {
   after: string
   /** Wrong numbers worth naming, with what each one did. Anything else gets the move. */
   wrong?: readonly NamedWrong<number>[]
+  /**
+   * What any other wrong number is told, in place of the move, where the move
+   * would give the answer away: "4 × 4 × 4 = 64" beside ∛64 is the right move
+   * once the line is in, but said to a wrong 5 it hands over the 4 (review,
+   * 2026-12-24). A question about the step, with no answer in it.
+   */
+  nudge?: string
 }
 
 /**

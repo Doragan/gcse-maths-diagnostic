@@ -294,8 +294,10 @@ function stageTwo(p: Params): Stage {
     observe: { headers: ['your equation', 'which way it slopes', 'compared with y = x'] },
     conclude: {
       sentence: [
-        'In y = mx, making m bigger makes the line ',
-        ', and a negative m makes it slope ',
+        // The further from 0, not the bigger: y = −4x to y = −1x makes m bigger and the line less
+        // steep, and coverage makes every student try a negative m (review, 2026-12-24).
+        'In y = mx, the further m is from 0, the ',
+        ' the line, and a negative m makes it slope ',
         ' as you go right.',
       ],
       slots: [

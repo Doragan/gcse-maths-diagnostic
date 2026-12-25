@@ -2148,7 +2148,7 @@ export function checkAnswer(
       trap:    null,
       // "Caret" is the typographer's word for it, not a student's — name the
       // key and say how to type it.
-      message: `Did you mean ${correctAnswer}? Use the <strong>^</strong> symbol for powers — hold Shift and press 6. Without it, “${studentAnswer.trim()}” reads as a multiplication rather than a power.`,
+      message: `Did you mean ${correctAnswer}? Use the <strong>^</strong> symbol for powers — hold Shift and press 6. Without it, “${escapeHtml(studentAnswer.trim())}” reads as a multiplication rather than a power.`,
     }
   }
 

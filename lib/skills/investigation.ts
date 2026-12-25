@@ -187,7 +187,9 @@ export function lineOptions(step: SolveStep, seed: string): LineOption[] {
 /**
  * What to say to a number typed at a 'type' step, or '' when it is right.
  * A wrong number someone named gets its own response; any other gets the move,
- * so the student is never left with only "no".
+ * so the student is never left with only "no" — or the step's nudge, where the
+ * move has the answer in it. A test holds every step of every lesson and worked
+ * example to that, on every draw (investigationBlocks.test.ts).
  */
 export function typedResponse(step: SolveStep, typed: number): { right: boolean; why: string; misconception: string } {
   // An expression step is marked by expressionReply (lib/skills/typedExpression.ts),
@@ -197,7 +199,7 @@ export function typedResponse(step: SolveStep, typed: number): { right: boolean;
   if (Math.abs(typed - step.ask.answer) < 1e-9) return { right: true, why: '', misconception: '' }
   const named = step.ask.wrong?.find(w => Math.abs(w.value - typed) < 1e-9)
   if (named) return { right: false, why: named.why, misconception: named.misconception }
-  return { right: false, why: `${step.move}, then work out the new number.`, misconception: '' }
+  return { right: false, why: step.ask.nudge ?? `${step.move}, then work out the new number.`, misconception: '' }
 }
 
 /**
@@ -299,6 +301,38 @@ export function splitInputs(v: number, n: number, base = 100): number[] {
 export function tableOrder(control: Control, drawn: readonly number[]): number[] {
   const once = [...new Set(drawn)]
   return control.order === 'descending' ? once.sort((x, y) => y - x) : once
+}
+
+/**
+ * What else a section has put on screen by the time its check is drawn, besides
+ * its question, one piece at a time: each row of the student's own table, each
+ * worked block, the card and the aside right above the check. Only the question
+ * was compared, so a check could draw the card's own example (ratio's "2/5 of a
+ * class are boys") and have its answer on screen (review, 2026-12-24).
+ *
+ * Pieces, not one text: a check is refused when every number in it is in ONE
+ * of them. Pooled, the numbers of a whole section refused fresh questions that
+ * only shared small numbers with it — "y = 2x + 5" under a 2 in one place and a
+ * 5 in another — and left two checks with no draw at all (measured on the bank).
+ */
+export function sectionShows(stage: Stage, drawn: readonly number[]): string[] {
+  const c = stage.control
+  const rows = !c ? [] : c.rows ? c.rows(drawn) : tableOrder(c, drawn).map(v => c.row?.(v) ?? [])
+  const blocks = (stage.blocks ?? []).map(b => {
+    if (b.kind === 'solve') return [b.start, ...b.steps.map(s => s.line)].join('\n')
+    if (b.kind === 'mistake') return [b.start, ...b.lines.map(l => l.line), ...b.fix].join('\n')
+    if (b.kind === 'compare') return [b.start, ...b.methods.flatMap(m => m.lines.map(l => l.line))].join('\n')
+    return ''
+  })
+  const n = stage.naming
+  return [
+    ...rows.map(r => r.join(' ')),
+    ...blocks,
+    // The card's paragraphs one by one: pooled, "3² = 9 and 3⁻² = 1/9" and
+    // "Write 5⁻² as a fraction" left fractional indices' check nothing to draw.
+    ...(n ? [n.term, n.means, n.elsewhere, n.onThePaper] : []),
+    ...(stage.aside ? [`${stage.aside.head}\n${stage.aside.body}`] : []),
+  ].filter(t => t !== '')
 }
 
 /** Every value a control allows: each number of its domain, or each set of them that is valid. */

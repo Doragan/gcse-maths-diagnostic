@@ -529,6 +529,19 @@ describe('time calculations: the wrong answers', () => {
     expect(read).toBeGreaterThan(30)
   })
 
+  it('says only what is true: 1 hour, not "1 hours"; pm hours past 12 only from 1 pm; no 4:55 pm "evening" (review, 2026-12-24)', () => {
+    const problems: string[] = []
+    for (const { b, where } of blocks) {
+      for (const t of texts(b)) {
+        for (const m of t.matchAll(/(?<![\d.])1 (whole )?(hours|minutes)\b/g)) problems.push(`${where}: "${m[0]}"`)
+        if (/evening/.test(t)) problems.push(`${where}: "${t}"`)
+        // The rule for every pm time: 12:30 pm stays 12:30, it is not 24:30.
+        if (/add 12 to the hours of a pm time/.test(t) && !/from 1 pm on/.test(t)) problems.push(`${where}: "${t}"`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
   it('never says decimal hours are the hours and minutes they look like', () => {
     // "2.4 is 2 h 40 min written as one number" said what part 4 teaches is
     // false: 2.4 hours is 2 h 24 min (review of the page, 2026-12-19).

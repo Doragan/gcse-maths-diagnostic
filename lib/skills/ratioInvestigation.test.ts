@@ -328,3 +328,32 @@ describe('the numbers each section opens on', () => {
     expect([...new Set(problems)]).toEqual([])
   })
 })
+
+describe('the working beside the bar (review, 2026-12-24)', () => {
+  it('writes = for a part that stops at a penny and ≈ for one that does not', () => {
+    const problems: string[] = []
+    let read = 0
+    for (const f of figures()) {
+      for (const text of words(f.grid)) {
+        for (const m of text.matchAll(/£([\d.]+) ÷ (\d+) ([=≈]) £([\d.]+)/g)) {
+          read++
+          const exact = Number(m[1]) / Number(m[2])
+          const stops = Math.abs(exact * 100 - Math.round(exact * 100)) < 1e-9
+          if (m[3] !== (stops ? '=' : '≈') || Math.abs(Number(m[4]) - exact) > 0.005) problems.push(`${f.where}: ${text}`)
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(100)
+    expect([...new Set(problems)]).toEqual([])
+  })
+
+  it('names the ratio it is about in section 4’s diagnosis, since the figure shows the last try', () => {
+    const problems: string[] = []
+    for (const p of allDraws(inv.parameters)) {
+      const text = JSON.stringify(inv.build(p)[3])
+      const m = text.match(/In (\d+) : (\d+) : (\d+), Cara's extra is (\d+) parts/)
+      if (!m || Number(m[3]) - Number(m[1]) !== Number(m[4])) problems.push(JSON.stringify(p))
+    }
+    expect(problems).toEqual([])
+  })
+})
