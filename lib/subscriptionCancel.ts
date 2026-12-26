@@ -53,7 +53,7 @@ export function isTerminalStatus(status: string | null | undefined): boolean {
   return (TERMINAL_STATUSES as readonly string[]).includes(status.trim().toLowerCase())
 }
 
-/** The subset of the students row this decision needs. */
+/** The subset of the students or teachers row this decision needs. */
 export type BillableAccount = {
   stripe_subscription_id?: string | null
 }
@@ -62,10 +62,9 @@ export type BillableAccount = {
  * The subscription id to cancel before deleting this account, or null if there
  * is none to cancel.
  *
- * Returns null for a missing row, which is the ordinary case for a teacher:
- * teachers have no `stripe_subscription_id` column at all, and the teacher pass
- * was a one-off payment rather than a subscription, so there has never been
- * anything recurring to cancel on that side.
+ * Returns null for a missing row. That is ordinary: an account is a student or a
+ * teacher, so one of the two lookups always finds nothing. Teachers can hold a
+ * subscription too, the tutor plan (docs/audit/36).
  *
  * A whitespace-only id is treated as absent. An id that is merely stale — the
  * subscription having already gone from Stripe — is NOT filtered here; that is
@@ -99,7 +98,7 @@ export function isMissingFromStripe(err: unknown): boolean {
 
 /** What happened to the subscription, for logging and for the route's response. */
 export type CancelOutcome =
-  /** No subscription id on the account. The ordinary case, including every teacher. */
+  /** No subscription id on the account. The ordinary case. */
   | { kind: 'none' }
   /** The id pointed at a subscription that was already dead. Nothing was charged. */
   | { kind: 'already_ended'; subscriptionId: string; status: string }

@@ -2,6 +2,7 @@ import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { TUTOR_PLAN } from '../../../../lib/tutorPlan'
+import { liveSubscriptionStatus } from '../../../../lib/duplicateSubscription'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     )
     const { data: teacher } = await admin
       .from('teachers')
-      .select('id, paid_until, stripe_customer_id, stripe_subscription_id')
+      .select('id, stripe_customer_id, stripe_subscription_id')
       .eq('id', user.id)
       .maybeSingle()
 
@@ -46,9 +47,17 @@ export async function POST(req: Request) {
     }
 
     // Don't sell it twice (B6). A live subscription is managed in the portal.
-    const inDate = !!teacher.paid_until && Date.parse(teacher.paid_until) > Date.now()
-    if (teacher.stripe_subscription_id && inDate) {
-      return NextResponse.json({ error: 'You already have the tutor plan.', code: 'ALREADY_SUBSCRIBED' }, { status: 409 })
+    // Asks Stripe rather than reading paid_until, which passes when a payment
+    // fails although Stripe is still retrying the card.
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+    const status = await liveSubscriptionStatus(stripe, teacher.stripe_subscription_id)
+    if (status) {
+      return NextResponse.json({
+        error: status === 'active' || status === 'trialing'
+          ? 'You already have the tutor plan.'
+          : 'You already have the tutor plan, but its last payment didn’t go through. Update the card and it will carry on.',
+        code: 'ALREADY_SUBSCRIBED',
+      }, { status: 409 })
     }
 
     const priceId = process.env.STRIPE_TUTOR_MONTHLY_PRICE_ID
@@ -58,7 +67,6 @@ export async function POST(req: Request) {
     }
 
     const metadata = { teacher_id: user.id, plan: TUTOR_PLAN.id }
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       payment_method_types: ['card'],

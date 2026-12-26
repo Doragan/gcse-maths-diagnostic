@@ -3,10 +3,10 @@ import { sendTransactionalEmail } from './email/brevo'
 import { alertRecipient } from './email/teacherSignupNotify'
 
 /**
- * One student, one subscription. Server-only.
+ * One account, one subscription. Server-only.
  *
- * Used by both checkouts (the student's and the parent's) before selling, and by
- * the Stripe webhook afterwards.
+ * Used by every checkout (student, parent and tutor) before selling, and by the
+ * Stripe webhook afterwards.
  *
  * ── Why ask Stripe rather than read `paid_until` ────────────────────────────
  * When a renewal payment fails, `paid_until` passes and the account looks
@@ -44,7 +44,7 @@ export async function liveSubscriptionStatus(
   }
 }
 
-/** Which subscription the student's row should point at after a checkout. */
+/** Which subscription the account's row should point at after a checkout. */
 export type Settled =
   /** No other live subscription. The ordinary case. */
   | { keep: 'new'; cancelled: null }
@@ -92,11 +92,11 @@ export async function settleSubscriptions(
  * real work is already done by the time this runs.
  */
 export async function alertDuplicateSubscription(
-  { studentId, kept, cancelled, refundLikely }:
-  { studentId: string; kept: string; cancelled: string; refundLikely: boolean },
+  { account, accountId, kept, cancelled, refundLikely }:
+  { account: 'student' | 'tutor'; accountId: string; kept: string; cancelled: string; refundLikely: boolean },
 ): Promise<void> {
   console.error(
-    `[duplicate subscription] student ${studentId}: kept ${kept}, cancelled ${cancelled}`
+    `[duplicate subscription] ${account} ${accountId}: kept ${kept}, cancelled ${cancelled}`
     + (refundLikely ? '. REFUND LIKELY DUE' : ''),
   )
   try {
@@ -107,12 +107,12 @@ export async function alertDuplicateSubscription(
         : '[Mathsense] Old unpaid subscription replaced',
       text: [
         refundLikely
-          ? 'A second subscription was bought for a student who already had one. It has been cancelled, so it will not renew, but its first payment was taken. Please refund it in Stripe.'
-          : 'A student whose old subscription had stopped paying has started a new one. The old one has been cancelled. There is normally nothing to refund.',
+          ? `A second subscription was bought for a ${account} who already had one. It has been cancelled, so it will not renew, but its first payment was taken. Please refund it in Stripe.`
+          : `A ${account} whose old subscription had stopped paying has started a new one. The old one has been cancelled. There is normally nothing to refund.`,
         '',
         `Cancelled: ${cancelled}`,
         `Kept:      ${kept}`,
-        `Student:   ${studentId}`,
+        `${account === 'tutor' ? 'Tutor:  ' : 'Student:'}   ${accountId}`,
         '',
         'Search Stripe for the cancelled subscription id to find the payment.',
       ].join('\n'),

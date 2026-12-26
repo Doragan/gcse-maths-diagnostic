@@ -100,16 +100,28 @@ export async function DELETE(req: Request) {
     // third party who never sees the child's deletion. The id is on the student's
     // row whoever paid, so cancelling by it stops the parent's charge too.
     //
-    // Teachers fall through: they have no stripe_subscription_id column, the row
-    // lookup returns nothing, and the teacher pass was a one-off payment rather
-    // than a subscription, so there has never been anything recurring to cancel.
-    const { data: account } = await admin
-      .from('students')
-      .select('stripe_subscription_id')
-      .eq('id', user.id)
-      .maybeSingle()
+    // Both tables are read, because the tutor plan (docs/audit/36) is a monthly
+    // subscription held on `teachers`. Until 2026-12-25 only `students` was
+    // read, so a tutor who deleted their account went on being charged.
+    const [studentRow, teacherRow] = await Promise.all([
+      admin.from('students').select('stripe_subscription_id').eq('id', user.id).maybeSingle(),
+      admin.from('teachers').select('stripe_subscription_id').eq('id', user.id).maybeSingle(),
+    ])
+    const readError = studentRow.error ?? teacherRow.error
+    if (readError) {
+      // A failed read is not "no subscription". Same reasoning as the Stripe
+      // failure below: stop, rather than delete the only record of a charge.
+      console.error(`[account delete] BLOCKED: could not read billing for user ${user.id}:`, readError.message)
+      return NextResponse.json({
+        error:
+          'We could not check whether you have a subscription just now, so we have not deleted your account. '
+          + 'Please try again in a few minutes, or email privacy@mathsense.net and we will do it by hand.',
+        code: 'SUBSCRIPTION_CHECK_FAILED',
+      }, { status: 503 })
+    }
 
-    const subscriptionId = subscriptionToCancel(account)
+    // An account is a student or a teacher, never both, so at most one has an id.
+    const subscriptionId = subscriptionToCancel(studentRow.data) ?? subscriptionToCancel(teacherRow.data)
     let outcome: CancelOutcome = { kind: 'none' }
 
     if (subscriptionId) {
