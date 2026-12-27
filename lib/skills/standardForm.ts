@@ -222,6 +222,11 @@ export function standardFormReply(ask: TypeStandardFormAsk, move: string, typed:
   if (answer && sameValue(read.value, answer.value) && inRange(first)) return { right: true, why: '', misconception: '', counted: true }
   const shown = said(typed)
   if (answer && sameValue(read.value, answer.value)) {
+    // A step can say why its own answer is not in standard form yet: 14 × 10⁶
+    // after adding 5 and 9 is ten pieces and more, so the power goes up. The
+    // slip is the same one, so it is named here and not by the step.
+    const own = (ask.wrong ?? []).find(w => { const r = readStandardForm(w.value); return r !== null && sameAsWritten(r, read) })
+    if (own) return { right: false, why: own.why, misconception: 'answer_not_in_requested_form', counted: true }
     return {
       right: false,
       why: `${shown} has the right value, but it is not in standard form yet: the first number must be at least 1 and less than 10.`,

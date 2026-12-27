@@ -6,7 +6,7 @@ import {
 import { allDraws, controlValues, lineOptions, markTyped, rejectValue, sectionForQuestion } from './investigation'
 import { entryForSkills, openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
-import { inRange, readStandardForm } from './standardForm'
+import { inRange, readStandardForm, standardFormReply } from './standardForm'
 import { comparePieces, addPieces, blocks, WIDTH } from './standardFormFigures'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
@@ -320,6 +320,27 @@ describe('section 4: adding', () => {
     expectNone(problems)
   })
 
+  it('says why the power goes up when the first numbers pass 10', () => {
+    for (const s of stages(3)) {
+      const step = labelled(s, 'And one more').steps[0]
+      if (step.ask?.kind !== 'type' || !step.ask.standardForm) throw new Error('expected a standard form step')
+      const [asIs, kept] = step.ask.wrong!
+      for (const w of [asIs, kept]) {
+        expect(w.why).toMatch(/is more than 10, and ten pieces of 10. make one piece of the next size up, so the power has to go up\.$/)
+        expect(w.why).not.toContain(step.ask.answer)
+      }
+      // 14 × 10⁶ is what the first numbers come to as they stand: the right value, answered as that and never as right.
+      const typed = standardFormReply(step.ask, step.move, String(asIs.value))
+      expect(typed).toMatchObject({ right: false, why: asIs.why, misconception: 'answer_not_in_requested_form' })
+      expect(asIs.why).toMatch(/has the right value, but it is not in standard form yet/)
+      expect(standardFormReply(step.ask, step.move, step.ask.answer).right).toBe(true)
+      expect(s.blocks!.find(b => b.label === 'And one more')).toMatchObject({ after: expect.stringContaining('so the power goes up by 1') })
+      const past = labelled(s, 'Can you just add?').steps[2].ask
+      if (past?.kind !== 'choose') throw new Error('expected a choice')
+      expect(past.wrong[0].why).toContain('is more than 10, so the power goes up')
+    }
+  })
+
   it('starts with lengths, in the same figures as the sum in pieces', () => {
     for (const s of stages(3)) {
       expect(s.blocks!.map(b => b.label)).toEqual(['Start with lengths', 'Make the pieces match', 'Can you just add?', 'Your turn', 'And one more'])
@@ -415,9 +436,38 @@ describe('the pictures', () => {
       expect(rects(comparePieces(a, p, b, true).background)).toHaveLength(a + b + 10 * a)
     }
     for (const [a, p, b] of S4_SUM) {
-      const cut = rects(addPieces(a, p, b, true).background)
+      const cut = rects(addPieces(a, p, b, 'cut').background)
       expect(cut).toHaveLength(a + b + 10 * a)
       for (const [x, , w] of cut) expect(x + w).toBeLessThanOrEqual(WIDTH + 0.001)
+    }
+  })
+
+  it('mark the tens with thicker lines once the long pieces are cut, and not before', () => {
+    const lines = (svg: string) => [...svg.matchAll(/<line x1="([\d.]+)"[^>]*stroke-width="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+    const thin = (svg: string) => Number(svg.match(/<rect [^>]*stroke-width="([\d.]+)"/)![1])
+    for (const [a, p, b] of S3_PAIR) {
+      expect(lines(comparePieces(a, p, b, false).background)).toEqual([])
+      const svg = comparePieces(a, p, b, true).background
+      expect(lines(svg).map(([x]) => x)).toEqual(Array.from({ length: a + 1 }, (_, i) => +((i * WIDTH) / a).toFixed(4)))
+      for (const [, w] of lines(svg)) expect(w).toBeGreaterThan(2 * thin(svg))
+    }
+    for (const [a, p, b] of S4_SUM) {
+      expect(lines(addPieces(a, p, b, 'whole').background)).toEqual([])
+      expect(lines(addPieces(a, p, b, 'cut').background)).toHaveLength(a + 1)
+    }
+  })
+
+  it('count the finished bar in tens, coming to the first number of the answer', () => {
+    for (const [a, p, b] of S4_SUM) {
+      const g = addPieces(a, p, b, 'tens')
+      // Every ten is drawn, the last with its missing pieces outlined, and nothing has moved since it was cut.
+      expect(rects(g.background)).toHaveLength(a + 10 * (a + 1))
+      expect(g.background.match(/stroke-dasharray/g)).toHaveLength(10 - b)
+      expect(rects(g.background).slice(0, a + 10 * a + b)).toEqual(rects(addPieces(a, p, b, 'cut').background))
+      const parts = g.labels!.map(l => readStandardForm(l.text)).filter(r => r !== null)
+      expect(parts.every(r => r.power === p)).toBe(true)
+      const texts = g.labels!.filter(l => l.text.includes('×')).map(l => Number(l.text.split(' ')[0]))
+      expect(texts.reduce((s, n) => s + n, 0)).toBeCloseTo(Number(toStandard(a * 10 ** p + b * 10 ** (p - 1))[0]), 9)
     }
   })
 
@@ -425,7 +475,7 @@ describe('the pictures', () => {
     const problems: string[] = []
     const drawn = [
       ...S3_PAIR.flatMap(([a, p, b]) => [comparePieces(a, p, b, false), comparePieces(a, p, b, true)]),
-      ...S4_SUM.flatMap(([a, p, b]) => [addPieces(a, p, b, false), addPieces(a, p, b, true)]),
+      ...S4_SUM.flatMap(([a, p, b]) => [addPieces(a, p, b, 'whole'), addPieces(a, p, b, 'cut'), addPieces(a, p, b, 'tens')]),
     ]
     for (const g of drawn) {
       for (const l of g.labels!) for (const m of g.labels!) {

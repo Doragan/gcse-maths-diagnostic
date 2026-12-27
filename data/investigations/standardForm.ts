@@ -809,7 +809,7 @@ function stageAdd(p: Params): Stage {
       + 'millimetre. So cut the long pieces up first.',
     start: `${sf(a, pw)} + ${sf(b, q)}`,
     showMe: true,
-    figure: at => addPieces(a, pw, b, at >= 1),
+    figure: at => addPieces(a, pw, b, at === 0 ? 'whole' : at < 3 ? 'cut' : 'tens'),
     steps: [
       {
         move: 'Each long piece is cut into ten',
@@ -857,7 +857,8 @@ function stageAdd(p: Params): Stage {
         },
       },
     ],
-    after: `${std(total)} is ${ord(...toStandard(total))}, the same as writing both numbers out. Both ways are right.`,
+    after: `Ten pieces of ${ten(q)} make one piece of ${ten(pw)}. So ${10 * a + b} pieces are ${a} whole ones and ${b / 10} of another, which is ${std(total)}. `
+      + `That is ${ord(...toStandard(total))}, the same as writing both numbers out. Both ways are right.`,
   }
 
   const sums = S4_JUST_ADD[p.s1]
@@ -883,7 +884,7 @@ function stageAdd(p: Params): Stage {
       decide(plain, true, both(plain), 'The powers tell you the sizes of the pieces. Is there anything to change before you count them?', ''),
       decide(sameFirst, false, `Pieces of ${ten(sameFirst[1])} and pieces of ${ten(sameFirst[3])} are different sizes`,
         `The first numbers are both ${sameFirst[0]}, but they count pieces of different sizes.`, 'combined_unlike_terms'),
-      decide(past, true, both(past), `${past[0]} + ${past[2]} goes past 10, but that only changes how you write the answer. Compare the sizes of the pieces.`, ''),
+      decide(past, true, both(past), `${past[0]} + ${past[2]} is more than 10, so the power goes up when you write the answer in standard form. That doesn't affect the adding. Compare the sizes of the pieces.`, ''),
       decide(bothNegative, true, both(bothNegative), 'Negative powers are sizes of piece too. Compare the two sizes.', ''),
       decide(oneMinus, false, `Pieces of ${ten(oneMinus[1])} are huge and pieces of ${ten(oneMinus[3])} are tiny`,
         `One power is ${oneMinus[1]} and the other is ${minus(oneMinus[3])}. The minus sign makes them very different sizes.`, 'sign_error'),
@@ -938,11 +939,19 @@ function stageAdd(p: Params): Stage {
         answer: sf(gf, gp),
         after: '',
         wrong: [
-          named(gf, ep, `${ord(gf, ep)}, less than ${sf(f, ep)} on its own. ${e + f} was made ten times smaller, so the power has to go up.`, 'converted_with_the_wrong_factor'),
+          {
+            value: sf(e + f, ep),
+            why: `${sf(e + f, ep)} has the right value, but it is not in standard form yet. ${e} + ${f} is more than 10, and ten pieces of ${ten(ep)} `
+              + 'make one piece of the next size up, so the power has to go up.',
+            // The reply names the slip itself. Named here, it would send the bank's questions to this section and not to stage 1.
+            misconception: '',
+          },
+          named(gf, ep, `${ord(gf, ep)}, less than ${sf(f, ep)} on its own. ${e} + ${f} is more than 10, and ten pieces of ${ten(ep)} make one piece `
+            + 'of the next size up, so the power has to go up.', 'converted_with_the_wrong_factor'),
         ],
       },
     }],
-    after: `${e} + ${f} = ${e + f}, so there are ${e + f} pieces of ${ten(ep)}. Ten of them make one ${ten(gp)}, so that is ${sf(gf, gp)}.`,
+    after: `${e} + ${f} = ${e + f}, which is more than 10. Ten pieces of ${ten(ep)} make one piece of ${ten(gp)}, so the power goes up by 1: ${sf(e + f, ep)} = ${sf(gf, gp)}.`,
   }
 
   return {

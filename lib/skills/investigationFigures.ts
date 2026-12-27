@@ -340,6 +340,12 @@ export type BarModel = {
    * can be counted. Only those strictly inside the bar are drawn.
    */
   dividers?: readonly number[]
+  /**
+   * Thick lines across the bar, at these x values, ends included: every tenth
+   * piece, so a bar cut finely can still be counted in tens (standard form,
+   * review 2026-12-27).
+   */
+  bold?: readonly number[]
   /** Fade the whole bar in at this many seconds, for a bar that follows another. */
   appear?: number
 }
@@ -477,6 +483,11 @@ export function barModelGrid(opts: {
       const open = `<line x1="${+d.toFixed(4)}" y1="${bar.y}" x2="${+d.toFixed(4)}" `
         + `y2="${bar.y + bar.height}" stroke="currentColor" stroke-opacity="0.3" stroke-width="${u(0.8)}"`
       parts.push(anim ? `${open}>${anim}</line>` : `${open}/>`)
+    }
+    for (const b of bar.bold ?? []) {
+      const at = `<line x1="${+b.toFixed(4)}" y1="${bar.y}" x2="${+b.toFixed(4)}" y2="${+(bar.y + bar.height).toFixed(4)}" `
+        + `stroke="currentColor" stroke-opacity="0.95" stroke-width="${u(3.6)}" stroke-linecap="square"`
+      parts.push(bar.appear !== undefined ? `${at}>${fadeIn(bar.appear)}</line>` : `${at}/>`)
     }
   }
   for (const g of opts.guides ?? []) {
