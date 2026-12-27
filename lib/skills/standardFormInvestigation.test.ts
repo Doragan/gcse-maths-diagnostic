@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_TARGET, S3_SMALL,
-  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, addTraps, ord, toStandard, tried, waysToWrite,
+  standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_SMALL,
+  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, S4_JUST_ADD, addTraps, ord, toStandard, waysToWrite,
 } from '../../data/investigations/standardForm'
-import { allDraws, controlValues, markTyped, rejectValue, sectionForQuestion } from './investigation'
+import { allDraws, controlValues, lineOptions, markTyped, rejectValue, sectionForQuestion } from './investigation'
 import { entryForSkills, openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
 import { inRange, readStandardForm } from './standardForm'
@@ -33,6 +33,13 @@ function stages(section: number): Stage[] {
 }
 const block = <K extends Block['kind']>(s: Stage, kind: K, nth = 0) =>
   s.blocks!.filter(b => b.kind === kind)[nth] as Extract<Block, { kind: K }>
+
+/** A section's solve step, by its heading. */
+const labelled = (s: Stage, label: string) => {
+  const b = s.blocks!.find(x => x.label === label)
+  if (b?.kind !== 'solve') throw new Error(`no solve step called "${label}"`)
+  return b
+}
 
 // ─── Sums on the page ────────────────────────────────────────────────────────
 
@@ -97,7 +104,7 @@ describe('every sum the page writes', () => {
       }
     }
     expectNone(problems)
-    expect(read).toBeGreaterThan(200)
+    expect(read).toBeGreaterThan(150)
   })
 
   it('is caught when it is not', () => {
@@ -153,7 +160,7 @@ describe('every typed answer', () => {
   })
 
   it('never tells a try outside standard form that it is right', () => {
-    const step = block(stages(3)[0], 'solve', 1).steps[0]
+    const step = labelled(stages(3)[0], 'Your turn').steps[0]
     const [c, p, d] = S4_TWO_APART[0]
     expect(typedReply(step, `${100 * c + d} × 10^${p - 2}`)).toMatchObject({ right: false, misconception: 'answer_not_in_requested_form' })
   })
@@ -236,6 +243,13 @@ describe('section 2: small numbers', () => {
     }
   })
 
+  it('only asks about things that are small', () => {
+    for (const s of S2_SIZES) {
+      expect(s.power, s.what).toBeLessThan(0)
+      expect(s.first, s.what).not.toContain(String(-s.power))
+    }
+  })
+
   it('goes down the ladder past 10⁰', () => {
     for (const s of stages(1)) expect(block(s, 'ladder').down).toEqual([1, 0, -1, -2, -3])
   })
@@ -252,23 +266,6 @@ describe('section 3: bigger or smaller', () => {
       expect(a).toBeLessThan(b)
       expect(distinct([a, b, p, p + 1])).toBe(true)
     }
-  })
-
-  it('has a target that can be beaten with a smaller first number and lost to with a bigger one', () => {
-    for (const [t, tp] of S3_TARGET) {
-      expect(t).toBeGreaterThan(1)
-      expect(t).toBeLessThan(9)
-      expect(tp).toBeGreaterThan(1)
-      expect(tp).toBeLessThan(9)
-    }
-    stages(2).forEach((s, k) => {
-      const [t, tp] = S3_TARGET[k]
-      const c = s.control!
-      expect(c.coverage([tried(t - 1, tp + 1)])).not.toBeNull()
-      expect(c.coverage([tried(t + 1, tp - 1)])).not.toBeNull()
-      expect(c.coverage([tried(t + 1, tp + 1), tried(t - 1, tp - 1)])).not.toBeNull()
-      expect(c.coverage([tried(t - 1, tp + 1), tried(t + 1, tp - 1)])).toBeNull()
-    })
   })
 
   it('puts four in the right order, which no wrong method starts the same way', () => {
@@ -323,13 +320,54 @@ describe('section 4: adding', () => {
     expectNone(problems)
   })
 
-  it('says the first numbers just add exactly when the powers match', () => {
-    const c = stages(3)[0].control!
-    expect(c.row!(tried(8, 5, 9, 5))).toEqual(['8 × 10⁵ + 9 × 10⁵', 'yes: 8 + 9 = 17', ord('1.7', 6), '1.7 × 10⁶'])
-    expect(c.row!(tried(2, 4, 6, 3))[1]).toBe('no')
-    expect(c.coverage([tried(2, 4, 6, 3)])).toContain('are equal')
-    expect(c.coverage([tried(2, 4, 6, 4)])).toContain('are different')
-    expect(c.coverage([tried(2, 4, 6, 4), tried(2, 4, 6, 3)])).toBeNull()
+  it('starts with lengths, in the same figures as the sum in pieces', () => {
+    for (const s of stages(3)) {
+      expect(s.blocks!.map(b => b.label)).toEqual(['Start with lengths', 'Make the pieces match', 'Can you just add?', 'Your turn', 'And one more'])
+      expect(s.control).toBeUndefined()
+      expect(s.observe).toBeUndefined()
+      const mm = labelled(s, 'Start with lengths').steps[0].ask
+      const count = labelled(s, 'Make the pieces match').steps[1].ask
+      if (mm?.kind !== 'type' || count?.kind !== 'type') throw new Error('expected typed steps')
+      expect(mm.answer).toBe(count.answer)
+    }
+  })
+
+  it('asks yes or no, and yes is right exactly when the powers match', () => {
+    const problems: string[] = []
+    const sums = new Set<string>()
+    for (const s of stages(3)) {
+      const answers = labelled(s, 'Can you just add?').steps.map(step => {
+        if (step.ask?.kind !== 'choose') throw new Error('expected a choice')
+        const [x, y] = step.line.split(':')[0].split(' + ').map(t => readStandardForm(t)!)
+        const should = x.power === y.power ? 'Yes' : 'No'
+        if (step.ask.yesNo !== should) problems.push(`${step.line} is asked as ${step.ask.yesNo}`)
+        if (!step.line.endsWith(`: ${should.toLowerCase()}`)) problems.push(`${step.line} says the wrong thing`)
+        if (step.ask.wrong[0].line.split(':')[0] !== step.line.split(':')[0]) problems.push(`${step.line} is two sums`)
+        if (!step.ask.prompt!.includes(step.line.split(':')[0])) problems.push(`${step.ask.prompt} is not about ${step.line}`)
+        // The student is about to try again, so the reply can't say yes or no for them.
+        if (/\b(yes|no|can add|can't add)\b/i.test(step.ask.wrong[0].why)) problems.push(step.ask.wrong[0].why)
+        sums.add(step.line)
+        expect(lineOptions(step, 'any').map(o => o.label)).toEqual(['Yes', 'No'])
+        expect(lineOptions(step, 'any').find(o => o.right)!.label).toBe(should)
+        return should
+      })
+      expect(answers).toEqual(['Yes', 'No', 'Yes', 'Yes', 'No'])
+    }
+    expectNone(problems)
+    expect(sums.size).toBe(20)
+  })
+
+  it('tempts each wrong rule with a sum it gets wrong', () => {
+    for (const { plain, sameFirst, passTen, bothNegative, oneMinus } of S4_JUST_ADD) {
+      expect(plain[0] + plain[2]).toBeLessThan(10)
+      expect(sameFirst[0]).toBe(sameFirst[2])
+      expect(sameFirst[0] + sameFirst[2]).not.toBe(sameFirst[1])
+      expect(passTen[0] + passTen[2]).toBeGreaterThan(10)
+      expect(bothNegative[1]).toBeLessThan(0)
+      expect(oneMinus[1]).toBe(-oneMinus[3])
+      expect(oneMinus[0] + oneMinus[2]).toBeLessThan(10)
+      for (const [a, p, b] of [plain, passTen, bothNegative, oneMinus]) expect(distinct([a, b, a + b, Math.abs(p)])).toBe(true)
+    }
   })
 })
 
@@ -407,12 +445,12 @@ describe('the pictures', () => {
 })
 
 describe('the boxes', () => {
-  it('take a number in standard form, and say which box is wrong', () => {
-    const s = stages(2)[0]
+  it('take two powers, and say which box is wrong', () => {
+    const s = stages(4)[0]
     expect(rejectValue(s, '4:7')).toBeNull()
-    expect(rejectValue(s, '4:')).toBe('Type a number for each of the first number and the power.')
-    expect(rejectValue(s, '12:3')).toBe('Keep the first number between 1 and 9.')
-    expect(rejectValue(s, '2.5:3')).toBe('Whole numbers only for the first number here.')
+    expect(rejectValue(s, '4:')).toMatch(/^Type a number for each of/)
+    expect(rejectValue(s, '12:3')).toMatch(/^Keep .* between 1 and 9\.$/)
+    expect(rejectValue(s, '2.5:3')).toMatch(/^Whole numbers only for/)
   })
 
   it('fill tables whose headings are all different, which the page keys on', () => {
