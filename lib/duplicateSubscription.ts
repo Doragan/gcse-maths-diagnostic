@@ -1,6 +1,6 @@
 import { isMissingFromStripe, isTerminalStatus, subscriptionToCancel } from './subscriptionCancel'
 import { sendTransactionalEmail } from './email/brevo'
-import { alertRecipient } from './email/teacherSignupNotify'
+import { founderAddress } from './email/founderAddress'
 
 /**
  * One account, one subscription. Server-only.
@@ -101,7 +101,7 @@ export async function alertDuplicateSubscription(
   )
   try {
     const result = await sendTransactionalEmail({
-      to: alertRecipient(),
+      to: founderAddress(),
       subject: refundLikely
         ? '[Mathsense] Second subscription cancelled: refund needed'
         : '[Mathsense] Old unpaid subscription replaced',

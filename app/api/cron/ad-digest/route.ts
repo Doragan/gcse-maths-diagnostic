@@ -3,6 +3,7 @@ import { Resend } from 'resend'
 import { createClient } from '@supabase/supabase-js'
 import { buildDailyDigestEmail } from '../../../../lib/email/dailyDigest'
 import { loadDailyDigestInput } from '../../../../lib/email/dailyDigestData'
+import { founderAddress } from '../../../../lib/email/founderAddress'
 
 // Daily digest to the founder: yesterday's traffic, signups, student activity and
 // paid-access health, from Supabase only. Triggered by Vercel Cron (see
@@ -21,8 +22,6 @@ import { loadDailyDigestInput } from '../../../../lib/email/dailyDigestData'
 
 export const dynamic = 'force-dynamic' // never statically optimise a cron route
 export const maxDuration = 60
-
-const DIGEST_TO = 'christopher.reay89@gmail.com'
 
 export async function GET(req: NextRequest) {
   // ── Auth: only Vercel Cron (or a caller with the secret) may run this ─────────
@@ -60,7 +59,7 @@ export async function GET(req: NextRequest) {
 
   const { error: sendErr } = await resend.emails.send({
     from: fromEmail,
-    to: DIGEST_TO,
+    to: founderAddress(),
     subject,
     html,
     text,

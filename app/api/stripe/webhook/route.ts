@@ -29,8 +29,10 @@ export async function POST(req: Request) {
       signature,
       process.env.STRIPE_WEBHOOK_SECRET!,
     )
-  } catch (err: any) {
-    return NextResponse.json({ error: `Webhook error: ${err.message}` }, { status: 400 })
+  } catch (err) {
+    // Anyone can reach this, so the reason goes to the log and not the reply.
+    console.error('[stripe webhook] rejected:', err instanceof Error ? err.message : err)
+    return NextResponse.json({ error: 'Webhook signature could not be verified' }, { status: 400 })
   }
 
   const adminClient = createClient(

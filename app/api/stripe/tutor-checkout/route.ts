@@ -1,6 +1,7 @@
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { CHECKOUT_FAILED } from '../../../../lib/paymentErrors'
 import { TUTOR_PLAN } from '../../../../lib/tutorPlan'
 import { liveSubscriptionStatus } from '../../../../lib/duplicateSubscription'
 
@@ -85,7 +86,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url })
   } catch (err: unknown) {
     console.error('Tutor checkout error:', err)
-    const message = err instanceof Error ? err.message : 'Unexpected error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: CHECKOUT_FAILED }, { status: 500 })
   }
 }
