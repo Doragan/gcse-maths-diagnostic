@@ -8,6 +8,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { summariseCspReports } from '../csp'
 import { examPassesHeld } from '../examPass'
 import { DEMO_SEED_PATTERN, demoSeedStudentIds } from '../demoSeed'
 import {
@@ -175,5 +176,6 @@ export async function loadDailyDigestInput(
     paid,
     examPasses: await examPassesHeld(supabase),
     analyticsCapped: ((writes?.events as number | undefined) ?? 0) >= ANALYTICS_DAILY_CAP,
+    cspReports: summariseCspReports(events, todayStartMs - DAY_MS, todayStartMs),
   }
 }

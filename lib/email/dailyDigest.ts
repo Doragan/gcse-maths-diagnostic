@@ -14,7 +14,11 @@
  * names, per the no-PII-in-analytics rule.
  */
 
+import { CSP_PATH, type CspSummaryLine } from '../csp'
+
 const DAY_MS = 86_400_000
+/** Policy reports listed; the rest are counted. */
+const MAX_CSP_LINES = 8
 
 // ── Traffic ───────────────────────────────────────────────────────────────────
 
@@ -97,8 +101,12 @@ export const LEGACY_LOAD_EVENTS: ReadonlySet<string> = new Set(['cookie_consent'
 
 const isLoadEvent = (name: string): boolean => LOAD_EVENTS.has(name) || LEGACY_LOAD_EVENTS.has(name)
 
-/** Written by the server when an email is sent or clicked, each under its own session id. Not a visit. */
-export const isServerWritten = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/email/')
+/**
+ * Written by the server: an email sent or clicked, each under its own session
+ * id, or a browser's security-policy report (lib/csp.ts). Not a visit.
+ */
+export const isServerWritten = (e: DigestEvent): boolean =>
+  (e.path ?? '').startsWith('/email/') || e.path === CSP_PATH
 
 /** The maintainer's own admin pages. Not public, so a session that touches one is not a visitor. */
 export const isAdminPath = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/admin')
@@ -244,6 +252,8 @@ export type DailyDigestInput = {
   examPasses: number | null
   /** Yesterday hit the daily limit on public analytics writes, so its traffic is under-counted. */
   analyticsCapped: boolean
+  /** What the content security policy would have blocked yesterday, commonest first. */
+  cspReports: CspSummaryLine[]
 }
 
 export type BuiltEmail = { subject: string; html: string; text: string }
@@ -276,7 +286,7 @@ function humanLine(t: TrafficSummary): string {
 }
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
-  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses, analyticsCapped } = input
+  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses, analyticsCapped, cspReports } = input
   const { yesterday: ty, last7: t7, prev7: tp } = traffic
 
   // Lead with HUMAN visits once they are being recorded: "engaged" still counts a crawler
@@ -323,6 +333,17 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
         ...(paidCount > paid.length ? [`…and ${paidCount - paid.length} more`] : []),
       ],
     },
+    // Only when there is something: silence is the result being waited for.
+    ...(cspReports.length > 0
+      ? [{
+          heading: 'Security policy (report only)',
+          lines: [
+            'Would have been blocked. Nothing was.',
+            ...cspReports.slice(0, MAX_CSP_LINES).map(r => `${r.directive}: ${r.blocked} on ${r.page} (${r.count}×)`),
+            ...(cspReports.length > MAX_CSP_LINES ? [`…and ${cspReports.length - MAX_CSP_LINES} more`] : []),
+          ],
+        }]
+      : []),
   ]
 
   const text = [
