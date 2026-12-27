@@ -14,8 +14,10 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton, inputStyle, sectionTitle, errorBox,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 function StudentClassesInner() {
+  const fail = useErrorPage()
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -43,8 +45,8 @@ function StudentClassesInner() {
         return
       }
       await load()
-    })()
-  }, [])
+    })().catch(fail)
+  }, [fail])
 
   async function load() {
     try {

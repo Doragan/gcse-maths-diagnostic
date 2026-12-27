@@ -18,6 +18,7 @@ import {
   secondaryButton, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../../lib/styles'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 const COMPLETION_LABELS: Record<string, string> = {
   attempt_once:   'Attempt once each',
@@ -26,6 +27,7 @@ const COMPLETION_LABELS: Record<string, string> = {
 }
 
 export default function AssignmentDetailPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const assignmentId = params.id
@@ -67,8 +69,8 @@ export default function AssignmentDetailPage() {
       setAssignment(a)
       setQuestions(q)
       setLoading(false)
-    })
-  }, [assignmentId, router])
+    }).catch(fail)
+  }, [assignmentId, router, fail])
 
   if (loading) {
     return <main style={styles.page}><p style={{ color: colors.textSecondary }}>Loading…</p></main>

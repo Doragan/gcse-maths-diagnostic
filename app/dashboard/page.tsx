@@ -12,6 +12,8 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton, sectionTitle, DASHBOARD_MAX_WIDTH,
 } from '../../lib/styles'
+import { throwIfFailed } from '../../lib/loadFailure'
+import { useErrorPage } from '../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The teacher's landing page (docs/audit/30, Option A).
@@ -39,6 +41,7 @@ import {
 const PREVIEW_ROWS = 5
 
 export default function DashboardPage() {
+  const fail = useErrorPage()
   const router = useRouter()
 
   const [students, setStudents] = useState<StudentAnalytics[]>([])
@@ -55,12 +58,13 @@ export default function DashboardPage() {
       if (!session) { router.push('/auth'); return }
       setUserEmail(session.user.email ?? '')
 
-      const { data: teacher } = await supabase
+      const { data: teacher, error: teacherError } = await supabase
         .from('teachers')
         .select('paid_until, is_admin')
         .eq('id', session.user.id)
         .single()
 
+      throwIfFailed(teacherError)
       if (!teacher) {
         // No teachers row. It isn't theirs to see.
         //
@@ -70,12 +74,13 @@ export default function DashboardPage() {
         // /student, a login form which is no use to someone already signed in.
         // Check before routing, and let /auth own the third case — it explains
         // the state and offers a sign-out.
-        const { data: student } = await supabase
+        const { data: student, error: studentError } = await supabase
           .from('students')
           .select('id')
           .eq('id', session.user.id)
           .maybeSingle()
 
+        throwIfFailed(studentError)
         router.push(student ? '/student/dashboard' : '/auth')
         return
       }
@@ -100,8 +105,8 @@ export default function DashboardPage() {
       setStudents(roster)
       setAssessmentCount(assessments.count ?? 0)
       setLoading(false)
-    })
-  }, [router])
+    }).catch(fail)
+  }, [router, fail])
 
   async function handleSignOut() {
     await signOut()

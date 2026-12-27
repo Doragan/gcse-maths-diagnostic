@@ -60,7 +60,7 @@ function StudentAuthPage() {
         // why they came, and the dashboard would lose it.
         router.push(next ?? '/student/dashboard')
       }
-    })
+    }).catch(() => { /* could not check; the sign-in form still works */ })
     // If the student came here after completing an anonymous diagnostic,
     // nudge them toward creating an account rather than logging in.
     if (typeof window !== 'undefined' && localStorage.getItem('pending_diagnostic')) {

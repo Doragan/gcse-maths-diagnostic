@@ -22,6 +22,7 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -176,6 +177,7 @@ function summarise(prior: AttemptRow[], sitting: AttemptRow[], items: Diagnostic
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function StudentDiagnosticPage() {
+  const fail = useErrorPage()
   const router = useRouter()
 
   const [studentId, setStudentId] = useState<string | null>(null)
@@ -207,8 +209,8 @@ export default function StudentDiagnosticPage() {
       if (p) setStudentId(p.id)
       // Anonymous users are allowed — their answers are buffered in state and
       // saved to localStorage at completion, then imported when they sign up.
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   // A question is on screen: whenever the test starts running or moves on.
   useEffect(() => {

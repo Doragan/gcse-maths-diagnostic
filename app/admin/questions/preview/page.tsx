@@ -11,6 +11,8 @@ import {
   primaryButton, secondaryButton, sectionTitle, errorBox,
 } from '../../../../lib/styles'
 import { buildOptions } from '../../../../lib/questions/multipleChoice'
+import { throwIfFailed } from '../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 type Question = {
   id: string
@@ -128,6 +130,7 @@ function getTier(skillIds: string[]): 'foundation' | 'higher' | 'both' {
 }
 
 export default function PreviewPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [questions, setQuestions] = useState<Question[]>([])
@@ -144,9 +147,9 @@ export default function PreviewPage() {
   useEffect(() => {
     checkIsAdmin().then(isAdmin => {
       if (!isAdmin) router.push('/dashboard')
-      else loadQuestions()
-    })
-  }, [])
+      else return loadQuestions()
+    }).catch(fail)
+  }, [fail])
 
   async function loadQuestions() {
     const { data, error } = await supabase
@@ -154,7 +157,8 @@ export default function PreviewPage() {
       .select('*')
       .order('created_at', { ascending: true })
 
-    if (!error && data) {
+    throwIfFailed(error)
+    if (data) {
       setQuestions(data)
       const renderedMap: Record<string, Rendered | null> = {}
       data.forEach(q => { renderedMap[q.id] = renderQuestion(q) })

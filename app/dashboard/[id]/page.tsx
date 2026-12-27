@@ -11,6 +11,8 @@ import {
   secondaryButton, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../lib/styles'
+import { throwIfFailed } from '../../../lib/loadFailure'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 type Student = {
   id: string
@@ -32,6 +34,7 @@ type Assessment = {
 }
 
 export default function AssessmentResultsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams()
   const assessmentId = params.id as string
@@ -45,9 +48,9 @@ export default function AssessmentResultsPage() {
     getSession().then(async session => {
       if (!session) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
-      loadData()
-    })
-  }, [])
+      await loadData()
+    }).catch(fail)
+  }, [fail])
 
   async function loadData() {
     const { data: assessmentData, error: assessmentError } = await supabase
@@ -56,7 +59,8 @@ export default function AssessmentResultsPage() {
       .eq('id', assessmentId)
       .single()
 
-    if (assessmentError || !assessmentData) { router.push('/dashboard/assessments'); return }
+    throwIfFailed(assessmentError)
+    if (!assessmentData) { router.push('/dashboard/assessments'); return }
     setAssessment(assessmentData)
 
     const { data: sessions, error: sessionsError } = await supabase
@@ -65,7 +69,8 @@ export default function AssessmentResultsPage() {
       .eq('assessment_id', assessmentId)
       .order('student_name', { ascending: true })
 
-    if (!sessionsError && sessions) setStudents(sessions as Student[])
+    throwIfFailed(sessionsError)
+    if (sessions) setStudents(sessions as Student[])
     setLoading(false)
   }
 

@@ -30,6 +30,8 @@ import { rehydratePaper, parsePaperSnapshot, type RehydratedPaper } from '../../
 import type { CalculatorMode } from '../../../../../../lib/exam/assembler'
 import ExamReview, { BackToDashboard } from '../../../../../../components/exam/ExamReview'
 import { colors, font, primaryButton } from '../../../../../../lib/styles'
+import { throwIfFailed } from '../../../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../../../lib/useErrorPage'
 
 const pageStyle: React.CSSProperties = {
   maxWidth: 640, margin: '0 auto', padding: '24px 20px 64px',
@@ -48,6 +50,7 @@ type PaperRow = {
 }
 
 export default function TeacherExamPaperPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams()
   const classId = params.id as string
@@ -75,7 +78,8 @@ export default function TeacherExamPaperPage() {
         _session_id: sessionId,
       })
       const found = (data as PaperRow[] | null)?.[0]
-      if (error || !found) { setState('notfound'); return }
+      throwIfFailed(error)
+      if (!found) { setState('notfound'); return }
       setRow(found)
 
       // A name for the header — the roster already carries it, and the RPC
@@ -88,16 +92,17 @@ export default function TeacherExamPaperPage() {
       const snapshot = parsePaperSnapshot(found.paper)
       if (!snapshot) { setState('unreadable'); return }
 
-      const { data: qs } = await supabase
+      const { data: qs, error: questionsError } = await supabase
         .from('questions')
         .select(QUESTION_COLUMNS)
         .in('id', snapshot.questions.map(q => q.id))
 
+      throwIfFailed(questionsError)
       const byId = new Map<string, QuestionRow>(((qs ?? []) as QuestionRow[]).map(q => [q.id, q]))
       setPaper(rehydratePaper(snapshot, byId))
       setState('ready')
-    })()
-  }, [classId, sessionId])
+    })().catch(fail)
+  }, [classId, sessionId, fail])
 
   if (state === 'loading') {
     return <main style={pageStyle}><p style={{ color: colors.textSecondary }}>Loading…</p></main>

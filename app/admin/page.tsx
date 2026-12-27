@@ -7,8 +7,10 @@ import {
   colors, font, card,
   primaryButton, sectionTitle,
 } from '../../lib/styles'
+import { useErrorPage } from '../../lib/useErrorPage'
 
 export default function AdminPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [loading, setLoading] = useState(true)
 
@@ -16,8 +18,8 @@ export default function AdminPage() {
     checkIsAdmin().then(isAdmin => {
       if (!isAdmin) router.push('/dashboard')
       else setLoading(false)
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   if (loading) {
     return (

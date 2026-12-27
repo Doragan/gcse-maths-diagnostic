@@ -8,6 +8,7 @@ import { sectionTitles } from '../../../lib/skills/investigation'
 import { investigatePath } from '../../../lib/skills/slug'
 import { skillsById } from '../../../lib/skills/skillGraph'
 import { colors, font, radius, card, sectionTitle, secondaryButton } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Teach on the board (docs/audit/34, increment 1).
@@ -23,6 +24,7 @@ import { colors, font, radius, card, sectionTitle, secondaryButton } from '../..
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function TeachOnTheBoardPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [ready, setReady] = useState(false)
 
@@ -31,8 +33,8 @@ export default function TeachOnTheBoardPage() {
       if (!auth) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       setReady(true)
-    })
-  }, [router])
+    }).catch(fail)
+  }, [router, fail])
 
   if (!ready) return <main style={styles.page}><p style={styles.lede}>Loading…</p></main>
 

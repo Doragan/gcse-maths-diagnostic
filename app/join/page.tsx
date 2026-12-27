@@ -16,7 +16,14 @@ export default function JoinPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  async function handleJoin() {
+  function handleJoin() {
+    join().catch(() => {
+      setError('Something went wrong. Please check your connection and try again.')
+      setLoading(false)
+    })
+  }
+
+  async function join() {
     setError(null)
     setLoading(true)
 
@@ -36,7 +43,9 @@ export default function JoinPage() {
 
 const response = await fetch(`/api/assessment/lookup?code=${trimmedCode}`)
 if (!response.ok) {
-  setError('Code not found. Please check with your teacher.')
+  setError(response.status === 404 || response.status === 400
+    ? 'Code not found. Please check with your teacher.'
+    : 'Something went wrong. Please try again.')
   setLoading(false)
   return
 }

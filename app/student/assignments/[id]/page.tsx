@@ -14,6 +14,7 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton, sectionTitle,
 } from '../../../../lib/styles'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 type QuestionStatus = 'not_started' | 'attempted' | 'correct'
 
@@ -55,6 +56,7 @@ function isAssignmentComplete(
 }
 
 export default function StudentAssignmentPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const assignmentId = params.id
@@ -83,8 +85,8 @@ export default function StudentAssignmentPage() {
       setQuestions(q)
       setAttempts(att)
       setLoading(false)
-    })()
-  }, [assignmentId])
+    })().catch(fail)
+  }, [assignmentId, fail])
 
   // Navigate to a question in assignment context.
   function goToQuestion(questionId: string) {

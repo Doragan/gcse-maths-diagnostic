@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { getSession } from './auth'
+import { getSession, getUser } from './auth'
 
 // Client helpers for the Phase 0 class identity layer.
 //
@@ -190,7 +190,7 @@ export async function setClassCoverage(
 }
 
 export async function getStudentClasses(): Promise<StudentClass[]> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getUser()
   if (!user) return []
 
   // The embedded `classes` row is readable via the classes_member_select policy.

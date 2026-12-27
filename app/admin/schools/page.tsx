@@ -21,8 +21,10 @@ import { supabase } from '../../../lib/supabase'
 import SchoolsView from '../../../components/admin/SchoolsView'
 import { type SchoolsReport } from '../../../lib/adminSchools'
 import { colors, font } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 export default function AdminSchoolsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [report, setReport] = useState<SchoolsReport | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,8 +42,8 @@ export default function AdminSchoolsPage() {
       })
       if (!res.ok) { setError(`Could not load schools (${res.status})`); return }
       setReport(await res.json())
-    })()
-  }, [])
+    })().catch(fail)
+  }, [fail])
 
   if (error)   return <main style={styles.page}><p style={{ color: colors.dangerText }}>{error}</p></main>
   if (!report) return <main style={styles.page}><p style={{ color: colors.textSecondary }}>Loading…</p></main>

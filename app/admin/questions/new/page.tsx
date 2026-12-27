@@ -8,8 +8,10 @@ import { colors, font, secondaryButton } from '../../../../lib/styles'
 import QuestionForm from '../../../../components/admin/QuestionForm'
 import { normalizePart, computeSkillUnion } from '../../../../lib/questions/parts'
 import { cleanMcOptions } from '../../../../lib/questions/multipleChoice'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 export default function NewQuestionPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -19,8 +21,8 @@ export default function NewQuestionPage() {
     checkIsAdmin().then(isAdmin => {
       if (!isAdmin) router.push('/dashboard')
       else setLoading(false)
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   async function handleSave(data: any) {
     setSaving(true)

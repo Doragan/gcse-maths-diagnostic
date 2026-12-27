@@ -267,7 +267,7 @@ export default function InvestigatePage() {
    * student, who write nothing — the page works exactly as before for them.
    */
   const [studentId, setStudentId] = useState<string | null>(null)
-  useEffect(() => { getCachedStudentId().then(setStudentId) }, [])
+  useEffect(() => { getCachedStudentId().then(setStudentId).catch(() => {}) }, [])
   /**
    * Whether nobody at all is signed in, for the preview (lib/skills/
    * lessonPreview.ts). Any session counts, teacher or student, so it is read

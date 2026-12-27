@@ -15,8 +15,10 @@ import { skillsById } from '../../../lib/skills/skillGraph'
 import { fetchMyClassGrant } from '../../../lib/classGrant'
 import { trackEvent } from '../../../lib/analytics'
 import { copyParentLink, emailParentLink, shareParentLink } from '../../../lib/parentPayShare'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 export default function StudentUpgradePage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [selectedPlan, setSelectedPlan] = useState<Plan>('annual')
   const [loading, setLoading] = useState(false)
@@ -73,8 +75,8 @@ export default function StudentUpgradePage() {
           getParentLink()
         }
       }
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   async function handleUpgrade() {
     setLoading(true)

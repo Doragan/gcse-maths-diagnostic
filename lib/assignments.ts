@@ -1,7 +1,8 @@
 import { supabase } from './supabase'
-import { getSession } from './auth'
+import { getSession, getUser } from './auth'
 import type { ProgressRow } from './liveProgress'
 import type { ProgressInsights } from './progressInsights'
+import { throwIfFailed } from './loadFailure'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -105,21 +106,23 @@ export async function getTeacherAssignments(): Promise<Assignment[]> {
 
 /** Returns the assignment + its questions (teacher or student). */
 export async function getAssignment(id: string): Promise<Assignment | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('assignments')
     .select('*')
     .eq('id', id)
     .single()
+  throwIfFailed(error)
   return (data as Assignment) ?? null
 }
 
 /** Returns the assignment questions in position order (teacher or student). */
 export async function getAssignmentQuestions(assignmentId: string): Promise<AssignmentQuestion[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('assignment_questions')
     .select('*, questions(id, skill_ids, difficulty, question_template, question_type)')
     .eq('assignment_id', assignmentId)
     .order('position', { ascending: true })
+  throwIfFailed(error)
   return (data ?? []) as AssignmentQuestion[]
 }
 
@@ -175,16 +178,17 @@ export async function getStudentAssignments(): Promise<Assignment[]> {
 
 /** Returns this student's attempts for a given assignment. */
 export async function getMyAttempts(assignmentId: string): Promise<AssignmentAttempt[]> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getUser()
   if (!user) return []
   // Scope to the caller's own rows explicitly (defence-in-depth — RLS already
   // enforces auth.uid() = student_id, but don't rely on it alone). (audit L7)
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('assignment_attempts')
     .select('*')
     .eq('assignment_id', assignmentId)
     .eq('student_id', user.id)
     .order('attempted_at', { ascending: true })
+  throwIfFailed(error)
   return (data ?? []) as AssignmentAttempt[]
 }
 

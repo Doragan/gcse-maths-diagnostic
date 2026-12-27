@@ -14,6 +14,7 @@ import {
   primaryButton, secondaryButton, inputStyle, sectionTitle, errorBox,
   TEACHER_CONTENT_WIDTH,
 } from '../../../../lib/styles'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 type PickedQuestion = {
   id: string
@@ -51,6 +52,7 @@ const COMPLETION_OPTIONS = [
 ]
 
 export default function CreateAssignmentPage() {
+  const fail = useErrorPage()
   const published = usePublishedSkillIds()
   const router = useRouter()
   const dateInputRef = useRef<HTMLInputElement>(null)
@@ -93,8 +95,8 @@ export default function CreateAssignmentPage() {
       if (!session) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       setClasses(await getTeacherClasses())
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   // ── Question browser ─────────────────────────────────────────────────────
   // Re-runs whenever the chosen skills change. The guard is a request id
@@ -154,7 +156,9 @@ export default function CreateAssignmentPage() {
     setTargetClassIds(prev =>
       prev.includes(classId) ? prev.filter(id => id !== classId) : [...prev, classId],
     )
-    if (!rosters[classId]) loadRoster(classId)
+    if (!rosters[classId]) {
+      loadRoster(classId).catch(() => alert('Could not load that class. Please untick it and try again.'))
+    }
   }
 
   function toggleStudent(studentId: string) {
