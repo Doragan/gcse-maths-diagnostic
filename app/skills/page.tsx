@@ -84,7 +84,7 @@ export default function SkillsIndexPage() {
       if (!data?.length) return
       const m = studentMastery(data as never, getPrerequisiteTree)
       setMastery(Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.status])))
-    })()
+    })().catch(() => {})
   }, [])
 
   function changeTier(next: Tier) {

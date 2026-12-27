@@ -8,8 +8,11 @@ import { colors, font, secondaryButton } from '../../../../lib/styles'
 import QuestionForm from '../../../../components/admin/QuestionForm'
 import { normalizePart, computeSkillUnion } from '../../../../lib/questions/parts'
 import { cleanMcOptions } from '../../../../lib/questions/multipleChoice'
+import { throwIfFailed } from '../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 export default function EditQuestionPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams()
   const id = params.id as string
@@ -29,7 +32,8 @@ export default function EditQuestionPage() {
         .eq('id', id)
         .single()
 
-      if (error || !data) {
+      throwIfFailed(error)
+      if (!data) {
         router.push('/admin/questions')
         return
       }
@@ -44,8 +48,8 @@ export default function EditQuestionPage() {
         image_url: data.image_url ?? '',
       })
       setLoading(false)
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   async function handleSave(data: any) {
     setSaving(true)

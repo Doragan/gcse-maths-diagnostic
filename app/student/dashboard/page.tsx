@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { signOut, primeStudentIdCache } from '../../../lib/auth'
+import { signOut, getUser, primeStudentIdCache } from '../../../lib/auth'
 import { supabase } from '../../../lib/supabase'
 import { trackEvent } from '../../../lib/analytics'
 import { studentMastery, placementGapIds, type MasteryStatus, type SkillMastery } from '../../../lib/skills/masteryEngine'
@@ -25,6 +25,8 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton, sectionTitle,
 } from '../../../lib/styles'
+import { throwIfFailed } from '../../../lib/loadFailure'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -67,6 +69,7 @@ const TOPIC_COLORS: Record<string, string> = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function StudentDashboardPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [profile, setProfile] = useState<StudentProfile | null>(null)
   // Whether to ask which exam they are sitting. Resolved once the profile is
@@ -104,7 +107,7 @@ export default function StudentDashboardPage() {
       // parallel. They're independent — practice_attempts keys on the auth uid,
       // which is also the students PK — so there's no need to await the profile
       // before starting the attempts query (turns 3 sequential round trips into 2).
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = await getUser()
       if (!user) { router.push('/student'); return }
       setEmailReminders(Boolean(user.user_metadata?.email_reminders))
 
@@ -119,7 +122,7 @@ export default function StudentDashboardPage() {
       // Started now and set when it lands: nothing below waits on it.
       finishedInvestigations(user.id).then(setFinishedInv)
 
-      const [{ data: p }, { data: attempts }, activeClassMembership] = await Promise.all([
+      const [{ data: p, error: profileError }, { data: attempts, error: attemptsError }, activeClassMembership] = await Promise.all([
         supabase.from('students').select('*').eq('id', user.id).single(),
         supabase
           .from('practice_attempts')
@@ -128,6 +131,9 @@ export default function StudentDashboardPage() {
         fetchMyClassGrant(),
       ])
 
+      throwIfFailed(profileError)
+      // Showing none would look as though their work had been lost.
+      throwIfFailed(attemptsError)
       if (!p) { router.push('/student'); return }
       setProfile({ ...p, activeClassMembership })
       // This page reads the students row directly rather than through
@@ -187,8 +193,8 @@ export default function StudentDashboardPage() {
       } catch { /* assignments table not yet created — skip */ }
 
       setLoading(false)
-    })()
-  }, [])
+    })().catch(fail)
+  }, [fail])
 
   function toggleTopic(topic: string) {
     setExpandedTopics(prev => {

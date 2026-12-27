@@ -1,3 +1,4 @@
+import { throwIfFailed } from './loadFailure'
 import { supabase } from './supabase'
 import { getSession } from './auth'
 import type { ClassSession } from './classSessions'
@@ -27,6 +28,7 @@ export async function getMyClassSessions(limit = 20): Promise<ClassSession[]> {
     .limit(limit)
   if (error) {
     console.error('Failed to load class sessions:', error.message)
+    throwIfFailed(error)
     return []
   }
   return (data ?? []) as ClassSession[]
@@ -41,6 +43,7 @@ export async function getClassSession(id: string): Promise<ClassSession | null> 
     .maybeSingle()
   if (error) {
     console.error('Failed to load class session:', error.message)
+    throwIfFailed(error)
     return null
   }
   return (data as ClassSession) ?? null
@@ -99,6 +102,9 @@ export type SessionDisplay = {
   answers: number
 }
 
+/** What getSessionDisplay throws when there is no such session, as opposed to a failure. */
+export class SessionNotFoundError extends Error {}
+
 /** Throws, so the display page's poll can simply try again on the next tick. */
 export async function getSessionDisplay(id: string): Promise<SessionDisplay> {
   const session = await getSession()
@@ -107,6 +113,7 @@ export async function getSessionDisplay(id: string): Promise<SessionDisplay> {
   const res = await fetch(`/api/class-sessions/${id}/display`, {
     headers: { Authorization: `Bearer ${session.access_token}` },
   })
+  if (res.status === 404) throw new SessionNotFoundError('Session not found')
   if (!res.ok) throw new Error('Could not load the session')
   return await res.json() as SessionDisplay
 }

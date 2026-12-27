@@ -14,6 +14,7 @@ import {
   primaryButton, secondaryButton, sectionTitle, inputStyle, labelStyle, errorBox,
   TEACHER_CONTENT_WIDTH,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Start a class session — the no-login lesson mode (docs/audit/29).
@@ -38,6 +39,7 @@ const TIERS: { value: CourseTier; label: string }[] = [
 ]
 
 export default function ClassSessionsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const published = usePublishedSkillIds()
 
@@ -58,8 +60,8 @@ export default function ClassSessionsPage() {
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       setSessions(await getMyClassSessions())
       setLoading(false)
-    })
-  }, [router])
+    }).catch(fail)
+  }, [router, fail])
 
   async function handleStart() {
     setError('')

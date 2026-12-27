@@ -20,8 +20,10 @@ import { supabase } from '../../../lib/supabase'
 import UsageReportView from '../../../components/admin/UsageReportView'
 import { type UsageReport } from '../../../lib/adminUsage'
 import { colors } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 export default function AdminUsagePage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [report, setReport] = useState<UsageReport | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -39,8 +41,8 @@ export default function AdminUsagePage() {
       })
       if (!res.ok) { setError(`Could not load usage (${res.status})`); return }
       setReport(await res.json())
-    })()
-  }, [])
+    })().catch(fail)
+  }, [fail])
 
   if (error)   return <main style={styles.page}><p style={{ color: colors.dangerText }}>{error}</p></main>
   if (!report) return <main style={styles.page}><p style={{ color: colors.textSecondary }}>Loading…</p></main>

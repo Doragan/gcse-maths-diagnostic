@@ -10,6 +10,7 @@ import StudentDetailBody from '../../../../components/StudentDetailBody'
 import {
   colors, font, card, secondaryButton, teacherPage, pageTitle,
 } from '../../../../lib/styles'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // One student, as a page rather than a modal (docs/audit/26 §4.3).
@@ -32,6 +33,7 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function TutorStudentPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const studentId = params?.id
@@ -55,10 +57,10 @@ export default function TutorStudentPage() {
       } finally {
         setLoading(false)
       }
-    })
+    }).catch(fail)
     // `router` is stable in the App Router, so this still runs once per
     // studentId. See the note on the list page.
-  }, [studentId, router])
+  }, [studentId, router, fail])
 
   return (
     <div style={teacherPage}>

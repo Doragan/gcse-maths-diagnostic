@@ -1,4 +1,6 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { throwIfFailed } from './loadFailure'
 import { applyAccountCourse } from './skills/accountCourse'
 import { trackEvent } from './analytics'
 import { PENDING_KEY, pendingPracticeRows } from './pendingPractice'
@@ -79,12 +81,16 @@ export async function signOut() {
 }
 
 export async function getSession() {
-  const { data: { session } } = await supabase.auth.getSession()
+  const { data: { session }, error } = await supabase.auth.getSession()
+  // An expired sign-in that could not be renewed just now is not signed out.
+  if (isAuthRetryableFetchError(error)) throwIfFailed(error)
   return session
 }
 
 export async function getUser() {
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error } = await supabase.auth.getUser()
+  // Unreachable is not signed out.
+  if (isAuthRetryableFetchError(error)) throwIfFailed(error)
   return user
 }
 
@@ -220,8 +226,7 @@ export async function getStudentProfile() {
   // which revalidates against the auth server. The students fetch below is still
   // RLS-protected — the server validates the token regardless — so this just
   // keeps the slow auth call off the critical path on first load (e.g. /practice).
-  const { data: { session } } = await supabase.auth.getSession()
-  const user = session?.user
+  const user = (await getSession())?.user
   if (!user) return null
   // The class grant is fetched ALONGSIDE the profile, not after it: the RPC
   // identifies the caller itself, so it depends on nothing here and costs no
@@ -232,10 +237,13 @@ export async function getStudentProfile() {
   // call sites in /practice, /skill/[slug] and the student dashboard pick up
   // school-granted access without being touched. One place reads the grant;
   // one function decides what it means.
-  const [{ data }, activeClassMembership] = await Promise.all([
+  const [{ data, error }, activeClassMembership] = await Promise.all([
     supabase.from('students').select('*').eq('id', user.id).single(),
     fetchMyClassGrant(),
   ])
+  // A failed lookup must not read as "signed out": getCachedStudentId would
+  // remember that for the whole session, and stop saving their work.
+  throwIfFailed(error)
   if (!data) return data
   // Push the account course into the per-browser qualification and tier.
   //
@@ -329,15 +337,16 @@ export async function accountRoleFor(userId: string): Promise<AccountRole> {
 /**
  * The role of the signed-in user, or null.
  *
- * Behaviour-preserving wrapper over accountRoleFor: 'none' and 'unknown' both
- * flatten to null, exactly as the old implementation did, so requireTeacher and
- * every other caller are unaffected. Prefer accountRoleFor when the difference
- * matters to what the user is told.
+ * Null means signed out, or no account of either kind. THROWS when the answer
+ * could not be found out: it used to return null then too, so a brief outage
+ * sent signed-in teachers to the student site. Screens hand the error to
+ * useErrorPage (lib/useErrorPage.ts).
  */
 export async function getUserRole(): Promise<'teacher' | 'student' | null> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getUser()
   if (!user) return null
   const role = await accountRoleFor(user.id)
+  if (role === 'unknown') throw new Error('Load failed: could not check the account')
   return role === 'teacher' || role === 'student' ? role : null
 }
 

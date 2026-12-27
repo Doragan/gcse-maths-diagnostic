@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { getSession, requireTeacher } from '../../../../../lib/auth'
-import { getSessionDisplay, type SessionDisplay } from '../../../../../lib/classSessionsApi'
+import { getSessionDisplay, SessionNotFoundError, type SessionDisplay } from '../../../../../lib/classSessionsApi'
 import { sessionLifecycle } from '../../../../../lib/classSessions'
 import { POLL_MS } from '../../../../../lib/liveProgress'
 import { colors, font } from '../../../../../lib/styles'
+import { useErrorPage } from '../../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The projector view: the join URL and the code, as large as the screen allows,
@@ -37,6 +38,7 @@ import { colors, font } from '../../../../../lib/styles'
 const JOIN_PATH = '/s'
 
 export default function SessionDisplayPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const sessionId = params.id
@@ -54,10 +56,13 @@ export default function SessionDisplayPage() {
     getSession().then(async auth => {
       if (!auth) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
-      try { await load() } catch { setNotFound(true) }
-      finally { setLoading(false) }
-    })
-  }, [router, load])
+      try { await load() } catch (err) {
+        if (!(err instanceof SessionNotFoundError)) throw err
+        setNotFound(true)
+      }
+      setLoading(false)
+    }).catch(fail)
+  }, [router, load, fail])
 
   // No visibility gating and no idle stand-down, unlike the teacher's live
   // table: a projector screen is by definition one nobody is interacting with,

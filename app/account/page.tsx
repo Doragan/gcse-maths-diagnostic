@@ -11,6 +11,7 @@ import {
   colors, font, card,
   primaryButton, secondaryButton, inputStyle, labelStyle, errorBox, sectionTitle,
 } from '../../lib/styles'
+import { useErrorPage } from '../../lib/useErrorPage'
 
 // This page serves BOTH roles. It was written for teachers and only the teacher
 // dashboard linked to it, so a student had no route to changing their password
@@ -19,6 +20,7 @@ import {
 // here too, so the three things that differ by role are resolved at runtime:
 // where "back" goes, what deletion actually removes, and the email placeholder.
 export default function AccountPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [isStudent, setIsStudent] = useState(false)
@@ -87,8 +89,8 @@ export default function AccountPage() {
       if (!studentRow) setDisplayName((await getMyDisplayName()) ?? '')
 
       setLoading(false)
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   async function handleEmailChange() {
     setEmailError(null)

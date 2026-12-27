@@ -21,6 +21,8 @@ import {
   colors, font, radius,
   primaryButton, secondaryButton, pageContainer,
 } from '../../lib/styles'
+import { throwIfFailed } from '../../lib/loadFailure'
+import { useErrorPage } from '../../lib/useErrorPage'
 
 type Tier = 'foundation' | 'higher' | 'both'
 
@@ -48,6 +50,8 @@ type StudentProfile = {
 }
 
 export default function PracticePage() {
+  const fail = useErrorPage()
+  const [startError, setStartError] = useState(false)
   const router = useRouter()
   const [tier, setTier] = useState<Tier>('foundation')
   // Defaults to Mixed (matches getCalculatorFilter()'s own SSR fallback) and
@@ -133,8 +137,8 @@ export default function PracticePage() {
           setFocusMode('weakspots')
         }
       }
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   // Correct the calculator filter from localStorage after mount (see the
   // state declaration above for why this isn't done in the initializer).
@@ -148,8 +152,8 @@ export default function PracticePage() {
 
   useEffect(() => {
     if (!prefsReady) return
-    loadQuestionCount()
-  }, [tier, calcFilter, prefsReady])
+    loadQuestionCount().catch(fail)
+  }, [tier, calcFilter, prefsReady, fail])
 
   // Warm the question-page route bundle while the student is still choosing
   // their tier/focus, so the Start → first-question navigation only waits on
@@ -198,7 +202,9 @@ export default function PracticePage() {
       .overlaps('skill_ids', skillIds)
     const calcValues = calculatorValuesFor(calcFilter)
     if (calcValues) query = query.in('calculator', calcValues)
-    const { count } = await query
+    const { count, error } = await query
+    // Not cached as 0, which would leave the button dead until a reload.
+    throwIfFailed(error)
     const c = count ?? 0
     // Cache regardless — the number is correct for ITS key, just possibly no
     // longer the one on screen. Only the display is gated.
@@ -220,6 +226,7 @@ export default function PracticePage() {
 	}
 
   async function startPractice() {
+    setStartError(false)
     sessionStorage.setItem('practice_tier', tier)
     // Clear any focus from a previous session; re-set below only if a focus
     // mode actually resolves a target. This is what keeps "Next question"
@@ -377,7 +384,7 @@ export default function PracticePage() {
         .overlaps('skill_ids', allSkillIds)
       if (calcValues) fallbackQuery = fallbackQuery.in('calculator', calcValues)
       const { data: fallback } = await fallbackQuery
-      if (!fallback || fallback.length === 0) return
+      if (!fallback || fallback.length === 0) { setStartError(true); return }
       const random = fallback[Math.floor(Math.random() * fallback.length)]
       router.push(`/practice/question/${random.id}`)
       return
@@ -676,7 +683,7 @@ export default function PracticePage() {
         )}
 
         <button
-          onClick={startPractice}
+          onClick={() => startPractice().catch(() => setStartError(true))}
           disabled={loading || !questionCount || focusIncomplete || (paceSpent && focusMode === 'skill')}
           style={{
             ...primaryButton,
@@ -685,6 +692,11 @@ export default function PracticePage() {
         >
           Start practising
         </button>
+        {startError && (
+          <p role="alert" style={{ fontSize: font.sm, color: colors.dangerText, margin: 0, textAlign: 'center' as const }}>
+            We couldn&apos;t find a question. Check your connection and try again.
+          </p>
+        )}
 
         {/* Context note */}
         {isPaid ? (

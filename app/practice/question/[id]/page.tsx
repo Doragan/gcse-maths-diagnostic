@@ -41,6 +41,8 @@ import MultiPartQuestion from '../../../../components/practice/MultiPartQuestion
 import SignUpPrompt, { registerQuestionForNudge } from '../../../../components/practice/SignUpPrompt'
 import NextStop from '../../../../components/track/NextStop'
 import { focusedStop, startStopIfFocused } from '../../../../lib/track/paceClient'
+import { throwIfFailed } from '../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 type Question = {
   id: string
@@ -158,7 +160,9 @@ async function fetchQuestionPool(skillIds: string[], calcFilter: CalculatorFilte
     .eq('is_published', true)
     .overlaps('skill_ids', skillIds)
   if (calcValues) query = query.in('calculator', calcValues)
-  const { data } = await query
+  const { data, error } = await query
+  // Not cached as empty, which would end the session at the next question.
+  throwIfFailed(error)
 
   const ids = (data ?? []).map(q => q.id as string)
   poolCache.set(key, ids)
@@ -209,6 +213,7 @@ function ProgressDelta({ data }: {
 }
 
 function QuestionPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams()
   const id = params.id as string
@@ -305,11 +310,11 @@ function QuestionPage() {
   useEffect(() => {
     const stored = sessionStorage.getItem('practice_tier')
     if (stored) setTier(stored)
-    loadQuestion()
+    loadQuestion().catch(fail)
     // Resolve studentId once per session (cached) instead of re-running an
     // auth.getUser() + students fetch on every question navigation.
-    getCachedStudentId().then(id => setStudentId(id))
-  }, [id])
+    getCachedStudentId().then(id => setStudentId(id)).catch(fail)
+  }, [id, fail])
 
   // Fetch the student's 5 most recent attempts for this question's primary skill,
   // so we can detect the exact moment mastery is reached client-side.
@@ -477,7 +482,8 @@ function QuestionPage() {
         .select('*')
         .eq('id', id)
         .single()
-      if (res.error || !res.data) {
+      throwIfFailed(res.error)
+      if (!res.data) {
         router.push(exitHref)
         return
       }
@@ -907,7 +913,14 @@ function QuestionPage() {
     if (assignmentId) { await nextAssignmentQuestion(); return }
 
     // The pool is cached for the session, so this is usually instant.
-    const pool = await fetchQuestionPool(resolveSkillIds(), getCalculatorFilter())
+    let pool: string[]
+    try {
+      pool = await fetchQuestionPool(resolveSkillIds(), getCalculatorFilter())
+    } catch {
+      // Stay put: the feedback they are reading is worth more than an error page.
+      alert('Could not load the next question. Please check your connection and try again.')
+      return
+    }
 
     // Prefer a question other than the current one for variety. Use the
     // already-prefetched pick when it's still valid so navigation is instant.

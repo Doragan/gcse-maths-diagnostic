@@ -16,6 +16,8 @@ import {
   secondaryButton, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../../lib/styles'
+import { throwIfFailed } from '../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A class, as a teacher looks at it WEEK TO WEEK.
@@ -46,6 +48,7 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function ClassOverviewPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const classId = params.id
@@ -63,11 +66,12 @@ export default function ClassOverviewPage() {
       if (!session) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       // The class row is readable via RLS only if the teacher owns it.
-      const { data: cls } = await supabase
+      const { data: cls, error } = await supabase
         .from('classes')
         .select('name')
         .eq('id', classId)
         .single()
+      throwIfFailed(error)
       if (!cls) { setNotFound(true); setLoading(false); return }
       setClassName(cls.name)
       try {
@@ -80,8 +84,8 @@ export default function ClassOverviewPage() {
       // the invitations migration has been applied.
       setInvitations((await getClassInvitations(classId)).invitations)
       setLoading(false)
-    })
-  }, [classId])
+    }).catch(fail)
+  }, [classId, fail])
 
   // Who the tutor still has to chase. `not_sent` is counted SEPARATELY and
   // never folded into this: an invitation that was never emailed is the

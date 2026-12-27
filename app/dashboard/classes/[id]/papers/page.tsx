@@ -21,6 +21,8 @@ import {
   colors, font, radius, card as cardStyle,
   primaryButton, secondaryButton, errorBox, sectionTitle, pageTitle,
 } from '../../../../../lib/styles'
+import { throwIfFailed } from '../../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Enter a marked paper's marks for a REAL class.
@@ -46,6 +48,7 @@ function bandColour(scored: number, avail: number): string {
 }
 
 export default function ClassPapersPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const classId = params.id
@@ -79,8 +82,9 @@ export default function ClassPapersPage() {
       if (!session) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       // Readable via RLS only if this teacher owns the class.
-      const { data: cls } = await supabase
+      const { data: cls, error } = await supabase
         .from('classes').select('name').eq('id', classId).single()
+      throwIfFailed(error)
       if (!cls) { setNotFound(true); setLoading(false); return }
       setClassName(cls.name)
       try {
@@ -89,8 +93,8 @@ export default function ClassPapersPage() {
         // Roster fetch failed — show the empty state rather than break.
       }
       setLoading(false)
-    })
-  }, [classId])
+    }).catch(fail)
+  }, [classId, fail])
 
   // Refresh "what's already recorded" whenever the paper changes or a write
   // lands, so the warning can never be stale at the moment it matters.

@@ -79,7 +79,7 @@ function AuthPage() {
       if (role === 'student') { router.push('/student/dashboard'); return }
 
       setStrandedEmail(session.user.email ?? '')
-    })
+    }).catch(() => { /* could not check; the sign-in form still works */ })
   }, [])
 
   async function handleStrandedSignOut() {

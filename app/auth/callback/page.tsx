@@ -135,7 +135,11 @@ export default function AuthCallbackPage() {
       }
     }
 
-    resolve()
+    resolve().catch(() => {
+      if (cancelled) return
+      setError('We could not finish signing you in. Please check your connection and try again.')
+      setPhase('error')
+    })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

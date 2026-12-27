@@ -10,6 +10,8 @@ import {
   primaryButton, secondaryButton, inputStyle, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../lib/styles'
+import { throwIfFailed } from '../../../lib/loadFailure'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The join-code diagnostic, moved off the front door (docs/audit/30, Option A).
@@ -43,6 +45,7 @@ type Assessment = {
 }
 
 export default function LegacyAssessmentsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [assessments, setAssessments] = useState<Assessment[]>([])
   const [loading, setLoading] = useState(true)
@@ -58,10 +61,11 @@ export default function LegacyAssessmentsPage() {
         .from('assessments')
         .select('*')
         .order('created_at', { ascending: false })
-      if (!error && data) setAssessments(data)
+      throwIfFailed(error)
+      if (data) setAssessments(data)
       setLoading(false)
-    })
-  }, [router])
+    }).catch(fail)
+  }, [router, fail])
 
   async function createAssessment() {
     if (!newTitle.trim()) return

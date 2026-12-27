@@ -23,6 +23,8 @@ import type { CalculatorMode } from '../../../../lib/exam/assembler'
 import type { Attempt } from '../../../../lib/skills/masteryProgress'
 import ExamReview, { BackToDashboard } from '../../../../components/exam/ExamReview'
 import { colors, font, primaryButton } from '../../../../lib/styles'
+import { throwIfFailed } from '../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 const pageStyle: React.CSSProperties = {
   maxWidth: 640, margin: '0 auto', padding: '24px 20px 64px',
@@ -40,6 +42,7 @@ type SessionRow = {
 }
 
 export default function ExamSessionPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams()
   const sessionId = params.sessionId as string
@@ -61,17 +64,19 @@ export default function ExamSessionPage() {
         .select('id, created_at, tier, calculator, marks_earned, marks_total, paper')
         .eq('id', sessionId)
         .maybeSingle()
-      if (error || !data) { setState('notfound'); return }
+      throwIfFailed(error)
+      if (!data) { setState('notfound'); return }
 
       const snapshot = parsePaperSnapshot((data as SessionRow).paper)
       if (!snapshot) { setRow(data as SessionRow); setState('unreadable'); return }
 
       const ids = snapshot.questions.map(q => q.id)
-      const { data: qs } = await supabase
+      const { data: qs, error: questionsError } = await supabase
         .from('questions')
         .select(QUESTION_COLUMNS)
         .in('id', ids)
 
+      throwIfFailed(questionsError)
       const byId = new Map<string, QuestionRow>(((qs ?? []) as QuestionRow[]).map(q => [q.id, q]))
 
       // What the student's map looked like BEFORE they sat this paper —
@@ -89,8 +94,8 @@ export default function ExamSessionPage() {
       setRow(data as SessionRow)
       setPaper(rehydratePaper(snapshot, byId))
       setState('ready')
-    })()
-  }, [sessionId])
+    })().catch(fail)
+  }, [sessionId, fail])
 
   if (state === 'loading') {
     return <main style={pageStyle}><p style={{ color: colors.textSecondary }}>Loading…</p></main>

@@ -16,6 +16,7 @@ import {
   primaryButton, secondaryButton, errorBox,
   TEACHER_CONTENT_WIDTH,
 } from '../../../../lib/styles'
+import { useErrorPage } from '../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A running class session: the code, big enough to read from the back, and a
@@ -29,6 +30,7 @@ import {
 const JOIN_PATH = '/s'
 
 export default function ClassSessionPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const sessionId = params.id
@@ -51,8 +53,8 @@ export default function ClassSessionPage() {
       if (!found) { setNotFound(true); setLoading(false); return }
       setSession(found)
       setLoading(false)
-    })
-  }, [router, sessionId])
+    }).catch(fail)
+  }, [router, sessionId, fail])
 
   // The same loop and the same table as the assignment view. Polling stops
   // once the session is no longer live: nothing can change after that, so a

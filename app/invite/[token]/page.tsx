@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
-import { accountRoleFor, signOut } from '../../../lib/auth'
-import { supabase } from '../../../lib/supabase'
+import { accountRoleFor, getUser, signOut } from '../../../lib/auth'
 import {
   lookupInvitation, acceptInvitation, getStudentClasses, type InvitationLookup,
 } from '../../../lib/classes'
@@ -13,6 +12,7 @@ import {
   colors, font, card, pageContainer, pageTitle,
   primaryButton, secondaryButton, sectionTitle,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Where an emailed class invitation lands.
@@ -65,6 +65,7 @@ type Viewer =
   | { kind: 'unknown_role' }
 
 export default function AcceptInvitationPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ token: string }>()
   const token = typeof params?.token === 'string' ? params.token : ''
@@ -80,9 +81,9 @@ export default function AcceptInvitationPage() {
       // Both are independent of each other: what the link is, and who is
       // holding it. Fetched together so the page settles in one step rather
       // than flashing through states.
-      const [invitation, { data: { user } }] = await Promise.all([
+      const [invitation, user] = await Promise.all([
         lookupInvitation(token),
-        supabase.auth.getUser(),
+        getUser(),
       ])
       setLookup(invitation)
 
@@ -155,8 +156,8 @@ export default function AcceptInvitationPage() {
         confirmed: Boolean(user.email_confirmed_at),
         alreadyMember,
       })
-    })()
-  }, [token])
+    })().catch(fail)
+  }, [token, fail])
 
   /**
    * Sign out and stay on this page.

@@ -277,7 +277,7 @@ export default function SkillBriefingPage() {
         .order('attempted_at', { ascending: false })
         .limit(5)
       setRecent((data ?? []).map(a => ({ correct: Boolean(a.correct) })))
-    })()
+    })().catch(() => setRecent([]))
   }, [skillId])
 
   function changeTier(next: Tier) {

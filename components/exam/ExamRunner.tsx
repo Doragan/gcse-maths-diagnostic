@@ -27,6 +27,8 @@ import MiniExamHistory from './MiniExamHistory'
 import GridCanvas from '../practice/GridCanvas'
 import MathInput from '../practice/MathInput'
 import { colors, font, radius, card, primaryButton, secondaryButton } from '../../lib/styles'
+import { throwIfFailed } from '../../lib/loadFailure'
+import { useErrorPage } from '../../lib/useErrorPage'
 
 // Where the runner is embedded. A teacher previews unlimited papers and nothing
 // is recorded; a student spends a monthly allowance and their answers feed the
@@ -34,6 +36,7 @@ import { colors, font, radius, card, primaryButton, secondaryButton } from '../.
 export type ExamVariant = 'teacher-preview' | 'student'
 
 export default function ExamRunner({ variant }: { variant: ExamVariant }) {
+  const fail = useErrorPage()
   const router = useRouter()
   const isStudent = variant === 'student'
   const dashboardHref = isStudent ? '/student/dashboard' : '/dashboard'
@@ -86,7 +89,8 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
       if (!session) { router.push(isStudent ? '/student' : '/auth'); return }
       if (isStudent) {
         // Must be a student account; a teacher visiting is bounced to their own.
-        const { data: student } = await supabase.from('students').select('id').eq('id', session.user.id).single()
+        const { data: student, error: accountError } = await supabase.from('students').select('id').eq('id', session.user.id).single()
+        throwIfFailed(accountError)
         if (!student) { router.push('/dashboard'); return }
         setStudentId(student.id)
         setGate('ok')
@@ -100,12 +104,13 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
           }
         } catch { /* display-only; the POST still enforces */ }
       } else {
-        const { data: teacher } = await supabase.from('teachers').select('id').eq('id', session.user.id).single()
+        const { data: teacher, error: accountError } = await supabase.from('teachers').select('id').eq('id', session.user.id).single()
+        throwIfFailed(accountError)
         if (!teacher) { router.push('/student/dashboard'); return }
         setGate('ok')
       }
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   const allUnits = items.flatMap(it => it.units)
   const totalMarks = allUnits.reduce((s, u) => s + u.marks, 0)
@@ -133,7 +138,16 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
     submitExam(true)
   }, [phase, timed, startedAt, remaining, allowed])
 
-  async function startExam(calcMode: CalculatorMode) {
+  /** Back to the start with a message if anything throws, not "loading" for good. */
+  function startExam(calcMode: CalculatorMode) {
+    buildExam(calcMode).catch(err => {
+      console.error('Could not start the mini-exam:', err)
+      setError('Could not start the mini-exam. Please check your connection and try again.')
+      setPhase('config')
+    })
+  }
+
+  async function buildExam(calcMode: CalculatorMode) {
     setMode(calcMode)
     setPhase('loading')
     setError(null)

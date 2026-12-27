@@ -17,6 +17,8 @@ import {
   secondaryButton, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../../../lib/styles'
+import { throwIfFailed } from '../../../../../lib/loadFailure'
+import { useErrorPage } from '../../../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Getting students INTO a class: the join code, invitations, and who is in.
@@ -38,6 +40,7 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function ClassPeoplePage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const classId = params.id
@@ -73,11 +76,12 @@ export default function ClassPeoplePage() {
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       // The class row is readable via RLS only if the teacher owns it, so this
       // doubles as the ownership check — same as the class page.
-      const { data: cls } = await supabase
+      const { data: cls, error } = await supabase
         .from('classes')
         .select('name, code')
         .eq('id', classId)
         .single()
+      throwIfFailed(error)
       if (!cls) { setNotFound(true); setLoading(false); return }
       setClassName(cls.name)
       setCode(cls.code)
@@ -91,8 +95,8 @@ export default function ClassPeoplePage() {
       // migration has been applied.
       await loadInvitations()
       setLoading(false)
-    })
-  }, [classId, router, loadInvitations])
+    }).catch(fail)
+  }, [classId, router, loadInvitations, fail])
 
   const joinUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/student/classes?code=${code}`

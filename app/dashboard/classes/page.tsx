@@ -13,8 +13,10 @@ import {
   primaryButton, secondaryButton, inputStyle, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 export default function TeacherClassesPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [classes, setClasses] = useState<TeacherClass[]>([])
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -28,8 +30,8 @@ export default function TeacherClassesPage() {
       if (!session) { router.push('/auth'); return }
       if (!(await requireTeacher())) { router.push('/student/dashboard'); return }
       await load()
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   async function load() {
     try {

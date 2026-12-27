@@ -9,6 +9,8 @@ import {
   colors, font, radius, card,
   primaryButton, secondaryButton, sectionTitle,
 } from '../../../lib/styles'
+import { throwIfFailed } from '../../../lib/loadFailure'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 type Question = {
   id: string
@@ -21,6 +23,7 @@ type Question = {
 }
 
 export default function QuestionsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [questions, setQuestions] = useState<Question[]>([])
@@ -30,9 +33,9 @@ export default function QuestionsPage() {
   useEffect(() => {
     checkIsAdmin().then(isAdmin => {
       if (!isAdmin) router.push('/dashboard')
-      else loadQuestions()
-    })
-  }, [])
+      else return loadQuestions()
+    }).catch(fail)
+  }, [fail])
 
   async function loadQuestions() {
     const COLS = 'id, skill_ids, difficulty, question_template, question_type, is_published, created_at'
@@ -56,7 +59,8 @@ export default function QuestionsPage() {
         .order('created_at', { ascending: false }))
     }
 
-    if (!error && data) setQuestions(data)
+    throwIfFailed(error)
+    if (data) setQuestions(data)
     setLoading(false)
   }
 

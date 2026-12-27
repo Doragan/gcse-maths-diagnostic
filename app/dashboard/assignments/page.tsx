@@ -9,6 +9,7 @@ import {
   primaryButton, secondaryButton, sectionTitle,
   TEACHER_CONTENT_WIDTH,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 const COMPLETION_LABELS: Record<string, string> = {
   attempt_once:   'Attempt once',
@@ -22,6 +23,7 @@ const MODE_LABELS: Record<string, string> = {
 }
 
 export default function TeacherAssignmentsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [loading, setLoading] = useState(true)
@@ -38,8 +40,8 @@ export default function TeacherAssignmentsPage() {
       } finally {
         setLoading(false)
       }
-    })
-  }, [])
+    }).catch(fail)
+  }, [fail])
 
   if (loading) {
     return (

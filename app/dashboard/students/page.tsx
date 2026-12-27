@@ -10,6 +10,7 @@ import GuideLink from '../../../components/GuideLink'
 import {
   colors, font, radius, card, secondaryButton, teacherPage, pageTitle, sectionTitle,
 } from '../../../lib/styles'
+import { useErrorPage } from '../../../lib/useErrorPage'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // "My students" — every student this teacher has, across all their classes.
@@ -59,6 +60,7 @@ function toWorkOn(s: StudentAnalytics): number {
 }
 
 export default function TutorStudentsPage() {
+  const fail = useErrorPage()
   const router = useRouter()
   const [students, setStudents] = useState<StudentAnalytics[]>([])
   const [loading, setLoading] = useState(true)
@@ -76,12 +78,12 @@ export default function TutorStudentsPage() {
       } finally {
         setLoading(false)
       }
-    })
+    }).catch(fail)
     // `router` is stable in the App Router, so listing it does not re-run the
     // fetch. Listed anyway, rather than following the sibling pages' empty
     // array, because that pattern is what every exhaustive-deps warning in this
     // repo is.
-  }, [router])
+  }, [router, fail])
 
   const now = Date.now()
 
