@@ -1,6 +1,6 @@
 # 35 — A learning track
 
-**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day. 2026-12-15: briefings taken out of first learning (reviewer). They are written for revising, so on a first visit a stop is its opening and practice, with the briefing only as a link. The briefing is the main page when a student comes back to a skill, and the Christmas writing goes on openings, not briefings (D3, §4, §6). The same day the order was reviewed: it stands as drafted, in 21 units, with one ready unit per strand offered beside the next stop, and placement setting where a Higher student starts (D2).
+**Status:** plan, 2026-11-30; the three kinds of stop, quickfire rounds and the writing list (D3, D9, §6), then the timeplan (§4) and the free/paid split (D7), added the same day. 2026-12-05: the Foundation order drafted for review (`data/tracks/gcseFoundation.ts`, 21 units), and Higher drafted on top of it (`data/tracks/gcseHigher.ts`, 27 units), brought forward from the summer so January measures Higher students too, ready units beside the next stop decided (D2), and the free/paid split decided: a daily pace of three new stops (D7). The drawn map (D1, increment 7) sketched as a course map and a unit view, the same day. 2026-12-15: briefings taken out of first learning (reviewer). They are written for revising, so on a first visit a stop is its opening and practice, with the briefing only as a link. The briefing is the main page when a student comes back to a skill, and the Christmas writing goes on openings, not briefings (D3, §4, §6). The same day the order was reviewed: it stands as drafted, in 21 units, with one ready unit per strand offered beside the next stop, and placement setting where a Higher student starts (D2). 2026-12-27: D10 added, on spaced review and whether mastery can lapse; and §5 read for the first time — three signups in the four weeks since the track went live, so the measure has no sample and the gating problem is acquisition, not the track.
 **Follows:** [32 — investigation integration](32-investigation-integration-plan.md), D7
 ("the long term: a progress track"), which said the increments should not
 close this off.
@@ -616,6 +616,47 @@ January. "Next stop" followed and stops started per active student count
 every visit and every student, so they are the ones to read first. On
 6 December no real visitor had yet seen the "next stop" card: every event so
 far was the maintainer's own testing.
+
+**The first reading, 27 December 2026.** Three weeks after the track went
+live, from `scripts/track-measures.ts` and the events behind `human_signal`
+and `investigation_leave`.
+
+| figure | reading |
+|---|---|
+| Day-2 return, before the track | 4 of 23 (17%) over the 8 complete weeks to 29 November — the baseline's 7 weeks plus one, which added a signup and no return |
+| Day-2 return, since | **0 of 1**, one complete week |
+| "Next stop" shown | 1,040 sessions, of which **15 human** |
+| "Next stop" followed | **0 of those 15**; 1 non-human session |
+| Stops started | 4 in the live week, then 0, 0, 0 |
+| Human visits, weeks of 30 Nov to 21 Dec | 2, 15, 48, 27 — of 379, 796, 1,038, 881 sessions |
+
+**The measurement has no sample.** Signups by week since October run 11, 2,
+1, 0, 4, 2, 2, 1, 2, 1, 0, 0: the first week is most of the quarter, and the
+last two are nil. §5 assumed about three signups a week, so four weeks would
+add about a dozen; they added **three**. Day-2 return cannot move on a
+denominator of one, so waiting out the fourth week settles nothing. This is
+not the track failing its measure — it is **acquisition**, upstream of
+anything increments 4 to 8 would change.
+
+**What this reading cannot say.** Whether the card works: 0 of 15 humans
+followed it, which is not nothing but is not evidence either, and the other
+1,025 sessions shown it were crawlers. Whether the track moves day-2 return:
+one week. Whether the daily pace bites: one session has ever been told it
+was used up.
+
+**What it does say: the teaching holds attention.** Of 19 human sessions that
+left an investigation in December — median **77 seconds** on the page
+(longest 15½ minutes), median **max scroll 100%**, **15 of 19 interacted**,
+none flagged automated, 4 of 19 on a phone — spread over eight skills
+(function machines 6, substitution 4, straight-line graphs 2, indices 2,
+standard form 2, inverse proportion, fractional indices, ratio). So the few
+who arrive at an investigation use it properly.
+
+**Read that 19 as an upper bound.** `human_signal` separates a person from a
+crawler, not the maintainer from a stranger. `track-measures.ts` leaves the
+maintainer's own traffic out by the digest's rules; the ad-hoc event read
+behind the leave figures did not, and the December review rounds touched
+function machines and substitution.
 
 ## 6. What to write, for Foundation
 
