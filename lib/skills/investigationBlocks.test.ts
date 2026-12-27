@@ -154,6 +154,18 @@ describe('a choose step and a typed one', () => {
     expect(firsts.filter(Boolean).length).toBeLessThan(40)
   })
 
+  it('offers Yes then No, whichever is right, for a yes-or-no question', () => {
+    const asked = (yesNo: 'Yes' | 'No'): SolveStep => ({
+      move: 'Because', line: `the sum: ${yesNo}`,
+      ask: { kind: 'choose', prompt: 'Can you?', yesNo, wrong: [{ line: 'the other', why: 'Look at the sizes.', misconception: '' }] },
+    })
+    for (let k = 0; k < 20; k++) {
+      expect(lineOptions(asked('Yes'), `s${k}`).map(o => [o.label, o.right])).toEqual([['Yes', true], ['No', false]])
+      expect(lineOptions(asked('No'), `s${k}`).map(o => [o.label, o.right])).toEqual([['Yes', false], ['No', true]])
+    }
+    expect(lineOptions(step, 'seed').every(o => o.label === undefined)).toBe(true)
+  })
+
   it('answers a typed number: right, a named slip, or the move', () => {
     const typed: SolveStep = {
       move: 'Divide both sides by 3', line: 'x = 5',

@@ -640,8 +640,14 @@ export type SolveStep = WorkingLine & {
    */
   opensFigure?: (at: number) => RenderedGrid
   ask?:
-    /** `prompt` replaces "Which line comes next?" where the lines are not lines of working: an order picked one at a time. */
-    | { kind: 'choose'; prompt?: string; wrong: readonly WrongLine[] }
+    /**
+     * `prompt` replaces "Which line comes next?" where the lines are not lines of working: an order picked one at a time.
+     *
+     * `yesNo` is the right answer to a yes-or-no `prompt`. The buttons then say Yes and No, always in that order,
+     * and `line` is what the answer leaves behind; `wrong` holds the other answer (standard form's "can you just
+     * add?", review, 2026-12-27).
+     */
+    | { kind: 'choose'; prompt?: string; yesNo?: 'Yes' | 'No'; wrong: readonly WrongLine[] }
     | TypeNumberAsk
     | TypeExpressionAsk
     | TypeClockAsk

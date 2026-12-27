@@ -168,12 +168,19 @@ function shuffleChoice(c: BlockChoice, seed: string): BlockChoice {
 }
 
 /** One line offered at a choose step: the line, and what to say when it is picked. */
-export type LineOption = { line: string; right: boolean; why: string; misconception: string }
+export type LineOption = {
+  line: string
+  right: boolean
+  why: string
+  misconception: string
+  /** The button's words, where they are not the line itself: a yes-or-no question. */
+  label?: 'Yes' | 'No'
+}
 
 /**
  * The lines a 'choose' step offers, the right one among them, in a fixed
  * shuffle for this seed — authored right-first, like every other option set.
- * Empty for a step that is not a choice.
+ * Yes and No are never shuffled: Yes first. Empty for a step that is not a choice.
  */
 export function lineOptions(step: SolveStep, seed: string): LineOption[] {
   if (step.ask?.kind !== 'choose') return []
@@ -181,6 +188,11 @@ export function lineOptions(step: SolveStep, seed: string): LineOption[] {
     { line: step.line, right: true, why: '', misconception: '' },
     ...step.ask.wrong.map(w => ({ line: w.line, right: false, why: w.why, misconception: w.misconception })),
   ]
+  const { yesNo } = step.ask
+  if (yesNo) {
+    const labelled = all.map((o): LineOption => ({ ...o, label: o.right === (yesNo === 'Yes') ? 'Yes' : 'No' }))
+    return labelled[0].label === 'Yes' ? labelled : labelled.reverse()
+  }
   return seededOrder(all.length, seed).map(k => all[k])
 }
 

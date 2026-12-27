@@ -1300,7 +1300,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
                     else update({ tried: [...state.tried, k], said: o.why })
                   }}
                 >
-                  {prose(o.line)}
+                  {prose(o.label ?? o.line)}
                 </button>
               )
             })}

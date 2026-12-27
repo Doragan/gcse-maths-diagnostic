@@ -41,6 +41,7 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
   if (ask?.kind === 'choose') {
     const lines = [s.line, ...ask.wrong.map(w => w.line)]
     if (ask.wrong.length === 0) problems.push(`${where}: a choice with nothing to choose between`)
+    if (ask.yesNo && (ask.wrong.length !== 1 || !ask.prompt)) problems.push(`${where}: a yes or no needs its question, and one wrong answer`)
     if (new Set(lines).size !== lines.length) problems.push(`${where}: two lines offered read the same: ${lines.join(' | ')}`)
     for (const w of ask.wrong) {
       if (w.why.trim().length < 10) problems.push(`${where}: "${w.line}" has no response`)

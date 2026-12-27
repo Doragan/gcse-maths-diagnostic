@@ -2,7 +2,7 @@ import type { Block, Investigation, NamedWrong, Params, Stage, WrongLine } from 
 import {
   numberText, ordinaryText, readDecimal, sfText, sup, timesTen, type Exact,
 } from '../../lib/skills/standardForm'
-import { joinInputs, splitInputs } from '../../lib/skills/investigation'
+import { splitInputs } from '../../lib/skills/investigation'
 import { addPieces, blocks, comparePieces } from '../../lib/skills/standardFormFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -744,15 +744,24 @@ export const S4_TWO_APART = [[5, 6, 3], [3, 6, 5], [4, 7, 2], [6, 7, 2]] as cons
 /** [a, b, p]: the same power, the first numbers passing 10. */
 export const S4_PASS_TEN = [[8, 9, 5], [6, 7, 4], [5, 9, 6], [4, 9, 5]] as const
 
+/**
+ * Sums the student says yes or no to: can you just add the first numbers?
+ * [a, p, b, q], in the order asked. Two of the five are no, and each tempts a
+ * wrong rule: equal first numbers, passing 10, and powers alike but for a minus.
+ */
+export const S4_JUST_ADD: readonly Readonly<Record<'plain' | 'sameFirst' | 'passTen' | 'bothNegative' | 'oneMinus', readonly [number, number, number, number]>>[] = [
+  { plain: [3, 8, 4, 8], sameFirst: [6, 5, 6, 4], passTen: [7, 6, 8, 6], bothNegative: [6, -3, 2, -3], oneMinus: [5, 4, 2, -4] },
+  { plain: [4, 8, 5, 8], sameFirst: [3, 7, 3, 6], passTen: [9, 6, 4, 6], bothNegative: [5, -4, 3, -4], oneMinus: [7, 3, 2, -3] },
+  { plain: [2, 8, 3, 8], sameFirst: [4, 6, 4, 5], passTen: [8, 5, 6, 5], bothNegative: [3, -2, 4, -2], oneMinus: [6, 5, 3, -5] },
+  { plain: [5, 4, 3, 4], sameFirst: [7, 6, 7, 5], passTen: [9, 7, 6, 7], bothNegative: [4, -3, 5, -3], oneMinus: [3, 6, 4, -6] },
+]
+
 /** The wrong answers the sections name for adding a × 10^p and b × 10^q. */
 export const addTraps = (a: number, p: number, b: number, q: number) => ({
   addedPowers: [a + b, p + q],
   keptBigger: [a + b, p],
   keptSmaller: [a + b, q],
 }) as const
-
-const SUM_BOXES = ['the first box', 'the power after it', 'the third box', 'the last power'] as const
-const SUM_LAYOUT = [{}, { before: '× 10', raised: true }, { before: '+' }, { before: '× 10', raised: true }] as const
 
 function stageAdd(p: Params): Stage {
   const [a, pw, b] = S4_SUM[p.s1]
@@ -766,14 +775,38 @@ function stageAdd(p: Params): Stage {
   const farTraps = addTraps(c, cp, d, dq)
   const [e, f, ep] = S4_PASS_TEN[p.s1]
   const [gf, gp] = toStandard(value(e + f, ep))
-  const split = (v: number) => splitInputs(v, 4) as [number, number, number, number]
-  const same = (v: number) => { const [, x, , y] = split(v); return x === y }
+
+  // The same figures as the sum, so 26 mm and 26 × 10³ are seen to be one idea.
+  // Centimetres and millimetres, not metres: ten to one, as neighbouring powers are.
+  const lengths: Block = {
+    kind: 'solve',
+    label: 'Start with lengths',
+    intro: 'Adding lengths works the same way, so start with those.',
+    start: `${a} cm + ${b} mm`,
+    showMe: true,
+    steps: [{
+      move: 'Change the centimetres into millimetres, then add',
+      line: `${a} cm + ${b} mm = ${10 * a + b} mm`,
+      ask: {
+        kind: 'type',
+        before: `${a} cm + ${b} mm = `,
+        answer: 10 * a + b,
+        after: ' mm',
+        wrong: [
+          { value: a + b, why: `${a + b} is ${a} + ${b}, but the ${a} counts centimetres and the ${b} counts millimetres.`, misconception: 'combined_unlike_terms' },
+          { value: 10 * a, why: `${10 * a} is the ${a} cm on its own, in millimetres. There are ${b} mm more.`, misconception: '' },
+          { value: 100 * a + b, why: `${100 * a + b} is what you get if a centimetre is 100 millimetres. It is 10.`, misconception: 'converted_with_the_wrong_factor' },
+        ],
+      },
+    }],
+    after: 'Centimetres and millimetres are different sizes, so you can\'t count them together. You change one of them first.',
+  }
 
   const pieces: Block = {
     kind: 'solve',
     label: 'Make the pieces match',
-    intro: 'Writing both numbers out always works, but there are a lot of zeros. Here is another way. The long pieces and '
-      + 'the short ones can\'t be counted together, so cut the long ones up.',
+    intro: `Now the sum. A piece of ${ten(pw)} is ten times as big as a piece of ${ten(q)}, just as a centimetre is ten times as big as a `
+      + 'millimetre. So cut the long pieces up first.',
     start: `${sf(a, pw)} + ${sf(b, q)}`,
     showMe: true,
     figure: at => addPieces(a, pw, b, at >= 1),
@@ -825,6 +858,37 @@ function stageAdd(p: Params): Stage {
       },
     ],
     after: `${std(total)} is ${ord(...toStandard(total))}, the same as writing both numbers out. Both ways are right.`,
+  }
+
+  const sums = S4_JUST_ADD[p.s1]
+  const sumText = ([w, x, y, z]: readonly [number, number, number, number]) => `${sf(w, x)} + ${sf(y, z)}`
+  const decide = (sum: readonly [number, number, number, number], yes: boolean, move: string, why: string, misconception: string) => ({
+    move,
+    line: `${sumText(sum)}: ${yes ? 'yes' : 'no'}`,
+    ask: {
+      kind: 'choose' as const,
+      prompt: `${sumText(sum)}: can you just add?`,
+      yesNo: yes ? 'Yes' as const : 'No' as const,
+      wrong: [{ line: `${sumText(sum)}: ${yes ? 'no' : 'yes'}`, why, misconception }],
+    },
+  })
+  const both = ([w, x, y]: readonly [number, number, number, number]) => `Both count pieces of ${ten(x)}, so there are ${w + y} of them`
+  const { plain, sameFirst, passTen: past, bothNegative, oneMinus } = sums
+  const judge: Block = {
+    kind: 'solve',
+    label: 'Can you just add?',
+    intro: 'Sometimes nothing needs changing first, and you can add the first numbers as they are. Decide for each of these.',
+    start: 'Just add the first numbers?',
+    steps: [
+      decide(plain, true, both(plain), 'The powers tell you the sizes of the pieces. Is there anything to change before you count them?', ''),
+      decide(sameFirst, false, `Pieces of ${ten(sameFirst[1])} and pieces of ${ten(sameFirst[3])} are different sizes`,
+        `The first numbers are both ${sameFirst[0]}, but they count pieces of different sizes.`, 'combined_unlike_terms'),
+      decide(past, true, both(past), `${past[0]} + ${past[2]} goes past 10, but that only changes how you write the answer. Compare the sizes of the pieces.`, ''),
+      decide(bothNegative, true, both(bothNegative), 'Negative powers are sizes of piece too. Compare the two sizes.', ''),
+      decide(oneMinus, false, `Pieces of ${ten(oneMinus[1])} are huge and pieces of ${ten(oneMinus[3])} are tiny`,
+        `One power is ${oneMinus[1]} and the other is ${minus(oneMinus[3])}. The minus sign makes them very different sizes.`, 'sign_error'),
+    ],
+    after: 'Look back at the three that say yes. What is the same about them? You will need it for the rule.',
   }
 
   const named = (first: number | string, power: number, rest: string, misconception: string): NamedWrong<string> => ({
@@ -905,33 +969,7 @@ function stageAdd(p: Params): Stage {
         `In standard form that is ${std(total)}.`,
       ],
     },
-    control: {
-      name: 'your sum',
-      inputs: SUM_BOXES,
-      inputLayout: SUM_LAYOUT,
-      prompt: 'Sometimes you can just add the first numbers, and sometimes you can\'t. Try some sums of your own, and find out when.',
-      hint: 'Whole numbers from 1 to 9 in every box.',
-      domain: { min: 1, max: 9, step: 1 },
-      label: v => { const [w, x, y, z] = split(v); return `${sf(w, x)} + ${sf(y, z)}` },
-      row: v => {
-        const [w, x, y, z] = split(v)
-        const sum = value(w, x) + value(y, z)
-        return [
-          `${sf(w, x)} + ${sf(y, z)}`,
-          // Second, so a phone shows it without scrolling: it is the column the rule comes from.
-          x === z ? `yes: ${w} + ${y} = ${w + y}` : 'no',
-          ord(...toStandard(sum)),
-          std(sum),
-        ]
-      },
-      coverage: drawn => {
-        if (!drawn.some(same)) return 'Now try a sum where the two powers are equal.'
-        if (drawn.every(same)) return 'Now try a sum where the two powers are different.'
-        return null
-      },
-    },
-    observe: { headers: ['your sum', 'just add?', 'written out', 'in standard form'] },
-    blocks: [pieces, yours, passTen],
+    blocks: [lengths, pieces, judge, yours, passTen],
     conclude: {
       sentence: ['You can add the first numbers as they are only when ', '. When you can\'t, ', '.'],
       slots: [
@@ -955,7 +993,7 @@ function stageAdd(p: Params): Stage {
         },
       ],
       because: `The first numbers count pieces, and you can only count pieces together when they are the same size. ${sf(a, pw)} + ${sf(b, q)} is `
-        + `like ${a} metres + ${b} centimetres: you change one of them first. It is the same for taking away.`,
+        + `like ${a} cm + ${b} mm: you change one of them first. It is the same for taking away.`,
     },
     check: [
       {
@@ -1186,9 +1224,6 @@ function stageMultiply(p: Params): Stage {
     }],
   }
 }
-
-/** A value for the try-its' boxes, for the tests: the two or four numbers as the page holds them. */
-export const tried = (...values: number[]): number => joinInputs(values)
 
 // ─── The investigation ───────────────────────────────────────────────────────
 
