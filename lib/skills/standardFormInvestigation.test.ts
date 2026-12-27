@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_TARGET, S3_SMALL,
-  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, addTraps, firstKind, ord, toStandard, tried,
+  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, addTraps, ord, toStandard, tried, waysToWrite,
 } from '../../data/investigations/standardForm'
 import { allDraws, controlValues, markTyped, rejectValue, sectionForQuestion } from './investigation'
 import { entryForSkills, openingFor } from './skillEntry'
@@ -174,31 +174,46 @@ describe('section 1: what it is, and why', () => {
     }
   })
 
-  it('finds exactly one power that gives standard form, with others either side of it', () => {
+  it('writes one number three ways: the biggest first number has the smallest power, and only the middle one is standard form', () => {
     for (const n of S1_NUMBER) {
-      const kinds = Array.from({ length: 9 }, (_, i) => firstKind(n, i + 1))
-      expect(kinds.filter(k => k === 'at least 1 and less than 10')).toHaveLength(1)
-      expect(kinds.indexOf('at least 1 and less than 10')).toBe(n[1] - 1)
-      expect(kinds).toContain('10 or more')
-      expect(kinds).toContain('less than 1')
+      const [ali, beth, cara] = waysToWrite(n)
+      expect(ali.power).toBeLessThan(beth.power)
+      expect(beth.power).toBeLessThan(cara.power)
+      expect(Number(ali.first)).toBeGreaterThanOrEqual(10)
+      expect([beth.first, beth.power]).toEqual([...n])
+      expect(Number(beth.first)).toBeGreaterThanOrEqual(1)
+      expect(Number(beth.first)).toBeLessThan(10)
+      expect(Number(cara.first)).toBeLessThan(1)
+      for (const w of [ali, beth, cara]) expect(ord(w.first, w.power)).toBe(ord(n[0], n[1]))
+    }
+    expect(waysToWrite(S1_NUMBER[0])).toEqual([{ first: '630', power: 2 }, { first: '6.3', power: 4 }, { first: '0.63', power: 5 }])
+  })
+
+  it('asks who wrote the biggest, when nobody did, and says so only afterwards', () => {
+    for (const s of stages(0)) {
+      const b = block(s, 'compare')
+      expect(b.methods.map(m => m.name)).toEqual(['Ali', 'Beth', 'Cara'])
+      const values = b.methods.map(m => worth(m.lines[0].line))
+      expect(new Set(values.map(v => v!.toPrecision(12))).size).toBe(1)
+      expect(b.question.options[b.question.correct]).toContain('equal')
+      expect([b.intro, b.start].join(' ')).not.toMatch(/same|equal|standard/i)
+      // Each is multiplied out, to the one number.
+      const ends = b.explain.slice(0, 3).map(t => t.split(' = ')[1])
+      expect(new Set(ends).size).toBe(1)
+      // A wrong pick is told what is true of it, and the answer stays in the explanation.
+      b.question.wrong.forEach((w, k) => {
+        if (k !== b.question.correct) expect(w.startsWith(b.question.options[k])).toBe(true)
+      })
     }
   })
 
-  it('says which kind each first number is', () => {
-    const n = S1_NUMBER[0]
-    expect(firstKind(n, 3)).toBe('10 or more')
-    expect(firstKind(n, 4)).toBe('at least 1 and less than 10')
-    expect(firstKind(n, 5)).toBe('less than 1')
-    expect(stages(0)[0].control!.row!(5)).toEqual(['0.63 × 10⁵', 'less than 1'])
-  })
-
-  it('opens the rule only once a first number too big, one too small and the right one have been found', () => {
-    const c = stages(0)[0].control!
-    const right = S1_NUMBER[0][1]
-    expect(c.coverage([right])).not.toBeNull()
-    expect(c.coverage([right - 1, right + 1])).not.toBeNull()
-    expect(c.coverage([right, right - 1])).not.toBeNull()
-    expect(c.coverage([right - 1, right, right + 1])).toBeNull()
+  it('meets powers of 10 in words before the three ways, and has nothing to try', () => {
+    for (const s of stages(0)) {
+      expect(s.blocks!.map(b => b.label)).toEqual(['You do it already', 'Three numbers', 'Read a calculator'])
+      expect(s.control).toBeUndefined()
+      expect(s.observe).toBeUndefined()
+      expect(JSON.stringify(s.conclude)).not.toMatch(/your table/i)
+    }
   })
 
   it('has a first number in the words with neither the power, nor the zeros, nor the figures of the word in it', () => {

@@ -1458,7 +1458,8 @@ function Compare({ block, state, update, onMove, prose, styles }: Omit<Props, 'n
           const b = barsFor(block, block.methods.flatMap(x => x.lines.map(l => l.line)))
           const at = Math.min(shown[k] ?? 0, m.lines.length - 1)
           return (
-            <div key={k} style={own.method}>
+            // Three share a row where there is room, or the last sits alone and wide, as if it were the odd one out.
+            <div key={k} style={block.methods.length > 2 ? { ...own.method, flex: '1 1 150px' } : own.method}>
               <p style={own.methodName}>{prose(m.name)}</p>
               {m.lines.map((l, j) => (b
                 ? (

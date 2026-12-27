@@ -1,6 +1,6 @@
 import type { Block, Investigation, NamedWrong, Params, Stage, WrongLine } from './types'
 import {
-  inRange, numberText, ordinaryText, readDecimal, sfText, sup, timesTen, type Exact,
+  numberText, ordinaryText, readDecimal, sfText, sup, timesTen, type Exact,
 } from '../../lib/skills/standardForm'
 import { joinInputs, splitInputs } from '../../lib/skills/investigation'
 import { addPieces, blocks, comparePieces } from '../../lib/skills/standardFormFigures'
@@ -18,9 +18,9 @@ import { addPieces, blocks, comparePieces } from '../../lib/skills/standardFormF
 //
 //   1. What it is — the topic stands apart from the rest of the course, so it
 //      starts from why anyone would want it (review, 2026-12-22): two planets'
-//      distances with no gaps, which nobody can compare at a glance. Then one
-//      number written with every power, of which only one is "standard"; the
-//      words that already do the same job, 4.5 billion; and a calculator.
+//      distances with no gaps, which nobody can compare at a glance. Then the
+//      words that already do the same job, 4.5 billion; one number written
+//      three ways, which is why one way had to be agreed; and a calculator.
 //   2. Small numbers — the ladder of 10s on down past 10⁰, signed off in the
 //      Higher indices lesson. A negative power is a small number, not a
 //      negative one.
@@ -120,8 +120,8 @@ export const S1_PLANETS = [
   ['Jupiter', ['7.8', 11], 'Saturn', ['1.4', 12]],
 ] as const
 
-/** [first number, power]: the number written with every power from 1 to 9. */
-export const S1_NUMBER = [['6.3', 4], ['2.9', 5], ['8.1', 6], ['5.4', 6]] as const
+/** [first number, power]: the number written three ways. Small enough to multiply out by eye. */
+export const S1_NUMBER = [['6.3', 4], ['2.9', 5], ['8.1', 4], ['5.4', 5]] as const
 
 /** [what is said, first number, 'million' or 'billion']. */
 export const S1_WORDS = [
@@ -134,18 +134,18 @@ export const S1_WORDS = [
 /** [a, b]: a million × b million on a calculator, passing 10 so the answer needs standard form. */
 export const S1_CALCULATOR = [[4, 7], [6, 3], [9, 4], [4, 3]] as const
 
-const TOO_BIG = '10 or more'
 const TOO_SMALL = 'less than 1'
 const JUST_RIGHT = 'at least 1 and less than 10'
 
-/** The first number that goes with a power, for the number [first, power]. */
-export const firstFor = ([first, power]: Written, v: number): Exact => timesTen(dec(first), power - v)
+/** A number as someone might write it: 630 × 10². */
+export type Way = { first: string; power: number }
 
-/** Which kind of first number a power leaves. */
-export function firstKind(n: Written, v: number): string {
-  const x = firstFor(n, v)
-  return inRange(x) ? JUST_RIGHT : v < n[1] ? TOO_BIG : TOO_SMALL
-}
+/**
+ * [first, power] written three ways: first number too big, in standard form,
+ * and first number too small. The biggest first number has the smallest power.
+ */
+export const waysToWrite = ([first, power]: Written): Way[] =>
+  [power - 2, power, power + 1].map(v => ({ first: ordinaryText(timesTen(dec(first), power - v)), power: v }))
 
 function stageWhat(p: Params): Stage {
   const [near, [nf, np], far, [ff, fp]] = S1_PLANETS[p.s1]
@@ -158,6 +158,48 @@ function stageWhat(p: Params): Stage {
   const cp = 13
   const cf = String((ca * cb) / 10)
   const million = ord(1, 6)
+
+  // Each of the three is this number, so there is no biggest. Ali's has the
+  // biggest first number and Cara's the biggest power: neither one settles it
+  // while people may write a number however they like. That is what the one
+  // agreed way is for (review, 2026-12-27; it replaced trying powers from 1 to
+  // 9, where the page found every first number and said which kind it was).
+  const [ali, beth, cara] = waysToWrite(n)
+  const written = ({ first, power }: Way): string => `${first} × ${ten(power)}`
+  const worked = (name: string, { first, power }: Way): string => `${name}: ${first} × ${ord(1, power)} = ${big}.`
+
+  const ways: Block = {
+    kind: 'compare',
+    label: 'Three numbers',
+    intro: 'Ali, Beth and Cara each write down a number. They all write it like this:',
+    start: 'a number × a power of 10',
+    methods: [
+      { name: 'Ali', lines: [{ move: '', line: written(ali) }] },
+      { name: 'Beth', lines: [{ move: '', line: written(beth) }] },
+      { name: 'Cara', lines: [{ move: '', line: written(cara) }] },
+    ],
+    question: {
+      prompt: 'Who wrote the biggest number?',
+      options: ['Nobody: all three are equal', 'Ali', 'Beth', 'Cara'],
+      correct: 0,
+      wrong: [
+        '',
+        `Ali has the biggest first number, ${ali.first}, but also the smallest power of 10 to multiply it by.`,
+        'Beth has neither the biggest first number nor the biggest power. The number is no bigger than the other two.',
+        `Cara has the biggest power of 10, but also the smallest first number, ${cara.first}, to multiply it by.`,
+      ],
+      misconception: ['', 'compared_unlike_quantities', '', 'compared_unlike_quantities'],
+    },
+    explain: [
+      worked('Ali', ali),
+      worked('Beth', beth),
+      worked('Cara', cara),
+      'It is one number, written three ways, and you can\'t see that at a glance. If everybody chose their own way, numbers '
+        + 'would be hard to compare.',
+      `So everybody has agreed on one way, and it is Beth's: ${written(beth)}. That is standard form. "Standard" means the way `
+        + 'everybody uses.',
+    ],
+  }
 
   const words: Block = {
     kind: 'solve',
@@ -303,26 +345,7 @@ function stageWhat(p: Params): Stage {
         `(Planet A is ${near}, and Planet B is ${far}.)`,
       ],
     },
-    control: {
-      name: 'the power',
-      prompt: `Now take ${big}. It can be written as a number × a power of 10 in lots of ways. Choose the power, and see what `
-        + 'the first number has to be.',
-      hint: 'Any whole number from 1 to 9.',
-      domain: { min: 1, max: 9, step: 1 },
-      label: v => ten(v),
-      row: v => [`${ordinaryText(firstFor(n, v))} × ${ten(v)}`, firstKind(n, v)],
-      coverage: drawn => {
-        const kinds = drawn.map(v => firstKind(n, v))
-        if (!kinds.includes(TOO_BIG)) return 'Now find a power that needs a first number of 10 or more.'
-        if (!kinds.includes(TOO_SMALL)) return 'Now find a power that needs a first number less than 1.'
-        if (!kinds.includes(JUST_RIGHT)) return 'Is there a power in between, with a first number that is neither?'
-        return null
-      },
-      found: () => `Every row is ${big}. Only one power gives a first number that is ${JUST_RIGHT}: ${sf(...n)}. That is the `
-        + 'one called standard form. "Standard" means the one way everybody has agreed on.',
-    },
-    observe: { headers: [`${big} is`, 'the first number is'] },
-    blocks: [words, calculator],
+    blocks: [words, ways, calculator],
     conclude: {
       sentence: ['A number in standard form is a number that is ', ', times ', '. It is ', '.'],
       slots: [
@@ -331,10 +354,8 @@ function stageWhat(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `Your table had ${big} with a first number less than 1, and other powers gave other ways. The standard one has a `
-              + 'single figure, not 0, before the point.',
-            `${ordinaryText(firstFor(n, n[1] - 1))} × ${ten(n[1] - 1)} has a whole first number, and it is not the standard way. `
-              + `${sf(...n)} is.`,
+            `Cara's number, ${written(cara)}, has a first number less than 1, and it is not the standard way. ${written(beth)} is.`,
+            `Ali's number, ${written(ali)}, has a whole first number, and it is not the standard way. ${written(beth)} is.`,
           ],
           misconception: ['', 'answer_not_in_requested_form', 'answer_not_in_requested_form'],
         },
@@ -343,7 +364,7 @@ function stageWhat(p: Params): Stage {
           correct: 0,
           diagnosis: [
             '',
-            `Multiples of 10 include 20 and 30. Your table used only 10, 100, 1000 and so on: ${ten(1)}, ${ten(2)}, ${ten(3)}.`,
+            `Multiples of 10 include 20 and 30. Ali, Beth and Cara used only 10, 100, 1000 and so on: ${ten(ali.power)}, ${ten(beth.power)}, ${ten(cara.power)}.`,
           ],
           misconception: ['', ''],
         },
