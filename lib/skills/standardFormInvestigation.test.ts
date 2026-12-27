@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_TARGET, S3_SMALL,
+  standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_SMALL,
   S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, addTraps, ord, toStandard, tried, waysToWrite,
 } from '../../data/investigations/standardForm'
 import { allDraws, controlValues, markTyped, rejectValue, sectionForQuestion } from './investigation'
@@ -236,6 +236,13 @@ describe('section 2: small numbers', () => {
     }
   })
 
+  it('only asks about things that are small', () => {
+    for (const s of S2_SIZES) {
+      expect(s.power, s.what).toBeLessThan(0)
+      expect(s.first, s.what).not.toContain(String(-s.power))
+    }
+  })
+
   it('goes down the ladder past 10⁰', () => {
     for (const s of stages(1)) expect(block(s, 'ladder').down).toEqual([1, 0, -1, -2, -3])
   })
@@ -252,23 +259,6 @@ describe('section 3: bigger or smaller', () => {
       expect(a).toBeLessThan(b)
       expect(distinct([a, b, p, p + 1])).toBe(true)
     }
-  })
-
-  it('has a target that can be beaten with a smaller first number and lost to with a bigger one', () => {
-    for (const [t, tp] of S3_TARGET) {
-      expect(t).toBeGreaterThan(1)
-      expect(t).toBeLessThan(9)
-      expect(tp).toBeGreaterThan(1)
-      expect(tp).toBeLessThan(9)
-    }
-    stages(2).forEach((s, k) => {
-      const [t, tp] = S3_TARGET[k]
-      const c = s.control!
-      expect(c.coverage([tried(t - 1, tp + 1)])).not.toBeNull()
-      expect(c.coverage([tried(t + 1, tp - 1)])).not.toBeNull()
-      expect(c.coverage([tried(t + 1, tp + 1), tried(t - 1, tp - 1)])).not.toBeNull()
-      expect(c.coverage([tried(t - 1, tp + 1), tried(t + 1, tp - 1)])).toBeNull()
-    })
   })
 
   it('puts four in the right order, which no wrong method starts the same way', () => {
@@ -407,12 +397,12 @@ describe('the pictures', () => {
 })
 
 describe('the boxes', () => {
-  it('take a number in standard form, and say which box is wrong', () => {
-    const s = stages(2)[0]
+  it('take two powers, and say which box is wrong', () => {
+    const s = stages(4)[0]
     expect(rejectValue(s, '4:7')).toBeNull()
-    expect(rejectValue(s, '4:')).toBe('Type a number for each of the first number and the power.')
-    expect(rejectValue(s, '12:3')).toBe('Keep the first number between 1 and 9.')
-    expect(rejectValue(s, '2.5:3')).toBe('Whole numbers only for the first number here.')
+    expect(rejectValue(s, '4:')).toMatch(/^Type a number for each of/)
+    expect(rejectValue(s, '12:3')).toMatch(/^Keep .* between 1 and 9\.$/)
+    expect(rejectValue(s, '2.5:3')).toMatch(/^Whole numbers only for/)
   })
 
   it('fill tables whose headings are all different, which the page keys on', () => {

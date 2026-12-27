@@ -409,7 +409,10 @@ export const S2_SMALL = [
   ['A grain of fine sand', 'across', 2, 4],
 ] as const
 
-/** A real size, and two that only its power makes wrong, each with what it would be. */
+/**
+ * A real size, and two that only its power makes wrong, each with what it would be.
+ * Every real one is under a metre: the section is about small numbers (review, 2026-12-27).
+ */
 export const S2_SIZES = [
   {
     what: 'The width of a 5p coin', first: '1.8', power: -2, really: '1.8 cm',
@@ -426,17 +429,17 @@ export const S2_SIZES = [
     ],
   },
   {
-    what: 'The length of a football pitch', first: '1.05', power: 2, really: 'a bit over 100 m',
+    what: 'The thickness of a bank card', first: '7.6', power: -4, really: 'less than 1 mm',
     wrong: [
-      { power: -2, why: 'about 1 cm', misconception: 'sign_error' },
-      { power: 4, why: 'over 10 km', misconception: 'converted_with_the_wrong_factor' },
+      { power: 4, why: 'longer than a marathon', misconception: 'sign_error' },
+      { power: -2, why: 'nearly as thick as the card is long', misconception: 'converted_with_the_wrong_factor' },
     ],
   },
   {
-    what: 'The height of Mount Everest', first: '8.8', power: 3, really: 'nearly 9 km',
+    what: 'The width of a pencil', first: '7', power: -3, really: '7 mm',
     wrong: [
-      { power: -3, why: 'less than 1 cm', misconception: 'sign_error' },
-      { power: 6, why: 'more than half way through the Earth', misconception: 'converted_with_the_wrong_factor' },
+      { power: 3, why: 'several kilometres', misconception: 'sign_error' },
+      { power: -1, why: 'nearly as wide as a door', misconception: 'converted_with_the_wrong_factor' },
     ],
   },
 ] as const
@@ -556,8 +559,6 @@ function stageSmall(p: Params): Stage {
 
 /** [a, p, b]: a × 10^p is bigger than b × 10^(p − 1), though b is bigger than a. */
 export const S3_PAIR = [[2, 5, 9], [3, 6, 8], [2, 7, 8], [3, 5, 7]] as const
-/** [first, power]: the number to beat. 2 or more and 8 or less, so a smaller and a bigger first number both exist. */
-export const S3_TARGET = [[6, 3], [4, 7], [5, 4], [6, 2]] as const
 /** [a, p, b]: a × 10⁻ᵖ is bigger than b × 10^−(p + 1). */
 export const S3_SMALL = [[3, 4, 8], [2, 5, 7], [4, 2, 9], [3, 5, 9]] as const
 /** Four numbers, smallest first. The smallest is never the one the first numbers, or the powers without their signs, would pick. */
@@ -567,9 +568,6 @@ export const S3_ORDER: readonly (readonly [Pieces, Pieces, Pieces, Pieces])[] = 
   [[9, -6], [4, -3], [8, -3], [5, 2]],
   [[7, -6], [5, -2], [8, -2], [4, 3]],
 ]
-
-const NUMBER_BOXES = ['the first number', 'the power'] as const
-const NUMBER_LAYOUT = [{}, { before: '× 10', raised: true }] as const
 
 function orderBlock(set: readonly [Pieces, Pieces, Pieces, Pieces]): Block {
   const leastFirst = Math.min(...set.map(([a]) => a))
@@ -610,11 +608,7 @@ function orderBlock(set: readonly [Pieces, Pieces, Pieces, Pieces]): Block {
 function stageCompare(p: Params): Stage {
   const [a, pw, b] = S3_PAIR[p.s3]
   const q = pw - 1
-  const [t, tp] = S3_TARGET[p.s3]
   const [c, m, d] = S3_SMALL[p.s3]
-  const target = sf(t, tp)
-  const split = (v: number) => splitInputs(v, 2) as [number, number]
-  const beats = ([x, y]: Pieces) => value(x, y) - value(t, tp)
 
   const pieces: Block = {
     kind: 'solve',
@@ -707,37 +701,6 @@ function stageCompare(p: Params): Stage {
         `${ord(a, pw)} is more than ${ord(b, q)}.`,
       ],
     },
-    control: {
-      name: 'your number',
-      inputs: NUMBER_BOXES,
-      inputLayout: NUMBER_LAYOUT,
-      prompt: `Now try to beat ${target}. Type any number in standard form.`,
-      hint: 'Whole numbers from 1 to 9 in both boxes.',
-      domain: { min: 1, max: 9, step: 1 },
-      label: v => sf(...split(v)),
-      row: v => {
-        const x = split(v)
-        const by = beats(x)
-        return [sf(...x), ord(...x), by > 0 ? 'bigger' : by < 0 ? 'smaller' : 'equal']
-      },
-      coverage: drawn => {
-        const tries = drawn.map(split)
-        if (!tries.some(x => x[0] < t && beats(x) > 0)) {
-          return `Can you beat ${target} with a first number less than ${t}?`
-        }
-        if (!tries.some(x => x[0] > t && beats(x) < 0)) {
-          return `Can you find one that loses to ${target}, with a first number more than ${t}?`
-        }
-        return null
-      },
-      found: drawn => {
-        const tries = drawn.map(split)
-        const won = tries.find(x => x[0] < t && beats(x) > 0)!
-        const lost = tries.find(x => x[0] > t && beats(x) < 0)!
-        return `${sf(...won)} beat ${target} with a smaller first number, and ${sf(...lost)} lost to it with a bigger one.`
-      },
-    },
-    observe: { headers: ['your number', 'written out', `against ${target}`] },
     blocks: [pieces, signs, orderBlock(S3_ORDER[p.s3])],
     conclude: {
       sentence: ['To compare two numbers in standard form, look at ', ' first. The first numbers only matter when ', '.'],
