@@ -23,6 +23,12 @@ const DAY_MS = 86_400_000
 const PAGE_SIZE = 1000
 /** Paying students listed individually; the rest are summarised as "…and N more". */
 const MAX_PAID_LISTED = 10
+/**
+ * Public events accepted per UTC day. The database enforces it; this copy only
+ * tells the digest when it was reached. CAP: keep the same as daily_cap in
+ * supabase/migrations/20261227_analytics_write_cap.sql (a test compares them).
+ */
+export const ANALYTICS_DAILY_CAP = 10_000
 /** Concurrent per-student lookups, so a busy week cannot fire hundreds at once. */
 const LOOKUP_CHUNK = 10
 
@@ -147,6 +153,15 @@ export async function loadDailyDigestInput(
     }
   })
 
+  // Only a warning line, so it must not stop the email: before the migration is
+  // applied the table does not exist.
+  const { data: writes, error: writesErr } = await supabase
+    .from('analytics_daily_writes')
+    .select('events')
+    .eq('day', new Date(todayStartMs - DAY_MS).toISOString().slice(0, 10))
+    .maybeSingle()
+  if (writesErr) console.warn('[daily-digest] analytics cap not checked:', writesErr.message)
+
   const dateLabel = new Date(todayStartMs - DAY_MS).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   })
@@ -159,5 +174,6 @@ export async function loadDailyDigestInput(
     paidCount: (paidRows ?? []).length,
     paid,
     examPasses: await examPassesHeld(supabase),
+    analyticsCapped: ((writes?.events as number | undefined) ?? 0) >= ANALYTICS_DAILY_CAP,
   }
 }

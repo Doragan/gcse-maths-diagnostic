@@ -10,6 +10,7 @@ import {
   type DailyDigestInput,
   type DigestEvent,
 } from './dailyDigest'
+import { ANALYTICS_DAILY_CAP } from './dailyDigestData'
 
 const DAY = 86_400_000
 // "Today" is 17 Oct 2026 00:00 UTC, so the summarised day is 16 Oct.
@@ -355,6 +356,14 @@ describe('summariseStudents', () => {
   })
 })
 
+/** The digest warns at the same figure the database stops at. */
+describe('the analytics cap', () => {
+  it('is the same number in the code and in the migration', () => {
+    const sql = readFileSync('supabase/migrations/20261227_analytics_write_cap.sql', 'utf8')
+    expect(Number(sql.match(/daily_cap\s+constant integer := (\d+)/)?.[1])).toBe(ANALYTICS_DAILY_CAP)
+  })
+})
+
 describe('buildDailyDigestEmail', () => {
   const window = (visits: number, engaged: number, adTagged: number, signups: number, human = 0) => ({ visits, engaged, adTagged, signups, human })
   const input: DailyDigestInput = {
@@ -371,6 +380,7 @@ describe('buildDailyDigestEmail', () => {
       { id: 'bf08febf-b457-4087-a517-7a6695b37ca7', daysSincePractised: null },
     ],
     examPasses: 3,
+    analyticsCapped: false,
   }
 
   it('leads the subject with the date and the three numbers that matter', () => {
@@ -395,6 +405,13 @@ describe('buildDailyDigestEmail', () => {
 
   it('keeps engaged visits in the body when the subject leads with human ones', () => {
     expect(buildDailyDigestEmail(input).text).toContain('Engaged visits: 12')
+  })
+
+  it('warns when the analytics cap was reached, and only then', () => {
+    expect(buildDailyDigestEmail(input).text).not.toContain('daily limit on analytics')
+    const { text, html } = buildDailyDigestEmail({ ...input, analyticsCapped: true })
+    expect(text).toContain('daily limit on analytics was reached')
+    expect(html).toContain('daily limit on analytics was reached')
   })
 
   describe('human visits line', () => {
