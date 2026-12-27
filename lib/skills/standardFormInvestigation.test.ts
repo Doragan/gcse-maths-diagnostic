@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_SMALL,
-  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, S4_JUST_ADD, addTraps, ord, toStandard, waysToWrite,
+  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, S5_PASS_TEN, S4_JUST_ADD, addTraps, ord, toStandard, waysToWrite,
 } from '../../data/investigations/standardForm'
-import { allDraws, controlValues, lineOptions, markTyped, rejectValue, sectionForQuestion } from './investigation'
+import { allDraws, lineOptions, markTyped, sectionForQuestion } from './investigation'
 import { entryForSkills, openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
 import { inRange, readStandardForm, standardFormReply } from './standardForm'
@@ -95,8 +95,6 @@ describe('every sum the page writes', () => {
     for (let k = 0; k < 5; k++) {
       for (const s of stages(k)) {
         const texts = strings({ ...s, figure: undefined })
-        const c = s.control
-        if (c?.row) for (const v of controlValues(c)) texts.push(...(k === 3 && v % 7 ? [] : c.row(v)))
         for (const t of texts) {
           read += (t.match(/=/g) ?? []).length
           problems.push(...falseSums(t).map(f => `section ${k + 1}: ${f} in "${t}"`))
@@ -405,14 +403,37 @@ describe('section 5: multiplying', () => {
     }
   })
 
-  it('is right that two powers of 10 never add to a power of 10, and always multiply to one', () => {
-    const c = stages(4)[0].control!
+  it('ends on a product that passes 10, as its check does, and never one that means two things', () => {
     const problems: string[] = []
-    for (const v of controlValues(c)) {
-      const [, multiplied, added, no] = c.row!(v)
-      if (/^1[0\s]*$/.test(added) || no !== 'no' || !/^10[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(multiplied)) problems.push(added)
-    }
+    S5_PASS_TEN.forEach(([a, p, b, q], k) => {
+      if (a * b <= 10 || a * b >= 100 || a * b % 10 === 0) problems.push(`${a} × ${b} is not a two-digit number to put right`)
+      if (p + q === 10 || p + q + 1 === 10) problems.push(`${p} + ${q}: 10 as a power`)
+      if (!distinct([a, b, a * b, a + b, p, q, p + q, p + q + 1, p * q])) problems.push(`${a},${p} × ${b},${q} repeats a number`)
+      // The rule stands on the rectangle, so this is a new product and not that one again.
+      if (a * b === S5_BLOCKS[k][0] * S5_BLOCKS[k][2]) problems.push(`${a} × ${b} is the rectangle's`)
+    })
     expectNone(problems)
+    for (const s of stages(4)) {
+      expect(s.control).toBeUndefined()
+      expect(s.observe).toBeUndefined()
+      expect(s.blocks!.map(b => b.label)).toEqual(['Both ways', 'Spot the mistake', 'Past 10'])
+    }
+  })
+
+  it('says why the power goes up, whichever way it was missed', () => {
+    for (const s of stages(4)) {
+      const step = labelled(s, 'Past 10').steps[1]
+      if (step.ask?.kind !== 'type' || !step.ask.standardForm) throw new Error('expected a standard form step')
+      const [asIs, kept, down] = step.ask.wrong!.map(w => standardFormReply(step.ask as never, step.move, String(w.value)))
+      expect(asIs).toMatchObject({ right: false, misconception: 'answer_not_in_requested_form' })
+      expect(asIs.why).toMatch(/has the right value, but it is not in standard form yet/)
+      for (const r of [asIs, kept, down]) expect(r.why).toMatch(/so the power has to go up/)
+      for (const r of [asIs, kept, down]) expect(r.why).not.toContain(String(step.ask.answer))
+      const answer = worth(String(step.ask.answer))!
+      const [k, d] = step.ask.wrong!.slice(1).map(w => worth(String(w.value))! / answer)
+      expect(k).toBeCloseTo(1 / 10, 9)
+      expect(d).toBeCloseTo(1 / 100, 9)
+    }
   })
 
   it('has Mia slip on the second line, and only there', () => {
@@ -494,25 +515,8 @@ describe('the pictures', () => {
   })
 })
 
-describe('the boxes', () => {
-  it('take two powers, and say which box is wrong', () => {
-    const s = stages(4)[0]
-    expect(rejectValue(s, '4:7')).toBeNull()
-    expect(rejectValue(s, '4:')).toMatch(/^Type a number for each of/)
-    expect(rejectValue(s, '12:3')).toMatch(/^Keep .* between 1 and 9\.$/)
-    expect(rejectValue(s, '2.5:3')).toMatch(/^Whole numbers only for/)
-  })
-
-  it('fill tables whose headings are all different, which the page keys on', () => {
-    for (let k = 0; k < 5; k++) for (const s of stages(k)) if (s.observe) expect(distinct(s.observe.headers)).toBe(true)
-  })
-
-  it('are laid out one entry a box', () => {
-    for (let k = 0; k < 5; k++) {
-      const c = stages(k)[0].control
-      if (c?.inputs) expect(c.inputLayout).toHaveLength(c.inputs.length)
-    }
-  })
+it('has no boxes to try numbers in: every section asks for a decision or an answer', () => {
+  for (let k = 0; k < 5; k++) for (const s of stages(k)) expect(s.control).toBeUndefined()
 })
 
 describe('where a wrong answer goes', () => {

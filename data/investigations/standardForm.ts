@@ -2,7 +2,6 @@ import type { Block, Investigation, NamedWrong, Params, Stage, WrongLine } from 
 import {
   numberText, ordinaryText, readDecimal, sfText, sup, timesTen, type Exact,
 } from '../../lib/skills/standardForm'
-import { splitInputs } from '../../lib/skills/investigation'
 import { addPieces, blocks, comparePieces } from '../../lib/skills/standardFormFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1028,8 +1027,8 @@ export const S5_BOTH = [[2, 8, 3], [2, 9, 3], [3, 8, 2], [3, 9, 2]] as const
 /** [a, b, p]: Mia's, two matching powers. Never p = 5, which would make the power 10. */
 export const S5_MIA = [[2, 4, 6], [2, 4, 7], [4, 2, 3], [4, 2, 9]] as const
 
-const POWER_BOXES = ['the first power', 'the second power'] as const
-const POWER_LAYOUT = [{ before: '10', raised: true }, { before: 'and 10', raised: true }] as const
+/** [a, p, b, q]: a × 10^p by b × 10^q, a × b passing 10. No answer has 10 as its power, which reads as a slip. */
+export const S5_PASS_TEN = [[4, 2, 7, 6], [3, 4, 9, 2], [6, 3, 7, 5], [6, 4, 9, 3]] as const
 
 function stageMultiply(p: Params): Stage {
   const [a, pw, b, q] = S5_BLOCKS[p.s2]
@@ -1037,8 +1036,9 @@ function stageMultiply(p: Params): Stage {
   const dq = cp - 1
   const sum = std(value(c, cp) + value(d, dq))
   const [e, f, m] = S5_MIA[p.s2]
-  const split = (v: number) => splitInputs(v, 2) as [number, number]
-  const same = (v: number) => { const [x, y] = split(v); return x === y }
+  const [g, gp, h, hp] = S5_PASS_TEN[p.s2]
+  const gh = g * h
+  const ghp = gp + hp
   const rectangle = blocks(a, pw, b, q)
 
   const both: Block = {
@@ -1141,6 +1141,70 @@ function stageMultiply(p: Params): Stage {
     ],
   }
 
+  // The one step the check needs that nothing above it asks for (review, 2026-12-27).
+  const passTen: Block = {
+    kind: 'solve',
+    label: 'Past 10',
+    intro: 'Multiply these the same way. But watch the size of the first number.',
+    start: `${bracket(g, gp)} × ${bracket(h, hp)}`,
+    showMe: true,
+    steps: [
+      {
+        move: 'Multiply the first numbers, and add the powers',
+        line: `= ${sf(gh, ghp)}`,
+        ask: {
+          kind: 'choose',
+          prompt: 'What do they multiply to, before you put it into standard form?',
+          wrong: [
+            {
+              line: `= ${sf(gh, gp * hp)}`,
+              why: `The power ${gp * hp} is ${gp} × ${hp}. There are ${COUNT[gp]} 10s and then ${COUNT[hp]} more.`,
+              misconception: 'power_confused_with_multiply',
+            },
+            {
+              line: `= ${sf(g + h, ghp)}`,
+              why: `${g + h} is ${g} + ${h}. The power is right, but the first numbers multiply too.`,
+              misconception: 'added_instead_of_operating',
+            },
+          ],
+        },
+      },
+      {
+        move: 'Put it into standard form',
+        line: `${sf(gh, ghp)} = ${sf(gh / 10, ghp + 1)}`,
+        ask: {
+          kind: 'type',
+          standardForm: true,
+          before: `${sf(gh, ghp)} = `,
+          answer: sf(gh / 10, ghp + 1),
+          after: '',
+          wrong: [
+            {
+              value: sf(gh, ghp),
+              why: `${sf(gh, ghp)} has the right value, but it is not in standard form yet. ${gh} is more than 10, and ten pieces of ${ten(ghp)} `
+                + 'make one piece of the next size up, so the power has to go up.',
+              // As in stage 4: the reply names the slip, and naming it here would send the bank's questions to this section.
+              misconception: '',
+            },
+            {
+              value: sf(gh / 10, ghp),
+              why: `${sf(gh / 10, ghp)} is ten times too small. ${gh} is more than 10, and ten pieces of ${ten(ghp)} make one piece of the next `
+                + 'size up, so the power has to go up.',
+              misconception: 'converted_with_the_wrong_factor',
+            },
+            {
+              value: sf(gh / 10, ghp - 1),
+              why: `${sf(gh / 10, ghp - 1)} is a hundred times too small. The first number got smaller, so the power has to go up to make up for it.`,
+              misconception: 'converted_with_the_wrong_factor',
+            },
+          ],
+        },
+      },
+    ],
+    after: `${g} × ${h} = ${gh}, which is more than 10. Ten pieces of ${ten(ghp)} make one piece of ${ten(ghp + 1)}, so the power goes up by 1, `
+      + 'just as it does when you add.',
+  }
+
   return {
     title: 'Multiplying',
     ask: `This rectangle is ${sf(a, pw)} by ${sf(b, q)}, cut into blocks that are ${ten(pw)} by ${ten(q)}. It isn't drawn to scale. What is its area, `
@@ -1180,27 +1244,7 @@ function stageMultiply(p: Params): Stage {
         `The area is ${sf(a * b, pw + q)}. The powers were different, but the blocks are all the same size.`,
       ],
     },
-    control: {
-      name: 'your powers',
-      inputs: POWER_BOXES,
-      inputLayout: POWER_LAYOUT,
-      prompt: 'Try any two powers of 10. See what they come to multiplied, and what they come to added.',
-      hint: 'Whole numbers from 1 to 9 in both boxes.',
-      domain: { min: 1, max: 9, step: 1 },
-      label: v => { const [x, y] = split(v); return `${ten(x)} and ${ten(y)}` },
-      row: v => {
-        const [x, y] = split(v)
-        const added = value(1, x) + value(1, y)
-        return [`${ten(x)} and ${ten(y)}`, ten(x + y), ord(...toStandard(added)), 'no']
-      },
-      coverage: drawn => {
-        if (!drawn.some(v => !same(v))) return 'Now try two different powers.'
-        if (!drawn.some(same)) return 'Now try the same power in both boxes.'
-        return null
-      },
-    },
-    observe: { headers: ['powers', 'multiplied', 'added', 'is the sum a power of 10?'] },
-    blocks: [both, mia],
+    blocks: [both, mia, passTen],
     conclude: {
       sentence: ['You can multiply numbers in standard form with ', ', because one power of 10 times another is ', '. Adding needs ', '.'],
       slots: [
@@ -1213,7 +1257,7 @@ function stageMultiply(p: Params): Stage {
         {
           options: ['always a power of 10', 'only sometimes a power of 10'],
           correct: 0,
-          diagnosis: ['', 'Every row of your table had a power of 10 when multiplied. It was adding that did not.'],
+          diagnosis: ['', `${ten(pw)} × ${ten(q)} was ${ten(pw + q)}, and those powers don't even match. Multiplying 10s by more 10s only ever gives more 10s multiplied together.`],
           misconception: ['', ''],
         },
         {
@@ -1229,7 +1273,7 @@ function stageMultiply(p: Params): Stage {
     check: [{
       questionId: Q_MULTIPLY,
       because: 'Two to multiply, the first number passing 10. Its traps keep the power, multiply the powers, or stop outside standard form.',
-      avoidNumbersOf: `${sf(c, cp)} ${sf(d, dq)} ${sf(e, m)} ${sf(f, m)}`,
+      avoidNumbersOf: `${sf(c, cp)} ${sf(d, dq)} ${sf(e, m)} ${sf(f, m)} ${sf(g, gp)} ${sf(h, hp)}`,
     }],
   }
 }
