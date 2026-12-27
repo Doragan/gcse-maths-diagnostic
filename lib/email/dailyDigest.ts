@@ -242,6 +242,8 @@ export type DailyDigestInput = {
   paid: PaidAccess[]
   /** In-date one-off exam passes; null when the count failed. */
   examPasses: number | null
+  /** Yesterday hit the daily limit on public analytics writes, so its traffic is under-counted. */
+  analyticsCapped: boolean
 }
 
 export type BuiltEmail = { subject: string; html: string; text: string }
@@ -274,7 +276,7 @@ function humanLine(t: TrafficSummary): string {
 }
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
-  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses } = input
+  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses, analyticsCapped } = input
   const { yesterday: ty, last7: t7, prev7: tp } = traffic
 
   // Lead with HUMAN visits once they are being recorded: "engaged" still counts a crawler
@@ -292,6 +294,9 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
     {
       heading: 'Traffic',
       lines: [
+        ...(analyticsCapped
+          ? ['⚠ The daily limit on analytics was reached, so events after that were not recorded. Either someone flooded it, or traffic has outgrown the limit (supabase/migrations/20261227_analytics_write_cap.sql).']
+          : []),
         `Visits: ${ty.visits} (7-day avg ${perDay(t7.visits)}, previous 7 days ${perDay(tp.visits)})`,
         humanLine(traffic),
         `Engaged visits: ${ty.engaged} (7-day avg ${perDay(t7.engaged)}, previous 7 days ${perDay(tp.engaged)})`,
