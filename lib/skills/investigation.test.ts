@@ -291,8 +291,8 @@ describe('every legal draw builds a usable investigation', () => {
       for (const p of allDraws(inv.parameters)) {
         inv.build(p).forEach((stage, i) => {
           if (!stage.figure) return
-          // A line on a graph, or a piece of a bar.
-          expect(/<line|<rect/.test(stage.figure.background), `${inv.skillId} stage ${i + 1} draws nothing`)
+          // A line on a graph, a piece of a bar, or a dot of a pattern.
+          expect(/<line|<rect|<circle|<ellipse/.test(stage.figure.background), `${inv.skillId} stage ${i + 1} draws nothing`)
             .toBe(true)
         })
       }
