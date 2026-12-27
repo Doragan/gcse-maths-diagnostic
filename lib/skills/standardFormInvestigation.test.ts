@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   standardFormInvestigation as inv, S1_PLANETS, S1_NUMBER, S1_WORDS, S2_SMALL, S2_SIZES, S3_PAIR, S3_SMALL,
-  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, S4_JUST_ADD, addTraps, ord, toStandard, waysToWrite,
+  S3_ORDER, S4_SUM, S4_TWO_APART, S4_PASS_TEN, S5_BLOCKS, S5_BOTH, S5_MIA, S5_PASS_TEN, S4_JUST_ADD, addTraps, ord, toStandard, waysToWrite,
 } from '../../data/investigations/standardForm'
-import { allDraws, controlValues, lineOptions, markTyped, rejectValue, sectionForQuestion } from './investigation'
+import { allDraws, lineOptions, markTyped, sectionForQuestion } from './investigation'
 import { entryForSkills, openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
-import { inRange, readStandardForm } from './standardForm'
+import { inRange, readStandardForm, standardFormReply } from './standardForm'
 import { comparePieces, addPieces, blocks, WIDTH } from './standardFormFigures'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
@@ -95,8 +95,6 @@ describe('every sum the page writes', () => {
     for (let k = 0; k < 5; k++) {
       for (const s of stages(k)) {
         const texts = strings({ ...s, figure: undefined })
-        const c = s.control
-        if (c?.row) for (const v of controlValues(c)) texts.push(...(k === 3 && v % 7 ? [] : c.row(v)))
         for (const t of texts) {
           read += (t.match(/=/g) ?? []).length
           problems.push(...falseSums(t).map(f => `section ${k + 1}: ${f} in "${t}"`))
@@ -320,6 +318,27 @@ describe('section 4: adding', () => {
     expectNone(problems)
   })
 
+  it('says why the power goes up when the first numbers pass 10', () => {
+    for (const s of stages(3)) {
+      const step = labelled(s, 'And one more').steps[0]
+      if (step.ask?.kind !== 'type' || !step.ask.standardForm) throw new Error('expected a standard form step')
+      const [asIs, kept] = step.ask.wrong!
+      for (const w of [asIs, kept]) {
+        expect(w.why).toMatch(/is more than 10, and ten pieces of 10. make one piece of the next size up, so the power has to go up\.$/)
+        expect(w.why).not.toContain(step.ask.answer)
+      }
+      // 14 × 10⁶ is what the first numbers come to as they stand: the right value, answered as that and never as right.
+      const typed = standardFormReply(step.ask, step.move, String(asIs.value))
+      expect(typed).toMatchObject({ right: false, why: asIs.why, misconception: 'answer_not_in_requested_form' })
+      expect(asIs.why).toMatch(/has the right value, but it is not in standard form yet/)
+      expect(standardFormReply(step.ask, step.move, step.ask.answer).right).toBe(true)
+      expect(s.blocks!.find(b => b.label === 'And one more')).toMatchObject({ after: expect.stringContaining('so the power goes up by 1') })
+      const past = labelled(s, 'Can you just add?').steps[2].ask
+      if (past?.kind !== 'choose') throw new Error('expected a choice')
+      expect(past.wrong[0].why).toContain('is more than 10, so the power goes up')
+    }
+  })
+
   it('starts with lengths, in the same figures as the sum in pieces', () => {
     for (const s of stages(3)) {
       expect(s.blocks!.map(b => b.label)).toEqual(['Start with lengths', 'Make the pieces match', 'Can you just add?', 'Your turn', 'And one more'])
@@ -384,14 +403,37 @@ describe('section 5: multiplying', () => {
     }
   })
 
-  it('is right that two powers of 10 never add to a power of 10, and always multiply to one', () => {
-    const c = stages(4)[0].control!
+  it('ends on a product that passes 10, as its check does, and never one that means two things', () => {
     const problems: string[] = []
-    for (const v of controlValues(c)) {
-      const [, multiplied, added, no] = c.row!(v)
-      if (/^1[0\s]*$/.test(added) || no !== 'no' || !/^10[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(multiplied)) problems.push(added)
-    }
+    S5_PASS_TEN.forEach(([a, p, b, q], k) => {
+      if (a * b <= 10 || a * b >= 100 || a * b % 10 === 0) problems.push(`${a} × ${b} is not a two-digit number to put right`)
+      if (p + q === 10 || p + q + 1 === 10) problems.push(`${p} + ${q}: 10 as a power`)
+      if (!distinct([a, b, a * b, a + b, p, q, p + q, p + q + 1, p * q])) problems.push(`${a},${p} × ${b},${q} repeats a number`)
+      // The rule stands on the rectangle, so this is a new product and not that one again.
+      if (a * b === S5_BLOCKS[k][0] * S5_BLOCKS[k][2]) problems.push(`${a} × ${b} is the rectangle's`)
+    })
     expectNone(problems)
+    for (const s of stages(4)) {
+      expect(s.control).toBeUndefined()
+      expect(s.observe).toBeUndefined()
+      expect(s.blocks!.map(b => b.label)).toEqual(['Both ways', 'Spot the mistake', 'Past 10'])
+    }
+  })
+
+  it('says why the power goes up, whichever way it was missed', () => {
+    for (const s of stages(4)) {
+      const step = labelled(s, 'Past 10').steps[1]
+      if (step.ask?.kind !== 'type' || !step.ask.standardForm) throw new Error('expected a standard form step')
+      const [asIs, kept, down] = step.ask.wrong!.map(w => standardFormReply(step.ask as never, step.move, String(w.value)))
+      expect(asIs).toMatchObject({ right: false, misconception: 'answer_not_in_requested_form' })
+      expect(asIs.why).toMatch(/has the right value, but it is not in standard form yet/)
+      for (const r of [asIs, kept, down]) expect(r.why).toMatch(/so the power has to go up/)
+      for (const r of [asIs, kept, down]) expect(r.why).not.toContain(String(step.ask.answer))
+      const answer = worth(String(step.ask.answer))!
+      const [k, d] = step.ask.wrong!.slice(1).map(w => worth(String(w.value))! / answer)
+      expect(k).toBeCloseTo(1 / 10, 9)
+      expect(d).toBeCloseTo(1 / 100, 9)
+    }
   })
 
   it('has Mia slip on the second line, and only there', () => {
@@ -415,9 +457,38 @@ describe('the pictures', () => {
       expect(rects(comparePieces(a, p, b, true).background)).toHaveLength(a + b + 10 * a)
     }
     for (const [a, p, b] of S4_SUM) {
-      const cut = rects(addPieces(a, p, b, true).background)
+      const cut = rects(addPieces(a, p, b, 'cut').background)
       expect(cut).toHaveLength(a + b + 10 * a)
       for (const [x, , w] of cut) expect(x + w).toBeLessThanOrEqual(WIDTH + 0.001)
+    }
+  })
+
+  it('mark the tens with thicker lines once the long pieces are cut, and not before', () => {
+    const lines = (svg: string) => [...svg.matchAll(/<line x1="([\d.]+)"[^>]*stroke-width="([\d.]+)"/g)].map(m => m.slice(1).map(Number))
+    const thin = (svg: string) => Number(svg.match(/<rect [^>]*stroke-width="([\d.]+)"/)![1])
+    for (const [a, p, b] of S3_PAIR) {
+      expect(lines(comparePieces(a, p, b, false).background)).toEqual([])
+      const svg = comparePieces(a, p, b, true).background
+      expect(lines(svg).map(([x]) => x)).toEqual(Array.from({ length: a + 1 }, (_, i) => +((i * WIDTH) / a).toFixed(4)))
+      for (const [, w] of lines(svg)) expect(w).toBeGreaterThan(2 * thin(svg))
+    }
+    for (const [a, p, b] of S4_SUM) {
+      expect(lines(addPieces(a, p, b, 'whole').background)).toEqual([])
+      expect(lines(addPieces(a, p, b, 'cut').background)).toHaveLength(a + 1)
+    }
+  })
+
+  it('count the finished bar in tens, coming to the first number of the answer', () => {
+    for (const [a, p, b] of S4_SUM) {
+      const g = addPieces(a, p, b, 'tens')
+      // Every ten is drawn, the last with its missing pieces outlined, and nothing has moved since it was cut.
+      expect(rects(g.background)).toHaveLength(a + 10 * (a + 1))
+      expect(g.background.match(/stroke-dasharray/g)).toHaveLength(10 - b)
+      expect(rects(g.background).slice(0, a + 10 * a + b)).toEqual(rects(addPieces(a, p, b, 'cut').background))
+      const parts = g.labels!.map(l => readStandardForm(l.text)).filter(r => r !== null)
+      expect(parts.every(r => r.power === p)).toBe(true)
+      const texts = g.labels!.filter(l => l.text.includes('×')).map(l => Number(l.text.split(' ')[0]))
+      expect(texts.reduce((s, n) => s + n, 0)).toBeCloseTo(Number(toStandard(a * 10 ** p + b * 10 ** (p - 1))[0]), 9)
     }
   })
 
@@ -425,7 +496,7 @@ describe('the pictures', () => {
     const problems: string[] = []
     const drawn = [
       ...S3_PAIR.flatMap(([a, p, b]) => [comparePieces(a, p, b, false), comparePieces(a, p, b, true)]),
-      ...S4_SUM.flatMap(([a, p, b]) => [addPieces(a, p, b, false), addPieces(a, p, b, true)]),
+      ...S4_SUM.flatMap(([a, p, b]) => [addPieces(a, p, b, 'whole'), addPieces(a, p, b, 'cut'), addPieces(a, p, b, 'tens')]),
     ]
     for (const g of drawn) {
       for (const l of g.labels!) for (const m of g.labels!) {
@@ -444,25 +515,8 @@ describe('the pictures', () => {
   })
 })
 
-describe('the boxes', () => {
-  it('take two powers, and say which box is wrong', () => {
-    const s = stages(4)[0]
-    expect(rejectValue(s, '4:7')).toBeNull()
-    expect(rejectValue(s, '4:')).toMatch(/^Type a number for each of/)
-    expect(rejectValue(s, '12:3')).toMatch(/^Keep .* between 1 and 9\.$/)
-    expect(rejectValue(s, '2.5:3')).toMatch(/^Whole numbers only for/)
-  })
-
-  it('fill tables whose headings are all different, which the page keys on', () => {
-    for (let k = 0; k < 5; k++) for (const s of stages(k)) if (s.observe) expect(distinct(s.observe.headers)).toBe(true)
-  })
-
-  it('are laid out one entry a box', () => {
-    for (let k = 0; k < 5; k++) {
-      const c = stages(k)[0].control
-      if (c?.inputs) expect(c.inputLayout).toHaveLength(c.inputs.length)
-    }
-  })
+it('has no boxes to try numbers in: every section asks for a decision or an answer', () => {
+  for (let k = 0; k < 5; k++) for (const s of stages(k)) expect(s.control).toBeUndefined()
 })
 
 describe('where a wrong answer goes', () => {

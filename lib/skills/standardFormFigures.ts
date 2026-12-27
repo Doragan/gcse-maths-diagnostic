@@ -8,9 +8,11 @@ import { sfText, sup } from './standardForm'
 // SIZE of a piece, and the first number is HOW MANY pieces there are.
 //
 //   comparePieces  2 × 10⁵ as two long pieces over 9 × 10⁴ as nine short ones,
-//                  to scale; then each long one cut into ten short ones.
+//                  to scale; then each long one cut into ten short ones,
+//                  thick lines still marking the tens.
 //   addPieces      2 × 10⁴ + 6 × 10³ end to end in one bar; then the long
-//                  pieces cut up, so every piece is the same size.
+//                  pieces cut up, so every piece is the same size; then
+//                  counted in tens: 1, 1 and 0.6 of the next.
 //   blocks         2 × 10⁴ by 3 × 10⁷ as 2 rows of 3 blocks, not to scale.
 //
 // Bars rather than a place-value strip: adding and comparing need two numbers
@@ -32,6 +34,9 @@ const run = (n: number, size: number, from: number, piece: Omit<BarPiece, 'from'
     ...(every > 0 ? { appear: round(0.3 + i * every) } : {}),
   }))
 
+/** The edges of `n` pieces of length `size`, from 0: where the thick lines go. */
+const edges = (n: number, size: number): number[] => Array.from({ length: n + 1 }, (_, i) => round(i * size))
+
 const label = (x: number, y: number, text: string): GridLabel => ({ x: fitLabel(x, text, axis(WIDTH)), y, text })
 
 /** Two numbers in standard form as pieces, one bar each: a × 10^p over b × 10^(p − 1), the long pieces `cut` or whole. */
@@ -50,6 +55,7 @@ export function comparePieces(a: number, p: number, b: number, cut: boolean): Re
           // Cut from left to right in about a second, so they are seen to be the same bar.
           ...(cut ? run(10 * a, small, 0, { fill: 'empty' }, 1 / (10 * a)) : []),
         ],
+        ...(cut ? { bold: edges(a, long) } : {}),
       },
       { y: 0.5, height: 1.1, pieces: run(b, small, 0, { fill: 'shaded' }) },
     ],
@@ -61,11 +67,41 @@ export function comparePieces(a: number, p: number, b: number, cut: boolean): Re
   })
 }
 
-/** a × 10^p + b × 10^(p − 1) in one bar, the long pieces `cut` into ten each or whole. */
-export function addPieces(a: number, p: number, b: number, cut: boolean): RenderedGrid {
-  const small = WIDTH / (10 * a + b)
+/**
+ * a × 10^p + b × 10^(p − 1) in one bar: the long pieces `whole`, `cut` into ten
+ * each, or cut and counted in `tens`, which is the first number of the answer:
+ * 2 whole tens and 6 out of the next ten are 1 + 1 + 0.6.
+ *
+ * One scale for all three, with room for the ten the short pieces start, so
+ * the bar does not change length when that ten is outlined.
+ */
+export function addPieces(a: number, p: number, b: number, show: 'whole' | 'cut' | 'tens'): RenderedGrid {
+  const small = WIDTH / (10 * (a + 1))
   const long = 10 * small
   const join = round(a * long)
+  const cut = show === 'cut'
+  if (show === 'tens') {
+    const each = Array.from({ length: a + 1 }, (_, i) => ({ x: (i + 0.5) * long, n: i < a ? 10 : b }))
+    return barModelGrid({
+      x: axis(WIDTH),
+      y: axis(3),
+      bars: [{
+        y: 0.7,
+        height: 1.1,
+        pieces: [
+          ...run(a, long, 0, { fill: 'light' }),
+          ...run(10 * a, small, 0, { fill: 'empty' }),
+          ...run(b, small, join, { fill: 'shaded' }),
+          ...run(10 - b, small, round(join + b * small), { fill: 'removed' }),
+        ],
+        bold: edges(a + 1, long),
+      }],
+      labels: [
+        ...each.map(e => label(e.x, 2.2, `${e.n} pieces`)),
+        ...each.map(e => label(e.x, 0.1, `${e.n / 10} × 10${sup(p)}`)),
+      ],
+    })
+  }
   return barModelGrid({
     x: axis(WIDTH),
     y: axis(3),
@@ -77,6 +113,7 @@ export function addPieces(a: number, p: number, b: number, cut: boolean): Render
         ...(cut ? run(10 * a, small, 0, { fill: 'empty' }, 1 / (10 * a)) : []),
         ...run(b, small, join, { fill: 'shaded' }),
       ],
+      ...(cut ? { bold: edges(a, long) } : {}),
     }],
     labels: [
       label(join / 2, 2.2, cut ? `${10 * a} pieces of 10${sup(p - 1)}` : sfText(String(a), p)),

@@ -111,14 +111,17 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
       if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
       // Read as a number times a power of 10, written as the page writes it,
-      // and not the answer's value: that one gets "not in standard form yet".
+      // and not the answer itself. The answer's value written another way, 14 × 10⁶
+      // for 1.4 × 10⁷, may have its own words, as long as they say it has the right value.
       const read = readStandardForm(w.value)
       if (!read) {
         problems.push(`${where}: ${w.value} cannot be read as a number times a power of 10`)
         return
       }
       if (sfText(ordinaryText(read.first), read.power) !== w.value) problems.push(`${where}: ${w.value} is not written as the page writes it`)
-      if (answer && sameValue(read.value, answer.value)) problems.push(`${where}: a named wrong answer, ${w.value}, has the answer's value`)
+      if (answer && sameValue(read.value, answer.value) && (inRange(read.first) || !/has the right value/.test(w.why))) {
+        problems.push(`${where}: a named wrong answer, ${w.value}, has the answer's value`)
+      }
       if (wrong.some((o, j) => j < k && o.value === w.value)) problems.push(`${where}: ${w.value} named twice`)
       // Typed as it is written, it gets its own words.
       if (standardFormReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
