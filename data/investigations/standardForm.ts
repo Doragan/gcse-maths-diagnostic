@@ -1284,7 +1284,6 @@ export const standardFormInvestigation: Investigation = {
   skillId: 'standard_form',
   title: 'Standard form',
   invite: 'you find out what the power is really telling you, and why multiplying is easier than adding.',
-  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
     lead: 'Standard form is a way of writing very big and very small numbers so they are easy to read and compare: the '
       + 'distance to a planet, or the width of a cell. It is the same number, only written differently, just as 0.5 and ½ '
