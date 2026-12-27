@@ -381,6 +381,7 @@ describe('buildDailyDigestEmail', () => {
     ],
     examPasses: 3,
     analyticsCapped: false,
+    cspReports: [],
   }
 
   it('leads the subject with the date and the three numbers that matter', () => {
@@ -412,6 +413,14 @@ describe('buildDailyDigestEmail', () => {
     const { text, html } = buildDailyDigestEmail({ ...input, analyticsCapped: true })
     expect(text).toContain('daily limit on analytics was reached')
     expect(html).toContain('daily limit on analytics was reached')
+  })
+
+  it('lists what the security policy would have blocked, and says nothing when there is nothing', () => {
+    expect(buildDailyDigestEmail(input).text.toLowerCase()).not.toContain('security policy')
+    const line = { directive: 'img-src', blocked: 'https://pics.example', page: '/practice', count: 3 }
+    const { text } = buildDailyDigestEmail({ ...input, cspReports: Array.from({ length: 10 }, () => line) })
+    expect(text).toContain('img-src: https://pics.example on /practice (3×)')
+    expect(text).toContain('…and 2 more')
   })
 
   describe('human visits line', () => {
