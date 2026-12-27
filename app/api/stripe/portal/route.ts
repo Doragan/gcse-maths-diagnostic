@@ -1,6 +1,7 @@
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { PORTAL_FAILED } from '../../../../lib/paymentErrors'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -75,7 +76,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ url: session.url })
   } catch (err: unknown) {
     console.error('Billing portal error:', err)
-    const message = err instanceof Error ? err.message : 'Unexpected error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: PORTAL_FAILED }, { status: 500 })
   }
 }

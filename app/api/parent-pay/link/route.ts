@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { PAY_LINK_FAILED } from '../../../../lib/paymentErrors'
 import { signPayToken } from '../../../../lib/parentPay'
 
 /**
@@ -26,8 +27,8 @@ export async function POST(req: Request) {
 
     const url = `${process.env.NEXT_PUBLIC_SITE_URL}/pay/${signPayToken(user.id)}`
     return NextResponse.json({ url })
-  } catch (err: any) {
+  } catch (err) {
     console.error('Parent-pay link error:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: PAY_LINK_FAILED }, { status: 500 })
   }
 }

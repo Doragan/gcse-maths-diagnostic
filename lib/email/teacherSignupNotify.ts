@@ -32,17 +32,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendTransactionalEmail, isEmailConfigured } from './brevo'
+import { founderAddress } from './founderAddress'
 import { buildTeacherSignupAlert, type SignupMethod } from './teacherSignupAlert'
-
-/**
- * Where the alert goes. Hardcoded like DIGEST_TO in app/api/cron/ad-digest —
- * this is ops mail to one person, not a configurable recipient list — with an
- * env override so a preview deployment can point it somewhere harmless.
- *
- * Read per call rather than once at import, so the override takes effect
- * wherever the module happens to be loaded before the environment is.
- */
-export const alertRecipient = () => process.env.FOUNDER_ALERT_EMAIL || 'christopher.reay89@gmail.com'
 
 export type NotifyOutcome =
   /** Sent. */
@@ -103,7 +94,7 @@ export async function notifyTeacherSignup(
       totalTeachers: await countTeachers(admin),
     })
 
-    const result = await sendTransactionalEmail({ to: alertRecipient(), subject, text })
+    const result = await sendTransactionalEmail({ to: founderAddress(), subject, text })
     if (!result.ok) {
       console.error('[teacher-signup-alert] send failed:', 'detail' in result ? result.detail : result.reason)
       return { sent: false, reason: result.reason === 'not_configured' ? 'not_configured' : 'send_failed' }
