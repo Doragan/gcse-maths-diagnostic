@@ -8,7 +8,15 @@ import { useEffect } from 'react'
  * here could be the thing that broke.
  */
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
-  useEffect(() => { console.error(error) }, [error])
+  useEffect(() => {
+    console.error(error)
+    // Emails the founder. Written out here rather than using lib/pageFailure.ts.
+    fetch('/api/client-error', {
+      method: 'POST',
+      keepalive: true,
+      body: JSON.stringify({ kind: 'crash', page: 'whole site' }),
+    }).catch(() => {})
+  }, [error])
 
   return (
     <html lang="en">

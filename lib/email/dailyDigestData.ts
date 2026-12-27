@@ -13,7 +13,7 @@ import { examPassesHeld } from '../examPass'
 import { DEMO_SEED_PATTERN, demoSeedStudentIds } from '../demoSeed'
 import {
   summariseStudents,
-  summariseTraffic,
+  summariseErrorPages, summariseTraffic,
   type DailyDigestInput,
   type DigestEvent,
   type PaidAccess,
@@ -176,6 +176,7 @@ export async function loadDailyDigestInput(
     paid,
     examPasses: await examPassesHeld(supabase),
     analyticsCapped: ((writes?.events as number | undefined) ?? 0) >= ANALYTICS_DAILY_CAP,
+    errorPages: summariseErrorPages(events, todayStartMs - DAY_MS, todayStartMs),
     cspReports: summariseCspReports(events, todayStartMs - DAY_MS, todayStartMs),
   }
 }

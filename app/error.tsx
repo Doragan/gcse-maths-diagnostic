@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { trackEvent } from '../lib/analytics'
+import { pageFailureKind, reportPageFailure } from '../lib/pageFailure'
 import { normalizePath } from '../lib/pageTitles'
 import {
   colors, font, pageContainer, narrowCard, pageTitle, primaryButton, secondaryButton,
@@ -17,11 +18,14 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     console.error(error)
     // So failures can be counted. The message is left out: it can quote what
     // was being loaded, and analytics must not hold anything about a person.
+    const kind = pageFailureKind(error)
     trackEvent('error_page_shown', {
       path: normalizePath(window.location.pathname),
-      kind: error.message?.startsWith('Load failed') ? 'load' : 'crash',
+      kind,
       ...(error.digest ? { digest: error.digest } : {}),
     })
+    // Separately, because this is what emails the founder.
+    reportPageFailure(kind)
   }, [error])
 
   return (

@@ -110,7 +110,10 @@ describe('screens that load behind an account check', () => {
   const ASKS = /\b(getSession|getUser|checkIsAdmin|getStudentProfile|getCachedStudentId|requireTeacher|accountRoleFor)\(/
 
   function uncaught(file: string): string[] {
-    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const source = readFileSync(file, 'utf8')
+    // Parsing is the slow part, and only a file with both can be at fault.
+    if (!source.includes('useEffect') || !ASKS.test(source)) return []
+    const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
     const out: string[] = []
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && n.expression.getText(sf) === 'useEffect') {
@@ -135,5 +138,5 @@ describe('screens that load behind an account check', () => {
         .filter(f => f.endsWith('.tsx')).map(f => `${dir}/${f.replaceAll('\\', '/')}`))
     expect(files.length).toBeGreaterThan(50)
     expect(files.flatMap(uncaught)).toEqual([])
-  })
+  }, 30_000)
 })

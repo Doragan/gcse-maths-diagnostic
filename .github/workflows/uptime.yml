@@ -1,0 +1,27 @@
+name: Site is up
+
+# Checks the live site from outside, because a site that is down cannot email
+# anyone. A failed run makes GitHub email whoever last edited this schedule.
+# GitHub often starts scheduled runs late, so this is not to-the-minute.
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Four tries over about a minute and a half, so a blip is not an alarm.
+      - name: Homepage, practice page and database
+        run: |
+          for path in / /practice /api/health; do
+            echo "Checking $path"
+            curl --fail --silent --show-error --location --output /dev/null \
+              --max-time 20 --retry 3 --retry-delay 30 --retry-all-errors \
+              "https://www.mathsense.net$path"
+          done
