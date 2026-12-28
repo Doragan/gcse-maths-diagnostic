@@ -227,8 +227,11 @@ function cleanExpression(s: string): string {
       // Collapse "--" (double negative) into "+" (with tidy spacing)
       .replace(/\s*-\s*-\s*/g, ' + ')
       // Remove coefficient of 1 before a letter: "1x" → "x", "-1x" → "-x"
-      // Negative lookbehind (?<![0-9.]) prevents "11x" or "0.1x" from matching.
-      .replace(/(?<![0-9.])1([a-zA-Z])/g, '$1')
+      // Not after a digit or a point, so "11x" and "0.1x" are left alone. The
+      // character before is looked up rather than matched with a lookbehind,
+      // which Safari before 16.4 cannot read (see noLookbehind.test.ts).
+      .replace(/1([a-zA-Z])/g, (whole: string, letter: string, at: number, all: string) =>
+        /[0-9.]/.test(all.charAt(at - 1)) ? whole : letter)
       // Drop a redundant "+ 0" / "- 0" constant term: "5n + 0" → "5n".
       // Requires a leading sign (so "10", "100" never match) and a lookahead
       // (?![0-9.a-zA-Z]) so "+ 05", "+ 0.5" and a "0n" coefficient are left alone.

@@ -86,7 +86,11 @@ export function algebraLetters(text: string, letters: string | undefined, key: n
   if (!letters) return [text]
   const out: ReactNode[] = []
   let last = 0
-  for (const m of text.matchAll(new RegExp(`(?<![A-Za-z])[${letters}]+(?![A-Za-z])`, 'g'))) {
+  // Whole runs of letters, kept when every one of them is named. (Not a
+  // lookbehind: see lib/noLookbehind.test.ts.)
+  const named = new RegExp(`^[${letters}]+$`)
+  for (const m of text.matchAll(/[A-Za-z]+/g)) {
+    if (!named.test(m[0])) continue
     const at = m.index ?? 0
     if (at > last) out.push(text.slice(last, at))
     out.push(<var key={`${key}-${at}`} style={s.letter}>{m[0]}</var>)
