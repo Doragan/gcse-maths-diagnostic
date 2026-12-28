@@ -268,12 +268,12 @@ export default function ClassPapersPage() {
           <>
             {/* ── Paper + date ── */}
             <div style={{ ...cardStyle, marginBottom: 16, display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, maxWidth: '100%' }}>
                 <span style={{ fontSize: font.sm, fontWeight: '700', color: colors.textSecondary }}>Paper</span>
                 <select
                   value={paperId}
                   onChange={e => changePaper(e.target.value)}
-                  style={{ padding: '9px 12px', borderRadius: radius.md, border: `1px solid ${colors.borderStrong}`, fontSize: font.md, fontFamily: 'inherit', minWidth: 320 }}
+                  style={{ padding: '9px 12px', borderRadius: radius.md, border: `1px solid ${colors.borderStrong}`, fontSize: font.md, fontFamily: 'inherit', width: '100%', textOverflow: 'ellipsis' }}
                 >
                   {Object.values(PAPERS).map(p => (
                     <option key={p.id} value={p.id}>{p.title} — {p.subtitle}</option>
@@ -288,7 +288,7 @@ export default function ClassPapersPage() {
                 />
               </label>
               <div style={{ fontSize: font.sm, color: colors.textHint, paddingBottom: 10 }}>
-                {paper.questions.length} questions · {total} marks
+                {paper.subtitle} · {paper.questions.length} questions · {total} marks
               </div>
             </div>
 

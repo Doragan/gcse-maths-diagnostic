@@ -535,13 +535,13 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
             <span style={{ fontSize: font.sm, color: colors.textHint }}>[{item.marks} mark{item.marks === 1 ? '' : 's'}]</span>
           </div>
           {item.imageUrl && <img src={item.imageUrl} alt="Question diagram" style={{ maxWidth: '100%', borderRadius: radius.md, marginBottom: 10, display: 'block' }} />}
-          <div style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: 1.6 }} dangerouslySetInnerHTML={{ __html: item.headerHtml }} />
+          <div style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: 1.6 }} className="question-html" dangerouslySetInnerHTML={{ __html: item.headerHtml }} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
             {item.units.map(u => (
               <div key={u.key}>
                 {/* Label shown even with an empty prompt so a multi_blank
                     part's later blanks ("(a) · B") stay identifiable. */}
-                {(u.promptHtml || u.label) && <div style={{ fontSize: font.base, color: colors.textPrimary, marginBottom: 6 }} dangerouslySetInnerHTML={{ __html: `${u.label ?? ''} ${u.promptHtml}` }} />}
+                {(u.promptHtml || u.label) && <div style={{ fontSize: font.base, color: colors.textPrimary, marginBottom: 6 }} className="question-html" dangerouslySetInnerHTML={{ __html: `${u.label ?? ''} ${u.promptHtml}` }} />}
                 {u.options ? (
                   /* Answer stored as the option TEXT, not its index, so grading
                      goes through checkAnswer exactly like a typed answer and a

@@ -470,7 +470,7 @@ export default function StudentDashboard({ anchor }: { anchor: string }) {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20, alignItems: 'start' }}>
+        <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 20, alignItems: 'start' }}>
           {/* ── Left Column ── */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
@@ -657,7 +657,7 @@ export default function StudentDashboard({ anchor }: { anchor: string }) {
                 </div>
 
                 {/* WWW / EBI */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div style={{ background: colors.successLight, borderRadius: radius.md, padding: '10px 12px', border: `1px solid ${colors.successBorder}` }}>
                     <div style={{ fontSize: font.sm, fontWeight: '700', color: colors.successText, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
                       ✓ What Went Well

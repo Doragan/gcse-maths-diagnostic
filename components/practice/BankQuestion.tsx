@@ -238,7 +238,7 @@ export default function BankQuestion({
   return (
     <div style={styles.wrap}>
       {calculatorLabel && <p style={styles.calculator}>{calculatorLabel}</p>}
-      <div style={styles.prompt} dangerouslySetInnerHTML={{ __html: rendered.question }} />
+      <div style={styles.prompt} className="question-html" dangerouslySetInnerHTML={{ __html: rendered.question }} />
 
       {options && (
         // Chosen, not typed: the click is the answer, marked as the practice
@@ -331,7 +331,7 @@ export default function BankQuestion({
       {verdict && verdict.explanation && (
         <div style={styles.explanation}>
           <p style={styles.explanationHead}>Why</p>
-          <div dangerouslySetInnerHTML={{ __html: verdict.explanation }} />
+          <div className="question-html" dangerouslySetInnerHTML={{ __html: verdict.explanation }} />
         </div>
       )}
     </div>

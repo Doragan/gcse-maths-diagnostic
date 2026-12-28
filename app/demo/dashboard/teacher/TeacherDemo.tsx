@@ -468,7 +468,7 @@ function StudentProfileModal({ student, anchor, onClose }: { student: StudentSum
 
               {/* Latest WWW/EBI */}
               <div style={{ fontSize: font.md, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 }}>Latest Feedback</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 20 }}>
+              <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 20 }}>
                 <div style={{ background: colors.successLight, borderRadius: radius.md, padding: '10px 12px', border: `1px solid ${colors.successBorder}` }}>
                   <div style={{ fontSize: font.sm, fontWeight: '700', color: colors.successText, textTransform: 'uppercase', marginBottom: 5 }}>✓ What Went Well</div>
                   {benAssessments[0].www.map((w, i) => (
@@ -609,19 +609,19 @@ export default function TeacherDashboard({ anchor }: { anchor: string }) {
           </Link>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 20, alignItems: 'start' }}>
+        <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 20, alignItems: 'start' }}>
           {/* ── Left Column ── */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
             {/* ── My Classes ── */}
             <div style={cardStyle}>
               <h3 style={{ ...sectionTitle, marginBottom: 14 }}>My Classes</h3>
-              <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
                 {CLASSES.map(cls => {
                   const isSelected = selectedClass.id === cls.id
                   return (
                     <button key={cls.id} onClick={() => setSelectedClassId(cls.id)} style={{
-                      flex: 1, padding: '14px 16px', borderRadius: radius.md, cursor: 'pointer', fontFamily: 'inherit',
+                      flex: '1 1 220px', padding: '14px 16px', borderRadius: radius.md, cursor: 'pointer', fontFamily: 'inherit',
                       border: isSelected ? `2px solid ${colors.primary}` : `1px solid ${colors.border}`,
                       background: isSelected ? '#eff6ff' : colors.card, textAlign: 'left',
                     }}>

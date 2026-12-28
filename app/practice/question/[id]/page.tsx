@@ -1126,7 +1126,7 @@ function QuestionPage() {
         )}
         <div
           style={{ fontSize: font.xl, color: colors.textPrimary, lineHeight: '1.6' }}
-          dangerouslySetInnerHTML={{ __html: rendered.question }}
+          className="question-html" dangerouslySetInnerHTML={{ __html: rendered.question }}
         />
       </div>
 
@@ -1241,7 +1241,7 @@ function QuestionPage() {
               </p>
               <div
                 style={{ fontSize: font.base, color: colors.textPrimary }}
-                dangerouslySetInnerHTML={{ __html: feedback.explanation }}
+                className="question-html" dangerouslySetInnerHTML={{ __html: feedback.explanation }}
               />
             </div>
           )}

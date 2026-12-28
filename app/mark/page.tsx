@@ -213,12 +213,12 @@ export default function FreeMarkingPage() {
         {/* ── Paper and which questions were set ── */}
         <div style={{ ...cardStyle, marginBottom: 16 }}>
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, maxWidth: '100%' }}>
               <span style={{ fontSize: font.sm, fontWeight: '700', color: colors.textSecondary }}>Paper</span>
               <select
                 value={paperId}
                 onChange={e => changePaper(e.target.value)}
-                style={{ padding: '9px 12px', borderRadius: radius.md, border: `1px solid ${colors.borderStrong}`, fontSize: font.md, fontFamily: 'inherit', minWidth: 320 }}
+                style={{ padding: '9px 12px', borderRadius: radius.md, border: `1px solid ${colors.borderStrong}`, fontSize: font.md, fontFamily: 'inherit', width: '100%', textOverflow: 'ellipsis' }}
               >
                 {Object.values(PAPERS).map(p => (
                   <option key={p.id} value={p.id}>{p.title} — {p.subtitle}</option>
@@ -235,7 +235,7 @@ export default function FreeMarkingPage() {
               <span style={{ fontSize: font.md, fontWeight: '600' }}>They sat the whole paper</span>
             </label>
             <div style={{ fontSize: font.sm, color: colors.textHint, paddingBottom: 10 }}>
-              {items.length} question{items.length === 1 ? '' : 's'} · {total} marks
+              {paper.subtitle} · {items.length} question{items.length === 1 ? '' : 's'} · {total} marks
             </div>
           </div>
 

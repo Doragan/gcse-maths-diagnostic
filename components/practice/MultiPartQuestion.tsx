@@ -492,6 +492,7 @@ export default function MultiPartQuestion({
           {rendered.stem && (
             <div
               ref={stemRef}
+              className="question-html"
               style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: '1.6' }}
             />
           )}
@@ -523,7 +524,7 @@ export default function MultiPartQuestion({
 
             <div
               style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: '1.6' }}
-              dangerouslySetInnerHTML={{ __html: renderedPart.prompt }}
+              className="question-html" dangerouslySetInnerHTML={{ __html: renderedPart.prompt }}
             />
 
             {/* Answered: keep the student's answer (and the right one, if wrong)
@@ -706,7 +707,7 @@ export default function MultiPartQuestion({
                       {rendered.parts[current].blanks?.[bi]?.prompt && (
                         <span
                           style={{ fontSize: font.sm, color: colors.textSecondary, paddingLeft: '54px' }}
-                          dangerouslySetInnerHTML={{ __html: rendered.parts[current].blanks![bi].prompt }}
+                          className="question-html" dangerouslySetInnerHTML={{ __html: rendered.parts[current].blanks![bi].prompt }}
                         />
                       )}
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
@@ -765,7 +766,7 @@ export default function MultiPartQuestion({
                     </p>
                     <div
                       style={{ fontSize: font.base, color: colors.textPrimary }}
-                      dangerouslySetInnerHTML={{ __html: renderedPart.explanation }}
+                      className="question-html" dangerouslySetInnerHTML={{ __html: renderedPart.explanation }}
                     />
                   </div>
                 )}

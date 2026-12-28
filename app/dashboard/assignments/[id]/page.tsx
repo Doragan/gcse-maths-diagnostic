@@ -12,6 +12,7 @@ import LiveProgressTable from '../../../../components/LiveProgressTable'
 import ClassInsightsPanel from '../../../../components/ClassInsightsPanel'
 import type { ProgressInsights } from '../../../../lib/progressInsights'
 import { skillsById } from '../../../../lib/skills/skillGraph'
+import { templatePreviewShort } from '../../../../lib/questions/templatePreview'
 import { skillSetLabel } from '../../../../lib/skillSelection'
 import {
   colors, font, radius, card,
@@ -144,7 +145,7 @@ export default function AssignmentDetailPage() {
                       WebkitBoxOrient: 'vertical' as const,
                       lineHeight: '1.45',
                     }}>
-                      {qData?.question_template?.replace(/\{[^}]+\}/g, '[…]') ?? '—'}
+                      {templatePreviewShort(qData?.question_template) || '—'}
                     </p>
                     <p style={{ fontSize: '11px', color: colors.textHint, margin: '2px 0 0' }}>
                       {skillName} · {'★'.repeat(qData?.difficulty ?? 1)}

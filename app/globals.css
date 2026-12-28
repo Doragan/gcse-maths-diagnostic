@@ -101,3 +101,31 @@ frac > d {
   display: block;
   padding: 0 0.25em;
 }
+
+/* ── Tables in question text ──────────────────────────────────────────────── */
+/* The page clips anything too wide (see overflow-x above), so a table wider     */
+/* than a phone lost its last column with no way to reach it: a live question    */
+/* asked for x from a probability table whose "Yellow" value was off the screen  */
+/* (found 2026-12-28). The table scrolls inside itself instead.                  */
+.question-html table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* ── Two columns that become one ──────────────────────────────────────────── */
+/* For the demo pages' main-and-sidebar grids, whose columns are set inline.     */
+@media (max-width: 800px) {
+  .stack-narrow { grid-template-columns: minmax(0, 1fr) !important; }
+  .stack-narrow > aside { position: static !important; max-height: none !important; }
+  .wide-only { display: none !important; }
+}
+
+/* ── Text boxes on a touch screen ─────────────────────────────────────────── */
+/* Safari on an iPhone zooms the page in when a box under 16px is tapped, and    */
+/* leaves it zoomed. A box that sets a BIGGER size of its own opts out with      */
+/* own-size, or this would shrink it.                                            */
+@media (max-width: 600px), (pointer: coarse) {
+  input:not(.own-size), select, textarea { font-size: 16px !important; }
+}

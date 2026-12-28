@@ -185,7 +185,7 @@ export default function ExamReview({
             <span style={{ fontSize: font.sm, color: colors.textHint }}>{item.skillNames}</span>
           </div>
           {item.imageUrl && <img src={item.imageUrl} alt="" style={{ maxWidth: '100%', borderRadius: radius.md, marginBottom: 10, display: 'block' }} />}
-          <div style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: 1.6 }} dangerouslySetInnerHTML={{ __html: item.headerHtml }} />
+          <div style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: 1.6 }} className="question-html" dangerouslySetInnerHTML={{ __html: item.headerHtml }} />
           {item.units.map(u => {
             const r = results[u.key]
             if (!r) return null
@@ -207,7 +207,7 @@ export default function ExamReview({
               <div key={u.key} style={{ marginTop: 12, padding: 12, borderRadius: radius.md, background: bg, border: `1px solid ${bd}` }}>
                 {/* Label shown even with an empty prompt so a multi_blank
                     part's later blanks ("(a) · B") stay identifiable. */}
-                {(u.promptHtml || u.label) && <div style={{ fontSize: font.base, color: colors.textPrimary, marginBottom: 6 }} dangerouslySetInnerHTML={{ __html: `${u.label ?? ''} ${u.promptHtml}` }} />}
+                {(u.promptHtml || u.label) && <div style={{ fontSize: font.base, color: colors.textPrimary, marginBottom: 6 }} className="question-html" dangerouslySetInnerHTML={{ __html: `${u.label ?? ''} ${u.promptHtml}` }} />}
                 <p style={{ fontSize: font.sm, fontWeight: 700, margin: '0 0 4px', color: tx }}>
                   {/* A banded multi_blank part carries all its marks on its
                       FIRST blank, so the others would read a meaningless "0/0".
@@ -291,7 +291,7 @@ export default function ExamReview({
                     {/* The worked solution is the part of the review a student
                         actually reads and works through, so it gets body size
                         and generous leading — not the 12px used for labels. */}
-                    <div style={{ fontSize: font.lg, lineHeight: 1.65, color: colors.textPrimary }} dangerouslySetInnerHTML={{ __html: r.explanation }} />
+                    <div style={{ fontSize: font.lg, lineHeight: 1.65, color: colors.textPrimary }} className="question-html" dangerouslySetInnerHTML={{ __html: r.explanation }} />
                   </div>
                 )}
               </div>

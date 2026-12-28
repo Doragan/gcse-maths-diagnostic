@@ -103,7 +103,7 @@ export default function TourQuestion({ initialPool, initialQuestion }: {
       <div style={{ padding: '20px' }}>
         <div
           style={{ fontSize: font.lg, color: colors.textPrimary, margin: '0 0 18px', lineHeight: 1.65 }}
-          dangerouslySetInnerHTML={{ __html: current.questionHtml }}
+          className="question-html" dangerouslySetInnerHTML={{ __html: current.questionHtml }}
         />
 
         {!result && (
