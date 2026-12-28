@@ -2,6 +2,9 @@ import type { FractionForm, ScalarAnswerType } from './answerTypes'
 import { detectPiEstimate, usesSubstitutablePi } from './piEstimate'
 import { algebraicMatch, sameAlgebraicValue } from './expressionEquivalence'
 import type { RoundingContext } from './rounding'
+import {
+  dropAccuracyNote, finalValue, oneNumber, orderedItems, sameSolutions, shiftPoint, shortUnits, tidyTyped,
+} from './typedAnswer'
 import { FROM_SUPERSCRIPT, inRange, readDecimal, readPower, sameValue, timesTen, type Exact } from '../skills/standardForm'
 
 export type CheckResult = {
@@ -391,6 +394,7 @@ function expressionMatch(a: string, b: string, formAssessed: boolean | null): bo
   if (sortedTerms(a)   === sortedTerms(b))   return true
   if (sortedFactors(a) === sortedFactors(b)) return true
   if (sortedSolutions(a) === sortedSolutions(b)) return true
+  if (sameSolutions(a, b)) return true
   if (fractionPartsMatch(a, b)) return true
   // Last, and only ever to ACCEPT: everything above is a string comparison that
   // stands as it was. Null (outside the algebra grammar) is a no.
@@ -732,8 +736,38 @@ function exactMatch(rawA: string, rawB: string, requireSimplest: boolean): boole
   // Not gated on requireSimplest: the first number and the power must each
   // match, so 63 × 10⁴ never passes for 6.3 × 10⁵.
   if (standardFormMatch(rawA, rawB)) return true
+  if (sameWrittenForm(rawA, rawB, a, b)) return true
   if (requireSimplest) return false
   return surdMatch(a, b)
+}
+
+/**
+ * The same 'exact' answer in the same form, typed another way. Nothing here
+ * accepts a different form, so it needs no gate on requireSimplest:
+ *   - an inequality read from the other side: 9 > x for x < 9;
+ *   - algebra with its terms or factors in another order: 27+12x+x² (the form
+ *     has to match, as it does on an 'expression' answer that marks its form);
+ *   - a point without its brackets;
+ *   - an ordered list with other separators: "D C A B", "DCAB".
+ */
+function sameWrittenForm(rawA: string, rawB: string, a: string, b: string): boolean {
+  if (INEQUALITY_OP.test(b)) return inequalityMatch(a, b)
+  if (algebraicMatch(a, b, true)) return true
+  if (/^\(.*,.*\)$/.test(b)) {
+    const ca = parseCoordinate(a), cb = parseCoordinate(b)
+    return ca !== null && cb !== null && coordinatesEqual(ca, cb, 1e-9)
+  }
+  if (/^[^()]*,[^()]*$/.test(b)) {
+    const wanted = orderedItems(rawB.replace(/[−–]/g, '-'))
+    if (!wanted) return false
+    if (wanted.every(w => /^[a-z]$/.test(w)) && a === wanted.join('')) return true
+    return orderedItems(tidyTyped(rawA).replace(/[−–]/g, '-'))?.join() === wanted.join()
+  }
+  // "Shop B" or a quoted B, where the answer is one letter.
+  if (/^[a-z]$/.test(b)) {
+    return /^["'“”]?(?:(?!not\b|than\b)[a-z]{3,}\s+)?([a-z])["'“”]?$/i.exec(tidyTyped(rawA).trim())?.[1].toLowerCase() === b
+  }
+  return false
 }
 
 // ── Standard form as typed ───────────────────────────────────────────────────
@@ -757,7 +791,7 @@ type StandardFormAnswer = { first: Exact; power: number; caret: boolean }
  * is why readStandardForm, which takes "3.2 × 105" as 3.2 × 10⁵, is not used.
  */
 function readStandardFormAnswer(raw: string): StandardFormAnswer | null {
-  const s = raw
+  const s = tidyTyped(raw)
     .trim()
     .toLowerCase()
     .replace(/<sup>([^<]*)<\/sup>/g, '^$1')
@@ -799,7 +833,7 @@ function standardFormMatch(rawA: string, rawB: string): boolean {
  * "ℰ = {1, 2}"  → "1,2"
  * "−3, 3"       → "-3,3"  (and "–3, 3", the en dash a phone types)
  */
-function normalisedSet(s: string): string {
+function normalisedSet(s: string, joiners: readonly string[] = []): string {
   // Braces are stripped, not refused. The questions print their sets in brace
   // notation — "ℰ = {1, 2, 3, 4, 5}" — so a student who mirrors the stem and answers
   // "{4, 6}" has written the SAME answer as "4, 6", in the notation the exam paper
@@ -814,7 +848,7 @@ function normalisedSet(s: string): string {
   // This reads the raw answer, not a normalised one (normalise strips the spaces
   // a list may be separated by), so it needs its own step for the minus signs
   // normalise knows: −, – and a raised ⁻ are all a hyphen.
-  const unbraced = s.trim().replace(/[{}]/g, ' ').replace(/[⁻−–]/g, '-')
+  const unbraced = tidyTyped(s).trim().replace(/[{}[\]()]/g, ' ').replace(/[⁻−–]/g, '-')
 
   // A "set name =" prefix goes the same way, since the stem writes its sets as
   // "ℰ = {…}" and an answer may well come back as "A∩B = {4, 6}". Only a SHORT label
@@ -822,17 +856,36 @@ function normalisedSet(s: string): string {
   // list of assignments ("x=2, y=3") is left intact for the types that handle it.
   const named = unbraced.match(/^[^=]{0,6}=([^=]*)$/)
 
-  return (named ? named[1] : unbraced)
+  // "x = -2, x = 2": the same letter in front of each value names nothing new.
+  const letters = [...unbraced.matchAll(/\b([a-z])\s*=/gi)].map(m => m[1].toLowerCase())
+  const sameLetter = letters.length > 1 && letters.every(l => l === letters[0])
+    && letters.length === unbraced.split('=').length - 1
+
+  return (named ? named[1] : sameLetter ? unbraced.replace(/\b[a-z]\s*=/gi, ' ') : unbraced)
     .trim()
     .split(/[\s,;]+/)
     .map(t => t.trim().toLowerCase())
     .filter(t => t.length > 0)
+    .filter(t => !joiners.includes(t))
+    .flatMap(t => (/^±\d/.test(t) ? ['-' + t.slice(1), t.slice(1)] : [t.replace(/^\+(?=\d)/, '')]))
     .sort((a, b) => {
       const na = parseFloat(a)
       const nb = parseFloat(b)
       return !isNaN(na) && !isNaN(nb) ? na - nb : a.localeCompare(b)
     })
     .join(',')
+}
+
+/**
+ * The same set. "2, 3 and 5" is a list too, but a joining word is dropped only
+ * when it is not an item itself: one question's answers are two-letter
+ * codes, and OR is one of them (32400126).
+ */
+function setMatch(student: string, correct: string): boolean {
+  const wanted = normalisedSet(correct)
+  if (normalisedSet(student) === wanted) return true
+  const items = wanted.split(',')
+  return normalisedSet(student, ['and', 'or', '&'].filter(j => !items.includes(j))) === wanted
 }
 
 // ── Unit detection ────────────────────────────────────────────────────────────
@@ -858,7 +911,8 @@ function stripHtmlForUnits(text: string): string {
  * (e.g. "g/cm³" before plain "cm").
  */
 function stripUnits(text: string): string {
-  return text
+  return shortUnits(text)
+    .replace(/m\/s²/gi, '')
     // HTML superscript area/volume units first (must match before plain "cm" etc.)
     .replace(/\b(cm|m|mm|km)<sup>2<\/sup>/gi, '')
     .replace(/\b(cm|m|mm|km)<sup>3<\/sup>/gi, '')
@@ -895,7 +949,8 @@ const UNIT_PATTERN =
   /(mph|km\/h|m\/s|kg|km|cm|mm|ml|mg|hrs|hr|mins|min|secs|sec|hours|minutes|seconds|miles|mile|metres|metre|meters|meter|grams|gram|litres|litre|liters|liter)|g\/cm[³3]|g\/ml|cm[²³]|m[²³]|mm[²³]|km[²³]|£|\$|€|%|(\d+(\.\d+)?)\s*(m|g|s|h)\b/i
 
 function containsUnits(text: string): boolean {
-  return UNIT_PATTERN.test(stripHtmlForUnits(text))
+  // "(32) m" is 32 m.
+  return UNIT_PATTERN.test(stripHtmlForUnits(shortUnits(text)).replace(/[()]/g, ''))
 }
 
 /**
@@ -918,7 +973,7 @@ function unitToken(text: string): string | null {
   // mismatch between two ways of writing the same correct answer.
   // Compound and squared/cubed forms first, so "cm3" never matches as "cm".
   const matches = flat.match(
-    /g\/cm3|g\/ml|km\/h|m\/s|mph|cm[23]|mm[23]|km[23]|m[23]|kg|mg|ml|cm|mm|km|litres?|liters?|metres?|meters?|grams?|miles?|hours?|hrs?|minutes?|mins?|seconds?|secs?|\b[mgsh]\b/g,
+    /g\/cm3|g\/ml|km\/h|m\/s2|m\/s|mph|cm[23]|mm[23]|km[23]|m[23]|kg|mg|ml|cm|mm|km|litres?|liters?|metres?|meters?|grams?|miles?|hours?|hrs?|minutes?|mins?|seconds?|secs?|\b[mgsh]\b/g,
   )
   // The unit trails the value, so the last token is the one being claimed.
   return matches ? matches[matches.length - 1] : null
@@ -926,7 +981,7 @@ function unitToken(text: string): string | null {
 
 /** The unit as a comparison key, with spelling variants folded together. */
 function unitOf(text: string): string | null {
-  const cleaned = unitToken(text)
+  const cleaned = unitToken(shortUnits(text))
   if (cleaned === null) return null
   // Spelling variants that mean the same quantity must not read as a mismatch.
   const SYNONYMS: Record<string, string> = {
@@ -973,7 +1028,7 @@ const LEADING_POINT = /(^|[^\d.])\.(?=\d)/g
 const RAISED_POWER = /⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g
 
 export function normalise(value: string): string {
-  return value
+  return tidyTyped(value)
     .trim()
     .toLowerCase()
     // Convert <sup> tags to ^ notation before stripping HTML
@@ -1242,7 +1297,8 @@ function parseFraction(s: string): number {
     const den = parseFloat(m[2])
     return den === 0 ? NaN : num / den
   }
-  return parseFloat(s)
+  // The whole string or nothing. parseFloat took "4/1x" and "2x" for 4 and 2.
+  return /^[+-]?\d+(?:\.\d+)?$/.test(s) ? parseFloat(s) : NaN
 }
 
 /**
@@ -1294,7 +1350,10 @@ function fractionMatch(
   // Detect a decimal answer: has a "." and no "/" (after normalise has run)
   const isDecimal = studentAnswer.includes('.') && !studentAnswer.includes('/')
   if (isDecimal && !hasTerminatingDecimal(correctAnswer)) return false
-  const effectiveTolerance = isDecimal ? 1e-9 : tolerance
+  // Two fractions of whole numbers are equal or they are not: the tolerance is
+  // for a decimal on either side. It let 8/53 through for 3/20.
+  const bothExact = !studentAnswer.includes('.') && !correctAnswer.includes('.')
+  const effectiveTolerance = isDecimal || bothExact ? 1e-9 : tolerance
   return Math.abs(student - correct) <= effectiveTolerance
 }
 
@@ -1351,9 +1410,15 @@ function gcd(a: number, b: number): number {
 /** Parse "a:b[:c...]" into numeric parts (each an integer, decimal or fraction). */
 function parseRatio(s: string): number[] | null {
   if (!s.includes(':')) return null
-  const parts = s.split(':').map(p => parseFraction(p))
-  if (parts.length < 2 || parts.some(isNaN)) return null
-  return parts
+  // What follows each number: nothing, a word or unit ("3cm:7cm"), or something
+  // both parts share ("24π:36π"), which cancels. "3:7x" and "3:7+1" are not 3:7.
+  const read = s.split(':').map(p => /^\(?(-?[\d._]+(?:\/\d+)?)\)?(.*)$/.exec(p))
+  if (read.length < 2 || read.some(m => m === null)) return null
+  const tails = read.map(m => m![2])
+  const shared = tails.every(t => t === tails[0]) && !/^[\d+\-/*^.]/.test(tails[0])
+  if (!shared && !tails.every(t => t === '' || /^[a-z]{2,}(?:\^[23])?$/.test(t))) return null
+  const parts = read.map(m => parseFraction(m![1]))
+  return parts.some(isNaN) ? null : parts
 }
 
 /** Two ratios are equal iff their parts are proportional (adjacent cross-products match). */
@@ -1377,7 +1442,12 @@ function isUnsimplifiedRatio(s: string): boolean {
 
 /** Parse a coordinate like "(2,1)", "2,1" or "x=2,y=1" into ordered numeric components. */
 function parseCoordinate(s: string): number[] | null {
-  const cleaned = s.replace(/[()]/g, '').replace(/[a-z]=/g, '')
+  // "y=2,x=-1" is the point (-1, 2): the letters say which is which.
+  const named = /^\(?([a-z])=([^,=]+),([a-z])=([^,=]+)\)?$/.exec(s)
+  const swapped = named !== null && named[1] === 'y' && named[3] === 'x'
+  const cleaned = swapped
+    ? `${named[4].replace(')', '')},${named[2]}`
+    : s.replace(/^[a-z]=?(?=\()/, '').replace(/[()[\]{}]/g, '').replace(/[a-z]=/g, '')
   const parts = cleaned.split(',').map(p => parseFraction(p))
   if (parts.length < 2 || parts.some(isNaN)) return null
   return parts
@@ -1422,8 +1492,27 @@ function parseInequality(s: string): { varName: string, op: string, value: numbe
   return null
 }
 
+/** "-2<x≤3" and "3≥x>-2" as [low, op, letter, op, high], always written upwards. */
+function parseDoubleInequality(s: string): { low: number, op1: string, varName: string, op2: string, high: number } | null {
+  const m = /^([^≤≥<>]+)([≤≥<>])([a-z])([≤≥<>])([^≤≥<>]+)$/.exec(s)
+  if (!m) return null
+  const left = parseFraction(m[1]), right = parseFraction(m[5])
+  if (isNaN(left) || isNaN(right)) return null
+  if (/[<≤]/.test(m[2]) && /[<≤]/.test(m[4])) return { low: left, op1: m[2], varName: m[3], op2: m[4], high: right }
+  if (/[>≥]/.test(m[2]) && /[>≥]/.test(m[4])) {
+    return { low: right, op1: flipInequality(m[4]), varName: m[3], op2: flipInequality(m[2]), high: left }
+  }
+  return null
+}
+
 /** Accept inequalities that are equal up to operand-flip and fraction/decimal bound form. */
 function inequalityMatch(a: string, b: string): boolean {
+  const da = parseDoubleInequality(a)
+  const db = parseDoubleInequality(b)
+  if (da && db) {
+    return da.varName === db.varName && da.op1 === db.op1 && da.op2 === db.op2
+      && Math.abs(da.low - db.low) <= 1e-9 && Math.abs(da.high - db.high) <= 1e-9
+  }
   const pa = parseInequality(a)
   const pb = parseInequality(b)
   if (!pa || !pb) return false
@@ -1625,6 +1714,62 @@ const WRONG_FRACTION_FORM: Record<FractionForm, string> = {
     + '<strong>decimal</strong>: divide the top by the bottom to write it as one.',
 }
 
+/**
+ * A plain number padded to the places its template rounds to: "11" with
+ * {{round(…, 2)}} → "11.00". Only where the template has one such rounding.
+ */
+function withRoundedPlaces(num: string, template: string | undefined): string {
+  const places = [...(template ?? '').matchAll(/,\s*([1-4])\s*\)\s*\}\}/g)]
+  if (places.length !== 1 || !/round\s*\(/.test(template!) || !/^-?\d+(?:\.\d+)?$/.test(num)) return num
+  const [whole, dec = ''] = num.split('.')
+  return `${whole}.${dec.padEnd(Number(places[0][1]), '0')}`
+}
+
+/** "50p" or "50 pence", with no £ on it. */
+const inPence = (typed: string): boolean => /\d\s*(?:p|pence)$/i.test(typed.trim()) && !/£/.test(typed)
+
+/**
+ * A sum of money in the unit the answer uses: "250p" for £2.50 is 2.50, and
+ * "£1.25" for 125p is 125. Reading the figures alone marked 50p right for £50.
+ */
+function inSameMoney(num: string, typed: string, correctAnswer: string): string {
+  if (/£/.test(correctAnswer) && inPence(typed)) return shiftPoint(num, -2)
+  if (inPence(correctAnswer) && /£/.test(typed)) return shiftPoint(num, 2)
+  return num
+}
+
+/**
+ * The student's answer as this answer type should read it: characters tidied,
+ * then the end of any working ("14 - 3 = 11" → "11"), then the ways of writing
+ * that one type has.
+ */
+function readTyped(studentAnswer: string, correctAnswer: string, answerType: ScalarAnswerType): string {
+  const typed = tidyTyped(studentAnswer)
+  switch (answerType) {
+    case 'numeric':
+      return dropAccuracyNote(finalValue(typed))
+    case 'fraction':
+      return dropAccuracyNote(finalValue(typed))
+        .replace(/(\d)\s+over\s+(?=\d)/i, '$1/')
+        .replace(/(\d)\s+and\s+(?=\d+\s*\/\s*\d)/i, '$1 ')
+        .replace(/^\s*([+-]?)\s*\((\d+)\)\s*\//, '$1$2/')
+    case 'ratio':
+      return finalValue(typed).replace(/(\d)\s+to\s+(?=\d)/gi, '$1:')
+    case 'exact':
+      return correctAnswer.includes('=') ? typed : finalValue(typed)
+    case 'coordinate':
+      // One separator between the two numbers, whichever was typed: a space on
+      // its own is lost by normalise, and "(4 3)" became 43.
+      return typed
+        .replace(/\s*(?:;|\band\b|&)\s*/gi, ', ')
+        .replace(/([\d)])\s+(?=[xy]\s*=)/gi, '$1, ')
+        .replace(/^([^,]*\d)\s+(-?\s?\d+(?:\.\d+)?\s*[)\]}]?)$/, (whole, a: string, b: string) =>
+          whole.includes('/') ? whole : `${a}, ${b}`)
+    default:
+      return typed
+  }
+}
+
 export function checkAnswer(
   studentAnswer: string,
   correctAnswer: string,
@@ -1677,8 +1822,19 @@ export function checkAnswer(
 ): CheckResult {
   const tol         = tolerance ?? 0
   const usesPi      = usesSubstitutablePi(answerTemplate)
-  const normStudent = normalise(studentAnswer)
-  const normCorrect = normalise(correctAnswer)
+  const typed       = readTyped(studentAnswer, correctAnswer, answerType)
+  const isNumber    = answerType === 'numeric' || answerType === 'fraction'
+  // The one number the expected answer states. When it does not state one ("£2
+  // million"), both sides are read the old way: the first number found.
+  const correctNumber = isNumber ? oneNumber(normalise(correctAnswer), correctAnswer) : null
+  // '' reads as no number at all, so "11 or 12" matches neither the answer nor a trap.
+  const normStudent = correctNumber === null ? normalise(typed)
+    : inSameMoney(oneNumber(normalise(typed), typed) ?? '', typed, correctAnswer)
+  const normCorrect = correctNumber ?? normalise(correctAnswer)
+  // The answer with the zeros its own rounding dropped: round(10.996, 2) prints
+  // "11", which is right to 2 places, not to the nearest whole number. Read as
+  // the latter, 12 was near enough to 11 to be put down to using 3.142 for π.
+  const placedCorrect = roundingCtx?.rounded ? withRoundedPlaces(normCorrect, answerTemplate) : normCorrect
   const formAssessed = answerType === 'expression'
     && expressionFormAssessed(normCorrect, traps, requireSimplest)
 
@@ -1694,7 +1850,7 @@ export function checkAnswer(
         // Not a bare string comparison any more: the same surd written another
         // legal way counts, and so does the same standard form typed another
         // way. See exactMatch.
-        return exactMatch(studentAnswer, correctAnswer, requireSimplest)
+        return exactMatch(typed, correctAnswer, requireSimplest)
       case 'expression':
         // Like 'exact' but also accepts commutatively-equivalent forms:
         // sorted additive terms, sorted multiplicative factors, sorted solutions
@@ -1702,7 +1858,7 @@ export function checkAnswer(
         return expressionMatch(normStudent, normCorrect, formAssessed)
       case 'set':
         // Unordered list of values — order and whitespace/comma style ignored.
-        return normalisedSet(studentAnswer) === normalisedSet(correctAnswer)
+        return setMatch(typed, correctAnswer)
       case 'ratio': {
         const rs = parseRatio(normStudent)
         const rc = parseRatio(normCorrect)
@@ -1720,8 +1876,12 @@ export function checkAnswer(
   // We compute this unconditionally because for numeric answers the main
   // comparison above strips units (via parseFloat), so a bare number like "25"
   // would pass isCorrect against "25 cm²" without ever hitting the reminder.
-  const correctHasUnits = containsUnits(correctAnswer)
-  const studentHasUnits = containsUnits(studentAnswer)
+  // Not on algebra: the m of "5+2m" is a letter, and reading it as metres
+  // said "always write the units" to a student who typed 5+2×m.
+  const algebra = answerType === 'expression' && /[a-z]/i.test(normCorrect)
+    && !/(?:[ckm]m|kg|ml|mph|lit(?:re|er)s?|[£$€%])/i.test(correctAnswer)
+  const correctHasUnits = !algebra && containsUnits(correctAnswer)
+  const studentHasUnits = !algebra && containsUnits(typed)
   // A missing % is NOT a missing unit. A GCSE percentage question prints the %
   // on the answer line ("........ %"), so "20" for "20%" loses nothing — yet it
   // was told it "costs you the final mark", and the mini-exam took that mark
@@ -1736,14 +1896,14 @@ export function checkAnswer(
   //
   // A currency sign is treated the same way as %, for the same reason: the
   // answer line prints it.
-  const expectsMarkedUnit = containsUnits(correctAnswer.replace(/[%£$€]/g, ''))
+  const expectsMarkedUnit = !algebra && containsUnits(correctAnswer.replace(/[%£$€]/g, ''))
   const omittedUnits    = correctHasUnits && !studentHasUnits
   const missingUnits    = expectsMarkedUnit && !studentHasUnits   // expected units omitted
   // The % on its own: worth a reminder, never a mark (see PERCENT_REMINDER).
-  const missingPercent  = correctAnswer.includes('%') && !studentAnswer.includes('%')
+  const missingPercent  = correctAnswer.includes('%') && !shortUnits(typed).includes('%')
   // Likewise a currency sign (see CURRENCY_REMINDER).
   const currencySign    = correctAnswer.match(/[£$€]/)?.[0] ?? null
-  const missingCurrency = currencySign !== null && !/[£$€]/.test(studentAnswer)
+  const missingCurrency = currencySign !== null && !/[£$€]/.test(typed) && !inPence(typed)
   const extraUnits      = !correctHasUnits && studentHasUnits   // units added where the answer carries none
 
   // The student named a DIFFERENT quantity in front of a right expression:
@@ -1788,7 +1948,7 @@ export function checkAnswer(
   // because for numeric answers the value comparison never sees the unit at all
   // (extractNumber reads the number and stops), so "400 cm³" would otherwise
   // sail through as a correct "400 litres".
-  if (isCorrect && correctHasUnits && studentHasUnits && unitsMismatch(studentAnswer, correctAnswer)) {
+  if (isCorrect && correctHasUnits && studentHasUnits && unitsMismatch(typed, correctAnswer)) {
     // Name the unit as the question writes it ("litres"), not the internal
     // comparison key ("l").
     const want = unitToken(correctAnswer)
@@ -1865,7 +2025,7 @@ export function checkAnswer(
   // first — it is the more basic habit, and the conversion is easier from
   // lowest terms anyway.
   const formIssue = isCorrect && answerType === 'fraction'
-    ? fractionFormIssue(studentAnswer, correctAnswer, requireFractionForm)
+    ? fractionFormIssue(typed, correctAnswer, requireFractionForm)
     : null
 
   if (formIssue) {
@@ -1891,7 +2051,7 @@ export function checkAnswer(
   // fraction as its value on purpose, so only a question that declares the
   // decimal form refuses one. Same shape as the fraction-form branch above.
   if (isCorrect && answerType === 'numeric' && requireFractionForm === 'decimal'
-    && /\d\s*\/\s*\d/.test(normalise(stripUnits(studentAnswer)))) {
+    && /\d\s*\/\s*\d/.test(normalise(stripUnits(typed)))) {
     return {
       correct: false,
       trap: { response: '', misconception: 'answer_not_in_requested_form' },
@@ -1930,7 +2090,7 @@ export function checkAnswer(
   // only NEAR it — 0.28, 39.54 — and gets no rounding verdict either way: the
   // traps and the plain "not quite" are what apply.
   const rounding = answerType === 'numeric' && roundingCtx?.rounded !== false
-    ? roundingRelation(normStudent, normCorrect)
+    ? roundingRelation(normStudent, placedCorrect)
     : { rel: 'none' as RoundingRelation, dp: 0 }
 
   // Where rounding is the skill under test, the unrounded answer is WRONG. Its
@@ -1946,7 +2106,7 @@ export function checkAnswer(
   // ratio, and on a question with no π in it a ratio that close to 1 is an
   // arithmetic slip rather than evidence of anything.
   const piEstimate = usesPi && answerType === 'numeric'
-    ? detectPiEstimate(extractNumber(normStudent), extractNumber(normCorrect), tol, correctAnswer)
+    ? detectPiEstimate(extractNumber(normStudent), extractNumber(normCorrect), tol, placedCorrect === normCorrect ? correctAnswer : placedCorrect)
     : null
 
   // A good estimate is CORRECT. 3.142 is what a non-calculator paper supplies
@@ -1973,7 +2133,7 @@ export function checkAnswer(
   // unit-less "36π" answer vs a student's correct "36π cm²"). Retry with units
   // stripped from both sides so the value is what's assessed.
   if ((omittedUnits || extraUnits) && answerType !== 'numeric') {
-    const normStudentStripped = normalise(stripUnits(studentAnswer))
+    const normStudentStripped = normalise(stripUnits(typed))
     const normCorrectStripped = normalise(stripUnits(correctAnswer))
     const matchesWithoutUnits = (() => {
       switch (answerType) {
@@ -1982,7 +2142,7 @@ export function checkAnswer(
         case 'expression':
           return expressionMatch(normStudentStripped, normCorrectStripped, formAssessed)
         case 'exact':
-          return exactMatch(stripUnits(studentAnswer), stripUnits(correctAnswer), requireSimplest)
+          return exactMatch(stripUnits(typed), stripUnits(correctAnswer), requireSimplest)
         default:
           return false
       }
@@ -1995,7 +2155,7 @@ export function checkAnswer(
       // question shape that carries both a unit and a mixed-number answer would
       // quietly accept either form.
       const strippedFormIssue = answerType === 'fraction'
-        ? fractionFormIssue(studentAnswer, correctAnswer, requireFractionForm)
+        ? fractionFormIssue(typed, correctAnswer, requireFractionForm)
         : null
       if (strippedFormIssue) {
         return {
@@ -2034,7 +2194,7 @@ export function checkAnswer(
   // one's because it happens to come earlier in the list.
   for (const pass of answerType === 'expression' ? [null, formAssessed] : [formAssessed])
   for (const trap of traps) {
-    const normTrap = normalise(trap.answer)
+    const normTrap = (correctNumber === null ? null : oneNumber(normalise(trap.answer), trap.answer)) ?? normalise(trap.answer)
     const trapMatch = (() => {
       switch (answerType) {
         case 'numeric':
@@ -2042,11 +2202,11 @@ export function checkAnswer(
         case 'fraction':
           return fractionMatch(normStudent, normTrap, 0.001)
         case 'exact':
-          return exactMatch(studentAnswer, trap.answer, requireSimplest)
+          return exactMatch(typed, trap.answer, requireSimplest)
         case 'expression':
           return expressionMatch(normStudent, normTrap, pass)
         case 'set':
-          return normalisedSet(studentAnswer) === normalisedSet(trap.answer)
+          return setMatch(typed, trap.answer)
         case 'ratio': {
           const rs = parseRatio(normStudent)
           const rt = parseRatio(normTrap)
@@ -2075,12 +2235,12 @@ export function checkAnswer(
     // the trap's targeted feedback. Only fires for non-numeric types, where
     // units are part of the compared string.
     if (answerType === 'exact' || answerType === 'expression' || answerType === 'fraction') {
-      const sStripped = normalise(stripUnits(studentAnswer))
+      const sStripped = normalise(stripUnits(typed))
       const tStripped = normalise(stripUnits(trap.answer))
       const strippedMatch =
         answerType === 'fraction'   ? fractionMatch(sStripped, tStripped, 0.001)
         : answerType === 'expression' ? expressionMatch(sStripped, tStripped, pass)
-        :                               exactMatch(stripUnits(studentAnswer), stripUnits(trap.answer), requireSimplest)
+        :                               exactMatch(stripUnits(typed), stripUnits(trap.answer), requireSimplest)
       if (strippedMatch) {
         return { correct: false, trap, message: trap.response }
       }
@@ -2127,7 +2287,7 @@ export function checkAnswer(
   }
 
   const sfCorrect = readStandardFormAnswer(correctAnswer)
-  const sfStudent = readStandardFormAnswer(studentAnswer)
+  const sfStudent = readStandardFormAnswer(typed)
 
   // Power written without its caret — "x5" for "x^5".
   //

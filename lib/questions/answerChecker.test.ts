@@ -669,11 +669,12 @@ describe('rounding feedback (numeric, Bucket B)', () => {
       expect(r.trap?.misconception, m).toBe('answer_not_in_requested_form')
     }
   })
-  it('reads units and the first number of a range as before', () => {
+  it('reads a number with its unit, and not a range as its first number', () => {
     expect(check('3.456 cm', '3.46 cm', 'numeric', 0).message).toMatch(/2 decimal places/i)
     expect(check('157.0796 cm²', '157.08 cm²', 'numeric', 0).message).toMatch(/2 decimal places/i)
     for (const s of ['3.456-4', '3.456–4', '3.456 − 4']) {
-      expect(check(s, '3.46', 'numeric', 0).message, s).toMatch(/2 decimal places/i)
+      // Was marked right for 3.46, with a reminder to round (until 2026-12-28).
+      expect(check(s, '3.46', 'numeric', 0).correct, s).toBe(false)
     }
   })
   it('reads the same number the verdict does: a mixed number, and a space for thousands', () => {
