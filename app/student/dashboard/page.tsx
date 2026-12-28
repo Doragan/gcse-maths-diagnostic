@@ -358,7 +358,7 @@ export default function StudentDashboardPage() {
                 Start practising without a test
               </button>
               <p style={{ fontSize: font.sm, color: colors.textHint, margin: 0, lineHeight: '1.5' }}>
-                The placement test takes around 5 minutes and gives Mathsense a
+                The placement test takes 5–10 minutes and gives Mathsense a
                 starting picture of your strengths and gaps. You can also skip it
                 and let your profile build up through practice.
               </p>

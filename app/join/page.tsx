@@ -83,7 +83,7 @@ const assessment = await response.json()
 
         <div style={styles.field}>
           <label style={labelStyle}>Class code</label>
-          <input
+          <input className="own-size"
             type="text"
             value={code}
             onChange={e => setCode(e.target.value.toUpperCase())}

@@ -252,7 +252,7 @@ function StudentClassesInner() {
           answers you type in ordinary practice. You can leave any time.
         </p>
         <div style={styles.row}>
-          <input
+          <input className="own-size"
             type="text"
             value={code}
             onChange={e => setCode(e.target.value.toUpperCase().slice(0, 4))}

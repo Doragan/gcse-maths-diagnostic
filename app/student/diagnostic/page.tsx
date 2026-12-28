@@ -469,14 +469,13 @@ export default function StudentDiagnosticPage() {
           </Link>
         </div>
 
-        <div style={card}>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column' as const, gap: '18px' }}>
           <div style={{ textAlign: 'center' as const }}>
             <h1 style={{ fontSize: font['2xl'], fontWeight: '800', color: colors.textPrimary, margin: '0 0 10px', letterSpacing: '-0.02em' }}>
               GCSE Maths Diagnostic
             </h1>
             <p style={{ fontSize: font.base, color: colors.textSecondary, margin: 0, lineHeight: '1.6' }}>
-              Answer {QUESTION_COUNT} questions across different topic areas. Mathsense will map
-              where you&apos;re strong and where to focus. Takes around 5 minutes.
+              {`Answer ${QUESTION_COUNT} questions across different topic areas. Mathsense will map where you’re strong and where to focus.`}
             </p>
           </div>
 
@@ -829,7 +828,7 @@ export default function StudentDiagnosticPage() {
         )}
         <div
           style={{ fontSize: font.xl, color: colors.textPrimary, lineHeight: '1.6' }}
-          dangerouslySetInnerHTML={{ __html: item.rendered.question }}
+          className="question-html" dangerouslySetInnerHTML={{ __html: item.rendered.question }}
         />
       </div>
 
@@ -920,7 +919,7 @@ export default function StudentDiagnosticPage() {
               </p>
               <div
                 style={{ fontSize: font.base, color: colors.textPrimary }}
-                dangerouslySetInnerHTML={{ __html: feedback.explanation }}
+                className="question-html" dangerouslySetInnerHTML={{ __html: feedback.explanation }}
               />
             </div>
           )}

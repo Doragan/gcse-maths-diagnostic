@@ -566,7 +566,7 @@ export default function DemoMarkingPage() {
         </div>
 
         {/* Stepper */}
-        <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 28 }}>
+        <nav style={{ display: 'flex', flexWrap: 'wrap', rowGap: 8, alignItems: 'center', justifyContent: 'center', marginBottom: 28 }}>
           {['Students', 'Enter Marks', 'Feedback'].map((l, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{
@@ -580,7 +580,7 @@ export default function DemoMarkingPage() {
                 fontSize: font.sm, fontWeight: i === step ? '700' : '500',
                 color: i === step ? colors.textPrimary : colors.textHint, marginRight: 4,
               }}>{l}</span>
-              {i < 2 && <div style={{ width: 40, height: 2, background: colors.border, margin: '0 4px', flexShrink: 0 }} />}
+              {i < 2 && <div className="wide-only" style={{ width: 40, height: 2, background: colors.border, margin: '0 4px', flexShrink: 0 }} />}
             </div>
           ))}
         </nav>
@@ -734,7 +734,7 @@ export default function DemoMarkingPage() {
             .slice(0, 6)
 
           return (
-          <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 16, gridTemplateRows: '1fr auto' }}>
+          <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: '200px minmax(0, 1fr)', gap: 16, gridTemplateRows: '1fr auto' }}>
             {/* Sidebar */}
             <aside style={{ ...cardStyle, alignSelf: 'start', position: 'sticky', top: 12, maxHeight: '85vh', overflowY: 'auto' }}>
               {/* View toggle */}
@@ -993,7 +993,7 @@ export default function DemoMarkingPage() {
                   </div>
 
                   {/* WWW / EBI */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
+                  <div className="stack-narrow" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
                     <div style={{ background: colors.successLight, borderRadius: radius.md, padding: '12px 14px', border: `1px solid ${colors.successBorder}` }}>
                       <div style={{ fontSize: font.sm, fontWeight: '700', color: colors.successText, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8, display: 'flex', gap: 5, alignItems: 'center' }}>
                         <span>✓</span> What Went Well

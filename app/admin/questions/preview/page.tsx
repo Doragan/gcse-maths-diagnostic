@@ -432,7 +432,7 @@ export default function PreviewPage() {
               <div
                 style={{ fontSize: font.base, color: colors.textSecondary, cursor: 'pointer' }}
                 onClick={() => toggleCollapse(q.id)}
-                dangerouslySetInnerHTML={{ __html: r.question }}
+                className="question-html" dangerouslySetInnerHTML={{ __html: r.question }}
               />
             )}
 
@@ -445,7 +445,7 @@ export default function PreviewPage() {
                       <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: '0 0 8px', fontWeight: '600' }}>Question:</p>
                       <div
                         style={{ fontSize: font.lg, color: colors.textPrimary }}
-                        dangerouslySetInnerHTML={{ __html: r.question }}
+                        className="question-html" dangerouslySetInnerHTML={{ __html: r.question }}
                       />
                     </div>
 
@@ -513,7 +513,7 @@ export default function PreviewPage() {
                         <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: '0 0 4px', fontWeight: '600' }}>Explanation:</p>
                         <div
                           style={{ fontSize: font.base, color: colors.textPrimary }}
-                          dangerouslySetInnerHTML={{ __html: r.explanation }}
+                          className="question-html" dangerouslySetInnerHTML={{ __html: r.explanation }}
                         />
                       </div>
                     )}

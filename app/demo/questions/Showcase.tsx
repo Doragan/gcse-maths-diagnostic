@@ -48,7 +48,7 @@ function QuestionBody({ q }: { q: ShowcaseQ }) {
       overflowX: 'auto',
     }}>
       {q.stemHtml.trim() !== '' && (
-        <div dangerouslySetInnerHTML={{ __html: q.stemHtml }} />
+        <div className="question-html" dangerouslySetInnerHTML={{ __html: q.stemHtml }} />
       )}
       {q.parts.map((p, i) => (
         <div key={i} style={{
@@ -64,7 +64,7 @@ function QuestionBody({ q }: { q: ShowcaseQ }) {
               {p.answerType !== 'numeric' && ` · ${ANSWER_TYPE_LABELS[p.answerType as PartAnswerType]?.split(' —')[0] ?? p.answerType}`}
             </span>
           </div>
-          <div dangerouslySetInnerHTML={{ __html: p.promptHtml }} />
+          <div className="question-html" dangerouslySetInnerHTML={{ __html: p.promptHtml }} />
           {p.gridSvg && (
             <div
               style={{ marginTop: 10, maxWidth: 360 }}

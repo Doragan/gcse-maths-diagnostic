@@ -272,12 +272,15 @@ export default function ClassAnalytics({ classId }: { classId: string }) {
 
           {/* ── Per-student table (rows open a drill-down) ── */}
           <div style={{ marginTop: 18, overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: font.sm, tableLayout: 'fixed', minWidth: 380 }}>
-              {/* fixed layout → even, predictable columns */}
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: font.sm, tableLayout: view === 'mastery' ? 'auto' : 'fixed', minWidth: 380 }}>
+              {/* Activity: fixed layout → even, predictable columns. Mastery has up
+                  to seven number columns, and even ones were about 34px on a phone,
+                  so the headings printed on top of one another. Sized by their
+                  headings instead, they fit a computer and scroll on a phone. */}
               <colgroup>
                 {view === 'mastery' ? (
                   <>
-                    <col style={{ width: '30%' }} />
+                    <col />
                     <col />
                     <col />
                     {liveTopics.map(t => <col key={t} />)}
@@ -298,7 +301,7 @@ export default function ClassAnalytics({ classId }: { classId: string }) {
               </colgroup>
               <thead>
                 <tr style={{ borderBottom: `2px solid ${colors.border}` }}>
-                  {sortTh('Student', 'name', { textAlign: 'left' })}
+                  {sortTh('Student', 'name', { textAlign: 'left', ...stickyName })}
                   {view === 'mastery' ? (
                     <>
                       {sortTh('Mastery', 'mastery')}
@@ -322,7 +325,7 @@ export default function ClassAnalytics({ classId }: { classId: string }) {
                     onClick={() => setSelected(s)}
                     style={{ borderBottom: `1px solid ${colors.border}`, cursor: 'pointer' }}
                   >
-                    <td style={{ ...td, textAlign: 'left', fontWeight: 500, color: colors.textPrimary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <td style={{ ...td, ...stickyName, textAlign: 'left', fontWeight: 500, color: colors.textPrimary, maxWidth: 'min(200px, 40vw)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {s.displayName}{s.yearGroup && <span style={{ color: colors.textHint, fontWeight: 400 }}> · {s.yearGroup}</span>}
                     </td>
                     {view === 'mastery' ? (
@@ -395,6 +398,9 @@ export default function ClassAnalytics({ classId }: { classId: string }) {
     </div>
   )
 }
+
+/** Keeps the student's name in view while the rest of their row scrolls. */
+const stickyName: React.CSSProperties = { position: 'sticky', left: 0, zIndex: 1, background: colors.card }
 
 const hint: React.CSSProperties = { fontSize: font.base, color: colors.textHint, margin: '8px 0 0', lineHeight: 1.6 }
 const th: React.CSSProperties = {

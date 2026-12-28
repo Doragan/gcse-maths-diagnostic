@@ -1156,7 +1156,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
             {partsPreview.stem && (
               <div
                 style={{ fontSize: font.lg, color: colors.textPrimary, marginBottom: '16px' }}
-                dangerouslySetInnerHTML={{ __html: partsPreview.stem }}
+                className="question-html" dangerouslySetInnerHTML={{ __html: partsPreview.stem }}
               />
             )}
             {partsPreview.parts.map((p, pi) => (
@@ -1166,7 +1166,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
                 </p>
                 <div
                   style={{ fontSize: font.lg, color: colors.textPrimary, marginBottom: '8px' }}
-                  dangerouslySetInnerHTML={{ __html: p.prompt }}
+                  className="question-html" dangerouslySetInnerHTML={{ __html: p.prompt }}
                 />
                 {p.grid ? (
                   <>
@@ -1239,7 +1239,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
                 {p.explanation && (
                   <div
                     style={{ fontSize: font.base, color: colors.textPrimary, marginTop: '6px' }}
-                    dangerouslySetInnerHTML={{ __html: p.explanation }}
+                    className="question-html" dangerouslySetInnerHTML={{ __html: p.explanation }}
                   />
                 )}
                 {/* Per-part grader test (scalar parts only — multi_blank shows
@@ -1285,7 +1285,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
             </p>
             <div
               style={{ fontSize: font.lg, color: colors.textPrimary, marginBottom: '12px' }}
-              dangerouslySetInnerHTML={{ __html: preview.question }}
+              className="question-html" dangerouslySetInnerHTML={{ __html: preview.question }}
             />
             <p style={{ fontSize: font.base, fontWeight: '600', margin: '0 0 4px', color: colors.textSecondary }}>
               Correct answer:
@@ -1335,7 +1335,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
                 </p>
                 <div
                   style={{ fontSize: font.base, color: colors.textPrimary }}
-                  dangerouslySetInnerHTML={{ __html: preview.explanation }}
+                  className="question-html" dangerouslySetInnerHTML={{ __html: preview.explanation }}
                 />
               </>
             )}

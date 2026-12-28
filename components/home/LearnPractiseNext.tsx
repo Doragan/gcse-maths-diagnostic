@@ -124,7 +124,7 @@ export default function LearnPractiseNext({ example, learn: LEARN }: {
               <div style={{ border: `1px solid ${colors.border}`, borderRadius: radius.md, padding: '12px', background: colors.cardAlt, marginTop: 'auto' }}>
                 <div
                   style={{ fontSize: font.base, color: colors.textPrimary, lineHeight: '1.6' }}
-                  dangerouslySetInnerHTML={{ __html: example.questionHtml }}
+                  className="question-html" dangerouslySetInnerHTML={{ __html: example.questionHtml }}
                 />
                 <p style={{ fontSize: font.sm, color: colors.textSecondary, margin: '10px 0 6px' }}>
                   {'Someone answers '}

@@ -174,7 +174,7 @@ function DemoQuestion({ initialPool, initialQuestion }: {
             {/* Question (rendered HTML from the engine) */}
             <div
               style={{ fontSize: font.lg, color: colors.textPrimary, margin: '0 0 22px', lineHeight: '1.65' }}
-              dangerouslySetInnerHTML={{ __html: current.questionHtml }}
+              className="question-html" dangerouslySetInnerHTML={{ __html: current.questionHtml }}
             />
 
             {/* Answer input */}
@@ -265,7 +265,7 @@ function DemoQuestion({ initialPool, initialQuestion }: {
                     </p>
                     <div
                       style={{ fontSize: font.base, color: colors.textPrimary, lineHeight: 1.6 }}
-                      dangerouslySetInnerHTML={{ __html: result.explanation }}
+                      className="question-html" dangerouslySetInnerHTML={{ __html: result.explanation }}
                     />
                   </div>
                 )}
