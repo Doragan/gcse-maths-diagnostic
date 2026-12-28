@@ -221,12 +221,15 @@ export function readRule(raw: string): ReadRule | null {
   // the one after it ("100 × 10 = 1000" multiplies by 10, not 100).
   const OPS: readonly [Op, RegExp][] = [
     ['×', /×|\*|\btimes\b|\bmultipl|\bproduct\b|\bdoubl|\btripl|\btrebl|\bquadrupl/],
-    ['÷', /÷|\bdivid|\bsplit|\bshare|(?<!\b(?:in|into) )\bhalv/],
+    ['÷', /÷|\bdivid|\bsplit|\bshare|\bhalv/],
     ['+', /\+|\badd|\bplus\b|\bincreas/],
     // "take" alone is not a minus: "take the number and times it by 10".
     ['−', /\bminus\b|\bsubtract|\btake (away|off)\b|\btakeaway\b|\bdecreas|\bdeduct|(^|\s)-\s*\d/],
   ]
-  const found = OPS.map(([op, re]) => ({ op, at: re.exec(t) })).filter(f => f.at !== null)
+  // "in halves" says what the pieces are, not what to do. Blanked out at the same
+  // length, so the positions still fit t. (Not a lookbehind: see noLookbehind.test.ts.)
+  const said = t.replace(/\b(in|into) halv/g, '$1 ____')
+  const found = OPS.map(([op, re]) => ({ op, at: re.exec(said) })).filter(f => f.at !== null)
   const scaling = found.filter(f => f.op === '×' || f.op === '÷')
 
   // The shortcut — unless a calculation that does it is written too ("× 10
