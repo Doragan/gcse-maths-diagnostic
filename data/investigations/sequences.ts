@@ -53,9 +53,9 @@ const Q_WHICH = '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const list = (xs: readonly (number | string)[]) => xs.map(x => (typeof x === 'number' ? fmt(x) : x)).join(', ')
+export const list = (xs: readonly (number | string)[]) => xs.map(x => (typeof x === 'number' ? fmt(x) : x)).join(', ')
 
-const GAP = '□'
+export const GAP = '□'
 
 
 /** Named wrong numbers that are neither the answer nor each other. */
@@ -64,7 +64,7 @@ function named(answer: number, all: readonly NamedWrong<number>[]): NamedWrong<n
 }
 
 /** A box for a number: "before [answer] after". */
-function typed(before: string, answer: number, after: string, move: string, wrong: readonly NamedWrong<number>[], nudge?: string): SolveStep {
+export function typed(before: string, answer: number, after: string, move: string, wrong: readonly NamedWrong<number>[], nudge?: string): SolveStep {
   return {
     move,
     line: `${before}${fmt(answer)}${after}`,
@@ -73,7 +73,7 @@ function typed(before: string, answer: number, after: string, move: string, wron
 }
 
 /** The same traps for a prediction's typed answer. */
-const traps = (answer: number, all: readonly { value: number; response: string }[]): TypedPart['traps'] =>
+export const traps = (answer: number, all: readonly { value: number; response: string }[]): TypedPart['traps'] =>
   all.filter((w, k) => w.value !== answer && all.findIndex(o => o.value === w.value) === k)
 
 // ─── Section 1: finding the rule ─────────────────────────────────────────────
@@ -962,6 +962,7 @@ function stagePattern(p: Params): Stage {
 
   return {
     title: 'Pattern 10 without drawing',
+    links: [{ text: 'The nth term lesson', skillId: 'finding_the_nth_term' }],
     intro: 'So far you have gone from one term to the next. This section jumps a long way ahead in one go.',
     ask: 'Ten stepping stones are in a row. You are standing on the first one. How many jumps does it take to get to stone 10?',
     axes: { x: row.x, y: row.y },
@@ -1007,7 +1008,7 @@ function stagePattern(p: Params): Stage {
         },
       ],
       because: 'You have the first term before you take any steps. So the 10th term is 9 steps on, the 50th is 49 steps on, and so on, as long as every '
-        + 'step is the same size.',
+        + 'step is the same size. The nth term lesson turns this into a rule for any term.',
     },
     check: [{
       questionId: Q_PATTERN,
