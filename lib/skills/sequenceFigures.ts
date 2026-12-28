@@ -15,6 +15,8 @@ import { fitLabel } from './investigationFigures'
 //                  together as a square.
 //   stones         ten stepping stones in a row.
 //   patterns       Patterns 1 to 3 of a dot pattern; patternTen, its tenth.
+//   lineUp         places, a times table and the terms, one under the other:
+//                  the nth term lesson's picture.
 //
 // What is new in a picture is FILLED and what was there before is hollow, so
 // nothing depends on colour. Triangles are drawn against a straight side, as
@@ -101,6 +103,41 @@ export function pairRow(terms: readonly string[], first: number): RenderedGrid {
     ],
     [...terms.map((text, k) => ({ x: at(k), y: 1.2, text })), { x: mid, y: 1.2, text: '+' }],
     `The sequence ${terms.join(', ')}: ${terms[first]} and ${terms[first + 1]} are added to give ${terms[first + 2]}.`,
+  )
+}
+
+/** One row of `lineUp`: its name on the left, then a value for each place. */
+export type LineUpRow = { name: string; values: readonly string[] }
+
+/**
+ * Rows lined up by place, the places themselves on top with a line under them.
+ * `change` is written beside an arrow from the last row but one to the last,
+ * in every column: what takes the times table to the sequence.
+ */
+export function lineUp(rows: readonly LineUpRow[], change?: string): RenderedGrid {
+  if (rows.some(r => r.values.length !== rows[0].values.length)) throw new Error('every row needs a value for each place')
+  const at = (k: number) => 1.1 + 1.95 * k
+  const rowGap = 1.25
+  const y = (r: number) => 0.1 + rowGap * (rows.length - 1 - r)
+  const last = rows.length - 1
+  return plain(
+    WIDTH,
+    Math.ceil(y(0) + 0.4),
+    [
+      `<path d="M -1.2 ${r4(y(0) - 0.35)} H ${r4(at(rows[0].values.length - 1) + 0.6)}" ${LINE} stroke-opacity="0.5" fill="none"/>`,
+      ...(change === undefined ? [] : rows[0].values.flatMap((_, k) => [
+        `<path d="M ${r4(at(k))} ${r4(y(last - 1) - 0.25)} V ${r4(y(last) + 0.75)}" ${LINE} fill="none"/>`,
+        head(at(k), y(last) + 0.55),
+      ])),
+    ],
+    [
+      ...rows.flatMap((row, r) => [
+        { x: -0.8, y: y(r), text: row.name },
+        ...row.values.map((text, k) => ({ x: at(k), y: y(r), text })),
+      ]),
+      ...(change === undefined ? [] : rows[0].values.map((_, k) => ({ x: at(k) + 0.75, y: y(last) + 0.62, text: change }))),
+    ],
+    `${rows.map(r => `${r.name}: ${r.values.join(', ')}`).join('. ')}.${change === undefined ? '' : ` Each number in the last row is the one above it ${change}.`}`,
   )
 }
 
