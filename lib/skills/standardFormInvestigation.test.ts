@@ -515,6 +515,11 @@ describe('the pictures', () => {
   })
 })
 
+it('is no longer under construction, and every section closes with a question', () => {
+  expect(inv.underConstruction).toBeUndefined()
+  for (let k = 0; k < 5; k++) for (const s of stages(k)) expect(s.check?.length ?? 0).toBeGreaterThan(0)
+})
+
 it('has no boxes to try numbers in: every section asks for a decision or an answer', () => {
   for (let k = 0; k < 5; k++) for (const s of stages(k)) expect(s.control).toBeUndefined()
 })
