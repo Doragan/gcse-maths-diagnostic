@@ -16,6 +16,8 @@ import { CALCULATOR_FILTER_LABELS, calculatorValuesFor, type CalculatorFilter } 
 import { getCalculatorFilter, setCalculatorFilter, calculatorFiltersFor } from '../../lib/questions/calculatorPreference'
 import { peekStop, type PacePeek } from '../../lib/track/paceClient'
 import { trackEvent } from '../../lib/analytics'
+import { setPracticePool, startingTier } from '../../lib/skills/tierPreference'
+import { practiceStartingPoint } from '../../lib/practice/startingPoint'
 
 import {
   colors, font, radius,
@@ -53,6 +55,10 @@ export default function PracticePage() {
   const fail = useErrorPage()
   const [startError, setStartError] = useState(false)
   const router = useRouter()
+  // Set from the student's saved level once their profile has loaded: Higher
+  // opens on 'both', the whole Higher course (see getSkillIds). Changing it here
+  // does not change a level they have saved: 'both' is not a level, and a Higher
+  // student may just want some Foundation practice.
   const [tier, setTier] = useState<Tier>('foundation')
   // Defaults to Mixed (matches getCalculatorFilter()'s own SSR fallback) and
   // is corrected from localStorage in the effect below. Reading localStorage
@@ -107,36 +113,18 @@ export default function PracticePage() {
       // on first load). null = resolved-but-anonymous.
       primeStudentIdCache(p?.id ?? null)
 
-      //   /practice?focus=gaps → the placement test's gaps (any signed-in student)
-      // Tier 'both' for the same reason as the paid deep links below: a gap can
-      // sit in either tier.
-      if (p && typeof window !== 'undefined'
-        && new URLSearchParams(window.location.search).get('focus') === 'gaps') {
-        setTier('both')
-        setGapSession(true)
-      }
-
-      // Deep links: pre-select a focus target.
-      //   /practice?skillId=<id>   → drill that skill: anyone, signed out
-      //                              included. Free students go at the
-      //                              track's daily pace (docs/audit/35, D7),
-      //                              checked in startPractice.
-      //   /practice?focus=weakspots → weak-spot blitz (paid only)
-      // Tier is forced to 'both' so the target is guaranteed to be in the pool
-      // regardless of which tier it belongs to.
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search)
-        const skillId = params.get('skillId')
-        const focus = params.get('focus')
-        if (skillId) {
-          setTier('both')
-          setFocusMode('skill')
-          setFocusSkillId(skillId)
-        } else if (focus === 'weakspots' && p && isPaidStudent(p)) {
-          setTier('both')
-          setFocusMode('weakspots')
-        }
-      }
+      // The student's own course, or whatever a deep link asked for. Read here because
+      // getStudentProfile has just put the account's course into this browser;
+      // the level buttons are not on screen until now, so no choice is lost.
+      const start = practiceStartingPoint(
+        window.location.search,
+        { signedIn: !!p, paid: !!p && isPaidStudent(p) },
+        startingTier(),
+      )
+      setTier(start.tier)
+      setGapSession(start.gapSession)
+      if (start.focus) setFocusMode(start.focus.mode)
+      if (start.focus?.mode === 'skill') setFocusSkillId(start.focus.skillId)
     }).catch(fail)
   }, [fail])
 
@@ -227,7 +215,7 @@ export default function PracticePage() {
 
   async function startPractice() {
     setStartError(false)
-    sessionStorage.setItem('practice_tier', tier)
+    setPracticePool(tier)
     // Clear any focus from a previous session; re-set below only if a focus
     // mode actually resolves a target. This is what keeps "Next question"
     // on-target for the whole session (read in the question page).
