@@ -7,6 +7,7 @@ import {
   card as cardStyle, primaryButton, secondaryButton, inputStyle, errorBox,
   pageTitle, sectionTitle,
 } from '@/lib/styles'
+import { QuestionHeading, QuestionSkillLine } from '@/components/marking/QuestionHeading'
 import { topicColourFor } from '@/lib/demoTopicColours'
 import { AQA_8300_3F_NOV24 as PAPER } from '@/lib/demoPapers/aqa-8300-3f-nov24'
 import type { PaperChallengeQuestion as ChallengeQuestion } from '@/lib/demoPapers'
@@ -390,6 +391,7 @@ function StarterSheet({ students, marks, onClose }: {
 // ═══════════════════════════════════════════════════════════════════════════
 export default function DemoMarkingPage() {
   const [step, setStep] = useState(0)
+  const [skillFor, setSkillFor] = useState<string | null>(null)
   const [studentInput, setStudentInput] = useState('')
   const [students, setStudents] = useState<string[]>([])
   const [marks, setMarks] = useState<Record<string, StudentMarks>>({})
@@ -637,8 +639,9 @@ export default function DemoMarkingPage() {
           <div style={cardStyle}>
             <h2 style={{ ...sectionTitle, marginBottom: 4 }}>Enter Marks</h2>
             <p style={{ fontSize: font.base, color: colors.textSecondary, margin: '0 0 12px', lineHeight: 1.5 }}>
-              Hover column headers for skill info. Columns coloured by topic.
+              Columns coloured by topic.
             </p>
+            <QuestionSkillLine question={PAPER.questions.find(q => q.id === skillFor)} />
             <div style={{ display: 'flex', gap: 14, marginBottom: 12, flexWrap: 'wrap' }}>
               {TOPICS.map(tp => (
                 <div key={tp.id} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: font.sm }}>
@@ -654,9 +657,9 @@ export default function DemoMarkingPage() {
                     <th style={{ ...thStyle, position: 'sticky', left: 0, zIndex: 2, minWidth: 130, background: colors.cardAlt }}>Student</th>
                     {PAPER.questions.map(q => (
                       <th key={q.id} style={{ ...thStyle, background: topicBg[q.topic], borderBottomColor: topicBorder[q.topic] }}
-                          title={`${q.desc} [${q.skill}] — ${topicMap[q.topic].label}`}>
-                        <div style={{ fontWeight: '700', fontSize: font.sm, color: topicMap[q.topic].colour }}>{q.label}</div>
-                        <div style={{ fontSize: '9px', color: colors.textHint, fontWeight: '500' }}>/{q.marks}</div>
+                          title={`${q.skill} — ${topicMap[q.topic].label}`}>
+                        <QuestionHeading question={q} colour={topicMap[q.topic].colour} selected={skillFor === q.id}
+                          onSelect={() => setSkillFor(skillFor === q.id ? null : q.id)} />
                       </th>
                     ))}
                     <th style={thStyle}>
@@ -849,7 +852,7 @@ export default function DemoMarkingPage() {
                   <div style={{ marginBottom: 24 }}>
                     <h3 style={{ ...sectionTitle, marginBottom: 4 }}>Question-by-Question Breakdown</h3>
                     <p style={{ fontSize: font.base, color: colors.textSecondary, margin: '0 0 12px' }}>
-                      Class success rate per question. Hover for skill details.
+                      Class success rate per question.
                     </p>
                     <div style={{ overflowX: 'auto', borderRadius: radius.md, border: `1px solid ${colors.border}` }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: font.sm }}>
@@ -873,12 +876,14 @@ export default function DemoMarkingPage() {
                             const avgPct = q.marks ? Math.round(avgMark / q.marks * 100) : 0
                             const tp = topicMap[q.topic]
                             return (
-                              <tr key={q.id} title={q.desc}>
+                              <tr key={q.id}>
                                 <td style={{ ...tdStyle, textAlign: 'left', paddingLeft: 10, fontWeight: '600' }}>{q.label}</td>
                                 <td style={{ ...tdStyle }}>
                                   <span style={{ fontSize: font.sm, fontWeight: '600', color: tp.colour }}>{tp.label}</span>
                                 </td>
-                                <td style={{ ...tdStyle, color: colors.textSecondary }}>{q.skill}</td>
+                                <td style={{ ...tdStyle, color: colors.textSecondary }}>
+                                  {q.skill}
+                                </td>
                                 <td style={{ ...tdStyle, fontWeight: '600' }}>/{q.marks}</td>
                                 <td style={{ ...tdStyle, fontWeight: '600', color: bandColour(Math.round(avgMark), q.marks) }}>
                                   {avgMark.toFixed(1)}

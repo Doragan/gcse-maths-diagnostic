@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import TableSwipeHint from '../practice/TableSwipeHint'
 import { supabase } from '../../lib/supabase'
 import { getSession } from '../../lib/auth'
 import { candidateOf, type CalculatorMode, type AssembledExam } from '../../lib/exam/assembler'
@@ -544,6 +545,7 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
           </div>
           {item.imageUrl && <img src={item.imageUrl} alt="Question diagram" style={{ maxWidth: '100%', borderRadius: radius.md, marginBottom: 10, display: 'block' }} />}
           <div style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: 1.6 }} className="question-html" dangerouslySetInnerHTML={{ __html: item.headerHtml }} />
+          <TableSwipeHint />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
             {item.units.map(u => (
               <div key={u.key}>

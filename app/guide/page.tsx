@@ -423,7 +423,7 @@ export default function GuidePage() {
         <Step n={1}><strong>Choose the paper.</strong> 66 of them — AQA, Edexcel and OCR, both tiers, back to 2023.</Step>
         <Step n={2}><strong>Leave “They sat the whole paper” ticked</strong>, unless they only did part of it.</Step>
         <Step n={3}><strong>Paste your student names</strong>, one per line, then <strong>Add these students</strong>.</Step>
-        <Step n={4}><strong>Type the marks in.</strong> Hover a question number to see which skill it tests.</Step>
+        <Step n={4}><strong>Type the marks in.</strong> Tap or click a question number to see which skill it tests.</Step>
         <Step n={5}><strong>Watch “The class so far” build as you type.</strong> Nothing to press.</Step>
         <Step n={6}><strong>Press “Get feedback sheets”</strong> for a PDF, one sheet per student.</Step>
 

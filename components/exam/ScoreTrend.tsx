@@ -56,7 +56,7 @@ export default function ScoreTrend({ trend }: { trend: ScoreTrend }) {
         </span>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 480, display: 'block', marginTop: 4 }} aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart-svg" style={{ width: '100%', maxWidth: 480, display: 'block', marginTop: 4, '--chart-w': W } as React.CSSProperties} aria-hidden="true">
         {/* 0 / 50 / 100 gridlines — a fixed scale, so movement is honest */}
         {[0, 50, 100].map(v => (
           <g key={v}>

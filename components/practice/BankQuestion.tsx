@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import TableSwipeHint from './TableSwipeHint'
 import { supabase } from '../../lib/supabase'
 import {
   renderQuestion, type Parameters, type RenderedQuestion, type TrapTemplate,
@@ -239,6 +240,7 @@ export default function BankQuestion({
     <div style={styles.wrap}>
       {calculatorLabel && <p style={styles.calculator}>{calculatorLabel}</p>}
       <div style={styles.prompt} className="question-html" dangerouslySetInnerHTML={{ __html: rendered.question }} />
+      <TableSwipeHint />
 
       {options && (
         // Chosen, not typed: the click is the answer, marked as the practice

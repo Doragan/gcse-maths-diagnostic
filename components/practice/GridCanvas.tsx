@@ -400,6 +400,7 @@ export default function GridCanvas({
       )}
       <svg
         ref={svgRef}
+        className="grid-canvas"
         viewBox={`0 0 ${geo.W} ${geo.H}`}
         width="100%"
         role="img"

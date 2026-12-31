@@ -1060,7 +1060,10 @@ const styles: Record<string, React.CSSProperties> = {
   drillButton: {
     fontSize: '12px',
     lineHeight: 1,
-    padding: '5px 8px',
+    // 44px is the smallest comfortable tap. The margin stops it making rows taller.
+    width: 44,
+    height: 44,
+    margin: '-6px -4px -6px 0',
     borderRadius: radius.sm,
     border: `1px solid ${colors.border}`,
     background: colors.card,
