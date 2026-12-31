@@ -239,10 +239,10 @@ function stageRule(p: Params): Stage {
     },
     blocks: [more, falling, hole],
     conclude: {
-      sentence: ['To find the rule, look for ', '. Check that it works for ', '.'],
+      sentence: ['To find the rule, look for what you need to ', ' each term to turn it into the next. Check that it works for ', '.'],
       slots: [
         {
-          options: ['what takes each term to the next', 'how much the terms go up by'],
+          options: ['do to', 'add to'],
           correct: 0,
           diagnosis: ['', `Not every sequence adds. ${list(doubling)} multiplies by 2, and ${list(down)} goes down.`],
           misconception: ['', ''],
