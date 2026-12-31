@@ -9,6 +9,7 @@ import {
 } from '@/lib/styles'
 import { topicColourFor } from '@/lib/demoTopicColours'
 import { AQA_8300_3F_NOV24 as PAPER } from '@/lib/demoPapers/aqa-8300-3f-nov24'
+import { questionTooltip } from '@/lib/demoPapers/tooltip'
 import type { PaperChallengeQuestion as ChallengeQuestion } from '@/lib/demoPapers'
 
 // ─── Topics ─────────────────────────────────────────────────────────────────
@@ -654,7 +655,7 @@ export default function DemoMarkingPage() {
                     <th style={{ ...thStyle, position: 'sticky', left: 0, zIndex: 2, minWidth: 130, background: colors.cardAlt }}>Student</th>
                     {PAPER.questions.map(q => (
                       <th key={q.id} style={{ ...thStyle, background: topicBg[q.topic], borderBottomColor: topicBorder[q.topic] }}
-                          title={`${q.desc} [${q.skill}] — ${topicMap[q.topic].label}`}>
+                          title={`${questionTooltip(q)} — ${topicMap[q.topic].label}`}>
                         <div style={{ fontWeight: '700', fontSize: font.sm, color: topicMap[q.topic].colour }}>{q.label}</div>
                         <div style={{ fontSize: '9px', color: colors.textHint, fontWeight: '500' }}>/{q.marks}</div>
                       </th>
@@ -834,7 +835,7 @@ export default function DemoMarkingPage() {
                               <div style={{ fontSize: font.md, fontWeight: '600', color: colors.textPrimary }}>
                                 Q{q.label} — {q.skill}
                               </div>
-                              <div style={{ fontSize: font.sm, color: colors.textSecondary }}>{q.desc} · {topicMap[q.topic].label}</div>
+                              <div style={{ fontSize: font.sm, color: colors.textSecondary }}>{[q.desc, topicMap[q.topic].label].filter(Boolean).join(' · ')}</div>
                             </div>
                             <div style={{ fontSize: font.sm, color: colors.dangerText, fontWeight: '600', flexShrink: 0 }}>
                               {q.failCount}/{students.length} students
@@ -873,7 +874,7 @@ export default function DemoMarkingPage() {
                             const avgPct = q.marks ? Math.round(avgMark / q.marks * 100) : 0
                             const tp = topicMap[q.topic]
                             return (
-                              <tr key={q.id} title={q.desc}>
+                              <tr key={q.id} title={questionTooltip(q)}>
                                 <td style={{ ...tdStyle, textAlign: 'left', paddingLeft: 10, fontWeight: '600' }}>{q.label}</td>
                                 <td style={{ ...tdStyle }}>
                                   <span style={{ fontSize: font.sm, fontWeight: '600', color: tp.colour }}>{tp.label}</span>

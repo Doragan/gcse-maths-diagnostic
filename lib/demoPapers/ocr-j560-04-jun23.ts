@@ -15,8 +15,8 @@ import type { PaperConfig } from './types'
  * skill breakdown, and the WWW/EBI prose. Fill either object in to turn those
  * sections back on; nothing else needs to change.
  *
- * `desc` is the audit's own note about what each question asks for, not the
- * question text.
+ * `desc` is the audit's own description of each question, not the question text.
+ * `note` is the audit's remark to us about marking it, and is never shown.
  *
  * KNOWN GAPS in this paper, carried here so they survive regeneration:
  *   • item 13(b) is untagged by design — filed under Algebra, contributing 1 mark(s) with no skill evidence. Check coding_notes says why.
@@ -57,7 +57,7 @@ export const OCR_J560_04_JUN23: PaperConfig = {
     { id: '12a',   label: '12(a)',   marks: 1,  topic: 'algebra',  skill: 'Function Machines',                                                                       skillIds: ['function_machines'], kind: 'mastery', visual: false, desc: 'algebraic output of a two-step function machine' },
     { id: '12b',   label: '12(b)',   marks: 5,  topic: 'algebra',  skill: 'Composite Functions + Solving Linear Equations',                                          skillIds: ['composite_functions', 'solving_linear_equations'], kind: 'exam', visual: false, desc: 'the input making a composite of two machines equal a given algebraic output' },
     { id: '13a',   label: '13(a)',   marks: 1,  topic: 'algebra',  skill: 'Algebraic Fractions',                                                                     skillIds: ['algebraic_fractions'], kind: 'mastery', visual: false, desc: 'identify the error in the numerators when two algebraic fractions are combined' },
-    { id: '13b',   label: '13(b)',   marks: 1,  topic: 'algebra',  skill: 'Untagged',                                                                                skillIds: [], kind: 'mastery', visual: false, desc: 'DISCOUNTED by OCR — all candidates awarded the mark; the item was a \'spot the error\' on a quadratic formula substitution' },
+    { id: '13b',   label: '13(b)',   marks: 1,  topic: 'algebra',  skill: 'Untagged',                                                                                skillIds: [], kind: 'mastery', visual: false, desc: '', note: 'DISCOUNTED by OCR — all candidates awarded the mark; the item was a \'spot the error\' on a quadratic formula substitution' },
     { id: '14',    label: '14',      marks: 5,  topic: 'probdata', skill: 'Counting Without Listing + Calculating Simple Probability',                               skillIds: ['counting_without_listing', 'calculating_simple_probability'], kind: 'exam', visual: false, desc: 'proportion of all combinations across three option blocks that include at least one of a flagged subset' },
     { id: '15',    label: '15',      marks: 3,  topic: 'ratio',    skill: 'Proportion with Powers + Inverse Proportion',                                             skillIds: ['proportion_with_powers', 'inverse_proportion'], kind: 'exam', visual: false, desc: 'value of a variable inversely proportional to a square root, from one given pair' },
     { id: '16a',   label: '16(a)',   marks: 2,  topic: 'probdata', skill: 'Tree Diagrams',                                                                           skillIds: ['tree_diagrams'], kind: 'mastery', visual: true, desc: 'complete a two-stage tree where the second stage\'s probabilities depend on the first outcome' },

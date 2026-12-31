@@ -7,6 +7,7 @@ import { getSession, requireTeacher } from '../../../../../lib/auth'
 import { supabase } from '../../../../../lib/supabase'
 import { getClassMembers, type ClassMember } from '../../../../../lib/classes'
 import { PAPERS, DEFAULT_PAPER_ID } from '../../../../../lib/demoPapers'
+import { questionTooltip } from '../../../../../lib/demoPapers/tooltip'
 import { topicColourFor } from '../../../../../lib/demoTopicColours'
 import { marksTotal, type ItemMarks } from '../../../../../lib/papers/sittingMarks'
 import { buildClassEvidence } from '../../../../../lib/papers/feedbackEvidence'
@@ -363,7 +364,7 @@ export default function ClassPapersPage() {
                         const c = topicColourFor(paper.topics.find(t => t.id === q.topic)?.label ?? '')
                         return (
                           <th key={q.id} style={{ ...thStyle, background: c.bg, borderBottomColor: c.border }}
-                              title={`${q.desc} — ${q.skill}`}>
+                              title={questionTooltip(q)}>
                             <div style={{ fontWeight: '700', color: c.fg }}>{q.label}</div>
                             <div style={{ fontSize: '9px', color: colors.textHint }}>/{q.marks}</div>
                           </th>

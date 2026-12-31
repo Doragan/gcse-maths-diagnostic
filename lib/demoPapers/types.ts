@@ -56,8 +56,17 @@ export type PaperQuestion = {
    * it touched.
    */
   kind: 'mastery' | 'exam'
-  /** One-line description shown as a tooltip and in the CSV template. */
+  /**
+   * One-line description of the question, shown to teachers. Empty when there
+   * is none, and then the skill is shown on its own.
+   */
   desc: string
+  /**
+   * The audit's remark to us about marking the item, or about what the app
+   * cannot do ("fraction answer needs equivalence checker"). NEVER shown to
+   * anyone: see internalNote.ts.
+   */
+  note?: string
   /**
    * True for a question the marking tool cannot generate a retry/starter-sheet
    * version of (it depends on a diagram in the original paper — a chart to
