@@ -7,11 +7,13 @@ import type { CSSProperties, ReactNode } from 'react'
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The three pieces of markup investigation prose gets:
+ * The four pieces of markup investigation prose gets:
  *
  *   *word*     italics
  *   {P/100}    a stacked fraction, P over 100
  *   27^{⅔}     a power a superscript character cannot write, raised (2026-12-03)
+ *   □          a number still to find, drawn as a box: the character itself
+ *              comes out tiny in the page's font (review, 2026-12-31)
  *
  * Authored strings are plain text everywhere else, and should stay that way —
  * HTML in a data file is a door nobody needs open. But the copy sometimes has
@@ -20,7 +22,7 @@ import type { CSSProperties, ReactNode } from 'react'
  * is applied to select options or table cells, which cannot hold markup; a test
  * keeps both out of those, and fails on a brace that is not a fraction.
  */
-const MARKUP = /\^\{([^{}]+)\}|\*([^*]+)\*|\{([^{}/]+)\/([^{}/]+)\}/g
+const MARKUP = /\^\{([^{}]+)\}|\*([^*]+)\*|\{([^{}/]+)\/([^{}/]+)\}|□/g
 
 /** What stays on the same line as a superscript: the number or letter it is a power of. */
 const SUP_BASE = /\(?[^\s(]*\)?$/
@@ -53,6 +55,12 @@ export function prose(text: string, letters?: string): ReactNode {
     } else if (m[2] !== undefined) {
       plain(before, last)
       out.push(<em key={at}>{m[2]}</em>)
+    } else if (m[0] === '□') {
+      // The comma after it stays on its line.
+      const trail = text.slice(end).match(GLUE_AFTER)?.[0] ?? ''
+      plain(before, last)
+      out.push(<span key={at} style={s.nowrap}><span style={s.blank} role="img" aria-label="missing number" />{trail}</span>)
+      end += trail.length
     } else {
       const lead = before.match(GLUE_BEFORE)?.[0] ?? ''
       const trail = text.slice(end).match(GLUE_AFTER)?.[0] ?? ''
@@ -118,6 +126,11 @@ const s: Record<string, CSSProperties> = {
   fracNum: { borderBottom: '1px solid currentColor', padding: '0 4px', textAlign: 'center' },
   fracDen: { padding: '0 4px', textAlign: 'center' },
   nowrap: { whiteSpace: 'nowrap' },
+  /** A number still to find: a box the height of the digits beside it, a little over. */
+  blank: {
+    display: 'inline-block', boxSizing: 'border-box', width: '1.05em', height: '1.15em',
+    border: '1.5px solid currentColor', verticalAlign: '-0.22em', margin: '0 1px',
+  },
   /**
    * A power written with ^{…}, raised. Larger than a superscript digit: what
    * goes in it is mostly a fraction character, ½ or ⅔, already small, and at
