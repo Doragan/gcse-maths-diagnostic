@@ -45,6 +45,8 @@ export const Q_PATTERN = 'a76c8133-46b1-4106-8fae-46f20c829b86'
 export const Q_LETTERS = '1ddb8166-97f6-41cf-9bdb-c74cec50be73'
 /** Five game levels in a sequence, two of them known, and their total (d4, DRAFT — H): the handover. */
 export const Q_GAME = '2db09f6d-e181-4d17-ab73-a9fb7fc87731'
+/** Counters for the next two triangle patterns, from a picture of the ones before (d3, DRAFT). */
+export const Q_COUNTERS = 'dcfbc5d5-b54e-48e7-a172-8141260db7c6'
 
 /** Find an expression for the nth term (d3, published): the next lesson's. */
 const Q_NTH = 'b843c912-a69f-4460-bc09-a2921bc3b241'
@@ -1045,6 +1047,8 @@ export const sequencesInvestigation: Investigation = {
   questionSections: {
     // Levels 2 and 5 are known: how many steps between them, and what each is worth.
     [Q_GAME]: 5,
+    // The next two triangular numbers, added.
+    [Q_COUNTERS]: 4,
     // Counting steps from the first term, read backwards. Its own working uses the nth term.
     [Q_WHICH]: 5,
     // The nth term is the next lesson's, not this one's.
