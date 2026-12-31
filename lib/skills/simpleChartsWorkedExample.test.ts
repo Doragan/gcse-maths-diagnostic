@@ -402,7 +402,7 @@ describe('simple charts: the wrong answers', () => {
     for (const { b } of blocks) {
       if (b.kind !== 'solve') continue
       for (const s of b.steps) {
-        if (!s.ask || s.ask.kind === 'choose') continue
+        if (!s.ask || s.ask.kind === 'choose' || s.ask.kind === 'rule') continue
         const answer = s.ask.kind === 'draw' ? barHeight(s.ask) : typedAsk(s).answer
         const said = [s.move, ...(s.ask.wrong ?? []).map(w => w.why)]
         for (const t of said) if (mentions(t, answer)) problems.push(`${b.label}, ${answer}: "${t}"`)

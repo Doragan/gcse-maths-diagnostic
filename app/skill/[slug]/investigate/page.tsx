@@ -682,6 +682,16 @@ export default function InvestigatePage() {
                   {predict && ready && (<>
                   <p style={styles.phase}>{step.predict} · Predict</p>
                   <p style={styles.prompt}>{prose(predict.prompt)}</p>
+                  {predict.given && (
+                    <dl style={styles.given}>
+                      {predict.given.map(g => (
+                        <div key={g.name} style={styles.givenRow}>
+                          <dt style={styles.givenName}>{g.name}</dt>
+                          <dd style={styles.givenValue}>{prose(g.value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
 
                   {predict.on.kind === 'grid' && !st.predicted && (
                     <>
@@ -1681,6 +1691,14 @@ const styles: Record<string, React.CSSProperties> = {
     color: colors.primary, margin: '4px 0 0',
   },
   prompt: { fontSize: font.base, color: colors.textPrimary, margin: 0 },
+  /** What a question gives, set out a line each: the names in a column, the values beside them. */
+  given: {
+    margin: 0, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px',
+    border: `1px solid ${colors.border}`, borderRadius: radius.sm, background: colors.card,
+  },
+  givenRow: { display: 'flex', gap: '12px', alignItems: 'baseline' },
+  givenName: { flex: '0 0 84px', fontSize: font.base, color: colors.textSecondary },
+  givenValue: { margin: 0, fontSize: font.lg, fontWeight: 700, color: colors.textPrimary },
   hint: { fontSize: font.sm, color: colors.textHint, margin: 0 },
   error: { fontSize: font.sm, color: colors.warningText, margin: 0 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },

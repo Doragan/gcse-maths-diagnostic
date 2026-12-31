@@ -4,6 +4,7 @@ import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { typedResponse, typedSum } from './investigation'
 import { clockReply } from './clockTime'
 import { groupedNumber, standardFormReply } from './standardForm'
+import { ruleReply } from './typedRule'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Marking what was typed at a solution's 'type' step — a number, or an
@@ -118,6 +119,7 @@ export function expressionReply(ask: TypeExpressionAsk, move: string, typed: str
  */
 export function typedReply(step: SolveStep, raw: string): TypedReply | null {
   const typed = raw.trim()
+  if (step.ask?.kind === 'rule') return typed === '' ? null : ruleReply(step.ask, typed)
   if (step.ask?.kind !== 'type' || typed === '') return null
   if (step.ask.expression) return expressionReply(step.ask, step.move, typed)
   if (step.ask.clock) return clockReply(step.ask, step.move, typed)
