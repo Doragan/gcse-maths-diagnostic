@@ -328,7 +328,7 @@ function MasteryChart({ history, width = 600, height = 220 }: { history: Mastery
   const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padT + innerH} L ${coords[0].x} ${padT + innerH} Z`
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width: '100%', height: 'auto' }}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="chart-svg" style={{ display: 'block', width: '100%', height: 'auto', '--chart-w': width } as React.CSSProperties}>
       <defs>
         <linearGradient id="mastery-gradient" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={colors.primary} stopOpacity="0.15" />

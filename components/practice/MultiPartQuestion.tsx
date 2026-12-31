@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
+import TableSwipeHint from './TableSwipeHint'
 import { supabase } from '../../lib/supabase'
 import { skillsById } from '../../lib/skills/skillGraph'
 import { renderMultiPartQuestion } from '../../lib/questions/paramEngine'
@@ -490,11 +491,14 @@ export default function MultiPartQuestion({
             />
           )}
           {rendered.stem && (
-            <div
-              ref={stemRef}
-              className="question-html"
-              style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: '1.6' }}
-            />
+            <>
+              <div
+                ref={stemRef}
+                className="question-html"
+                style={{ fontSize: font.lg, color: colors.textPrimary, lineHeight: '1.6' }}
+              />
+              <TableSwipeHint />
+            </>
           )}
         </div>
       )}

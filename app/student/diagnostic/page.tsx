@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import TableSwipeHint from '../../../components/practice/TableSwipeHint'
 import { supabase } from '../../../lib/supabase'
 import { getStudentProfile, PENDING_PLACEMENT_KEY } from '../../../lib/auth'
 import { courseFor } from '../../../data/courses'
@@ -830,6 +831,7 @@ export default function StudentDiagnosticPage() {
           style={{ fontSize: font.xl, color: colors.textPrimary, lineHeight: '1.6' }}
           className="question-html" dangerouslySetInnerHTML={{ __html: item.rendered.question }}
         />
+          <TableSwipeHint />
       </div>
 
       {/* Answer input — hidden once feedback is shown */}

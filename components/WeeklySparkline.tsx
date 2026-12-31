@@ -57,7 +57,7 @@ export default function WeeklySparkline({
           {nowPrefix} <strong style={{ color: stroke }}>{format(last)}</strong>
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 480, display: 'block', marginTop: 4 }} aria-hidden="true">
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart-svg" style={{ width: '100%', maxWidth: 480, display: 'block', marginTop: 4, '--chart-w': W } as React.CSSProperties} aria-hidden="true">
         {/* baseline + top gridline with y labels */}
         <line x1={padL} y1={y(0)} x2={W - padR} y2={y(0)} stroke={colors.border} />
         <line x1={padL} y1={y(maxV)} x2={W - padR} y2={y(maxV)} stroke={colors.cardAlt} />

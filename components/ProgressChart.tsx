@@ -58,7 +58,10 @@ export default function ProgressChart({ series, showAccuracy, showActivity }: Pr
 
   // X labels: show first, last, and a sparse middle subset to avoid crowding.
   const labelEvery = Math.max(1, Math.ceil(n / 5))
-  const showLabel = (i: number) => i === 0 || i === n - 1 || i % labelEvery === 0
+  // On a phone the labels are drawn twice as large (.chart-svg), so one that
+  // would run into the last label is left out.
+  const clearOfLast = (i: number) => x(n - 1) - x(i) >= 80
+  const showLabel = (i: number) => i === 0 || i === n - 1 || (i % labelEvery === 0 && clearOfLast(i))
 
   // Y gridlines for the mastered scale.
   const gridLines = [0, 0.5, 1].map(f => Math.round(yMax * f))
@@ -70,7 +73,8 @@ export default function ProgressChart({ series, showAccuracy, showActivity }: Pr
         width="100%"
         role="img"
         aria-label="Progress over time chart"
-        style={{ display: 'block', overflow: 'visible' }}
+        className="chart-svg"
+        style={{ display: 'block', overflow: 'visible', '--chart-w': W } as React.CSSProperties}
       >
         {/* Gridlines + y labels */}
         {gridLines.map((g, i) => {
@@ -144,7 +148,7 @@ export default function ProgressChart({ series, showAccuracy, showActivity }: Pr
           showLabel(i) ? (
             <text
               key={`xl-${i}`}
-              x={x(i)} y={H - 8}
+              x={x(i)} y={H - 3}
               textAnchor="middle" fontSize={10} fill={colors.textHint}
             >
               {p.label}

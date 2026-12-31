@@ -217,7 +217,7 @@ function ClassMasteryChart({ points, width = 500, height = 180 }: { points: Mast
   const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padT + innerH} L ${coords[0].x} ${padT + innerH} Z`
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width: '100%', height: 'auto' }}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="chart-svg" style={{ display: 'block', width: '100%', height: 'auto', '--chart-w': width } as React.CSSProperties}>
       <defs>
         <linearGradient id="class-mastery-grad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={colors.primary} stopOpacity="0.15" />
@@ -241,7 +241,7 @@ function ClassMasteryChart({ points, width = 500, height = 180 }: { points: Mast
       {coords.map((c, i) => (
         <g key={i}>
           <circle cx={c.x} cy={c.y} r={i === coords.length - 1 ? 5 : 3.5} fill={i === coords.length - 1 ? colors.primary : '#fff'} stroke={colors.primary} strokeWidth="2" />
-          <text x={c.x} y={c.y - 10} textAnchor="middle" fontSize="11" fontWeight="600" fill={colors.primary} fontFamily="inherit">{points[i].pct}%</text>
+          <text x={c.x} y={c.y - 10} textAnchor={i === 0 ? 'start' : 'middle'} fontSize="11" fontWeight="600" fill={colors.primary} fontFamily="inherit">{points[i].pct}%</text>
         </g>
       ))}
     </svg>
@@ -306,7 +306,7 @@ function ProfileMasteryChart({ points, width = 460, height = 160 }: { points: Ma
   const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ')
   const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padT + innerH} L ${coords[0].x} ${padT + innerH} Z`
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ display: 'block', width: '100%', height: 'auto' }}>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="chart-svg" style={{ display: 'block', width: '100%', height: 'auto', '--chart-w': width } as React.CSSProperties}>
       <defs>
         <linearGradient id="profile-grad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={colors.primary} stopOpacity="0.15" />
@@ -327,7 +327,7 @@ function ProfileMasteryChart({ points, width = 460, height = 160 }: { points: Ma
       {coords.map((c, i) => (
         <g key={i}>
           <circle cx={c.x} cy={c.y} r={i === coords.length - 1 ? 4.5 : 3} fill={i === coords.length - 1 ? colors.primary : '#fff'} stroke={colors.primary} strokeWidth="2" />
-          <text x={c.x} y={c.y - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill={colors.primary} fontFamily="inherit">{points[i].pct}%</text>
+          <text x={c.x} y={c.y - 8} textAnchor={i === 0 ? 'start' : 'middle'} fontSize="10" fontWeight="600" fill={colors.primary} fontFamily="inherit">{points[i].pct}%</text>
         </g>
       ))}
     </svg>
@@ -708,7 +708,7 @@ export default function TeacherDashboard({ anchor }: { anchor: string }) {
                             </div>
                           </div>
                           {/* Visual bar */}
-                          <div style={{ width: 80, flexShrink: 0 }}>
+                          <div className="wide-only" style={{ width: 80, flexShrink: 0 }}>
                             <div style={{ height: 6, background: gap.priority === 'high' ? colors.dangerBorder : colors.warningBorder, borderRadius: radius.full, overflow: 'hidden' }}>
                               <div style={{ height: '100%', borderRadius: radius.full, width: `${gap.classMastery}%`, background: gap.priority === 'high' ? colors.danger : colors.warning }} />
                             </div>

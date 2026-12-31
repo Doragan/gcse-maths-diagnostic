@@ -129,3 +129,17 @@ frac > d {
 @media (max-width: 600px), (pointer: coarse) {
   input:not(.own-size), select, textarea { font-size: 16px !important; }
 }
+
+/* Diagrams shrink to fit a phone, and their small lettering shrinks with them,
+   so it is drawn larger there. Authored diagrams set sizes as attributes, which
+   these rules override. On our own grids only the axis numbers grow: other
+   labels are placed by measured width (labelExtent) and could collide. */
+@media (max-width: 480px) {
+  .question-html svg[font-size="9"], .question-html svg [font-size="9"] { font-size: 10.5px; }
+  .question-html svg[font-size="10"], .question-html svg [font-size="10"] { font-size: 12px; }
+  .question-html svg[font-size="11"], .question-html svg [font-size="11"] { font-size: 12.5px; }
+  .grid-canvas text[font-size="10"] { font-size: 12px; }
+  /* Charts: about 10px on screen, whatever the width of their viewBox. */
+  .chart-svg { overflow: visible; }
+  .chart-svg text { font-size: calc(var(--chart-w) * 0.033px); }
+}

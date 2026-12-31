@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
+import { QuestionHeading, QuestionSkillLine } from '../../../../../components/marking/QuestionHeading'
 import { getSession, requireTeacher } from '../../../../../lib/auth'
 import { supabase } from '../../../../../lib/supabase'
 import { getClassMembers, type ClassMember } from '../../../../../lib/classes'
@@ -74,6 +75,7 @@ export default function ClassPapersPage() {
   // studentId -> sittingId being corrected, when marks were loaded from one.
   const [correcting, setCorrecting] = useState<Record<string, string>>({})
 
+  const [skillFor, setSkillFor] = useState<string | null>(null)
   const paper = PAPERS[paperId]
   const total = useMemo(() => marksTotal(paper), [paper])
 
@@ -351,9 +353,9 @@ export default function ClassPapersPage() {
               <h2 style={{ ...sectionTitle, marginBottom: 4 }}>Enter marks</h2>
               <p style={{ fontSize: font.base, color: colors.textSecondary, margin: '0 0 12px' }}>
                 A blank scores the same as a zero — every question on the paper counts. Full marks is what
-                makes a skill secure, and a dropped mark never pulls one down. Columns are coloured by topic;
-                hover a heading for the skill.
+                makes a skill secure, and a dropped mark never pulls one down. Columns are coloured by topic.
               </p>
+              <QuestionSkillLine question={paper.questions.find(q => q.id === skillFor)} />
               <div style={{ overflowX: 'auto', borderRadius: radius.md, border: `1px solid ${colors.border}` }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: font.sm }}>
                   <thead>
@@ -363,9 +365,9 @@ export default function ClassPapersPage() {
                         const c = topicColourFor(paper.topics.find(t => t.id === q.topic)?.label ?? '')
                         return (
                           <th key={q.id} style={{ ...thStyle, background: c.bg, borderBottomColor: c.border }}
-                              title={`${q.desc} — ${q.skill}`}>
-                            <div style={{ fontWeight: '700', color: c.fg }}>{q.label}</div>
-                            <div style={{ fontSize: '9px', color: colors.textHint }}>/{q.marks}</div>
+                              title={q.skill}>
+                            <QuestionHeading question={q} colour={c.fg} selected={skillFor === q.id}
+                              onSelect={() => setSkillFor(skillFor === q.id ? null : q.id)} />
                           </th>
                         )
                       })}

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { QuestionHeading, QuestionSkillLine } from '../../components/marking/QuestionHeading'
 import SiteNav from '../../components/SiteNav'
 import { PAPERS, DEFAULT_PAPER_ID } from '../../lib/demoPapers'
 import { topicColourFor } from '../../lib/demoTopicColours'
@@ -62,6 +63,7 @@ export default function FreeMarkingPage() {
   const [generated, setGenerated] = useState(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
+  const [skillFor, setSkillFor] = useState<string | null>(null)
   const paper = PAPERS[paperId]
   const selection = fullPaper ? null : chosen
   const items = useMemo(() => selectedItems(paper, selection), [paper, selection])
@@ -327,8 +329,8 @@ export default function FreeMarkingPage() {
             <p style={{ fontSize: font.base, color: colors.textSecondary, margin: '0 0 12px' }}>
               A blank scores the same as a zero. To leave questions out of the total, untick
               <strong> They sat the whole paper</strong> above and choose the ones they sat.
-              Hover a heading for the skill.
             </p>
+            <QuestionSkillLine question={items.find(q => q.id === skillFor)} />
             <p style={{ margin: '0 0 12px' }}>
               <GuideLink anchor="marks">Blank, zero, or leave it out?</GuideLink>
             </p>
@@ -341,9 +343,9 @@ export default function FreeMarkingPage() {
                       const c = topicColourFor(paper.topics.find(t => t.id === q.topic)?.label ?? '')
                       return (
                         <th key={q.id} style={{ ...thStyle, background: c.bg, borderBottomColor: c.border }}
-                            title={`${q.desc} — ${q.skill}`}>
-                          <div style={{ fontWeight: '700', color: c.fg }}>{q.label}</div>
-                          <div style={{ fontSize: '9px', color: colors.textHint }}>/{q.marks}</div>
+                            title={q.skill}>
+                          <QuestionHeading question={q} colour={c.fg} selected={skillFor === q.id}
+                            onSelect={() => setSkillFor(skillFor === q.id ? null : q.id)} />
                         </th>
                       )
                     })}

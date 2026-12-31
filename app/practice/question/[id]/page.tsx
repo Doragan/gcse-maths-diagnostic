@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
+import TableSwipeHint from '../../../../components/practice/TableSwipeHint'
 import { supabase } from '../../../../lib/supabase'
 import { skillsById } from '../../../../lib/skills/skillGraph'
 import { courseFor, higherOnlySkillsFor } from '../../../../data/courses'
@@ -1128,6 +1129,7 @@ function QuestionPage() {
           style={{ fontSize: font.xl, color: colors.textPrimary, lineHeight: '1.6' }}
           className="question-html" dangerouslySetInnerHTML={{ __html: rendered.question }}
         />
+          <TableSwipeHint />
       </div>
 
       {/* Answer input */}
