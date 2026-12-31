@@ -62,6 +62,30 @@ export function statedTier(): Tier | null {
   }
 }
 
+/**
+ * The tier a page starts on: what this browser has been told, else Foundation.
+ * Unlike getTier it never writes, so opening a page cannot save a level.
+ *
+ * Call it after mount (the server cannot see it) and, for a signed-in student,
+ * after their account course has been applied, or a new device reads Foundation.
+ */
+export function startingTier(): Tier {
+  return statedTier() ?? 'foundation'
+}
+
+/**
+ * Record which questions a practice session draws on, for the question page.
+ *
+ * 'both' is a pool, not a level, and it shares a key with the level. Where that
+ * key is the only place Higher is held, move it to its own key first, as
+ * getTier does; otherwise the student would read as Foundation from then on.
+ */
+export function setPracticePool(pool: Tier | 'both'): void {
+  if (typeof window === 'undefined') return
+  if (pool === 'both' && statedTier() === 'higher') localStorage.setItem(LOCAL_KEY, 'higher')
+  sessionStorage.setItem(SESSION_KEY, pool)
+}
+
 /** Persist the student's tier and keep the practice-side key in step. */
 export function setTier(tier: Tier): void {
   if (typeof window === 'undefined') return

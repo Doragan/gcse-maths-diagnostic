@@ -10,6 +10,8 @@ import { BLUEPRINTS } from '../../lib/exam/blueprint'
 import { type Qualification } from '../../data/courses'
 import { coursePoolOptions } from '../../lib/exam/coursePool'
 import { getQualification, DEFAULT_QUALIFICATION } from '../../lib/skills/qualificationPreference'
+import { startingTier } from '../../lib/skills/tierPreference'
+import { applyAccountCourse } from '../../lib/skills/accountCourse'
 import { calculatorFiltersFor } from '../../lib/questions/calculatorPreference'
 import { serialiseGridAnswer, parseGridAnswer } from '../../lib/questions/gridDraw'
 import { groupExamAttempts } from '../../lib/exam/recordAttempts'
@@ -90,10 +92,16 @@ export default function ExamRunner({ variant }: { variant: ExamVariant }) {
       if (!session) { router.push(isStudent ? '/student' : '/auth'); return }
       if (isStudent) {
         // Must be a student account; a teacher visiting is bounced to their own.
-        const { data: student, error: accountError } = await supabase.from('students').select('id').eq('id', session.user.id).single()
+        const { data: student, error: accountError } = await supabase.from('students').select('id, course_id').eq('id', session.user.id).single()
         throwIfFailed(accountError)
         if (!student) { router.push('/dashboard'); return }
         setStudentId(student.id)
+        // Start on their own course. The account's goes into this browser first,
+        // as getStudentProfile does, or a new device would read the defaults.
+        // Choosing a tier below is for this paper only and is not saved.
+        applyAccountCourse(student)
+        setQualification(getQualification())
+        setTier(startingTier())
         setGate('ok')
         // Peek at the month's allowance for the config screen (display only —
         // the /api/exam/quota POST is the authoritative gate on start).

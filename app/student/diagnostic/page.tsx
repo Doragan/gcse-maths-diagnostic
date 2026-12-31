@@ -9,6 +9,7 @@ import { getStudentProfile, PENDING_PLACEMENT_KEY } from '../../../lib/auth'
 import { courseFor } from '../../../data/courses'
 import type { FractionForm } from '../../../lib/questions/answerTypes'
 import { getQualification } from '../../../lib/skills/qualificationPreference'
+import { setTier as persistTier, startingTier } from '../../../lib/skills/tierPreference'
 import { skillsById, getPrerequisiteTree, getDependentTree } from '../../../lib/skills/skillGraph'
 import { studentMastery, placementGapIds, type AttemptKind } from '../../../lib/skills/masteryEngine'
 import { renderQuestion, type RenderedQuestion } from '../../../lib/questions/paramEngine'
@@ -203,11 +204,19 @@ export default function StudentDiagnosticPage() {
   // question appeared. Refs, not state — they must not trigger re-renders.
   const beganAt = useRef(0)
   const shownAt = useRef(0)
-
+  // Set once the student has picked a tier or begun. The buttons are on screen
+  // before the profile loads, and its answer must not undo a choice.
+  const tierSettled = useRef(false)
 
   useEffect(() => {
+    // Their saved level: this browser's now, so a quick Start is not on the
+    // wrong tier, then the account's, which getStudentProfile puts in the
+    // browser. Not in the initialiser, or the server's markup would differ.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTier(startingTier())
     getStudentProfile().then(p => {
       if (p) setStudentId(p.id)
+      if (!tierSettled.current) setTier(startingTier())
       // Anonymous users are allowed — their answers are buffered in state and
       // saved to localStorage at completion, then imported when they sign up.
     }).catch(fail)
@@ -233,9 +242,20 @@ export default function StudentDiagnosticPage() {
     return courseFor(getQualification(), t).skills
   }
 
+  /**
+   * Saved, unlike the tier buttons on practice and the mini-exam: this one asks
+   * which tier they are studying, so the track should open on the answer.
+   */
+  function chooseTier(t: Tier) {
+    tierSettled.current = true
+    setTier(t)
+    persistTier(t)
+  }
+
   // ── Begin ──────────────────────────────────────────────────────────────────
 
   async function beginDiagnostic() {
+    tierSettled.current = true
     trackEvent('diagnostic_start', { tier })
     beganAt.current = nowMs()
     setPhase('loading')
@@ -509,7 +529,7 @@ export default function StudentDiagnosticPage() {
               {(['foundation', 'higher'] as Tier[]).map(t => (
                 <button
                   key={t}
-                  onClick={() => setTier(t)}
+                  onClick={() => chooseTier(t)}
                   style={{
                     ...styles.toggleButton,
                     background: tier === t ? colors.primary : 'transparent',
