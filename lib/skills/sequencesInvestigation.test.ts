@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import {
-  sequencesInvestigation as inv, addsTwo, farTraps, isSquare, isTriangular, ruleText, undoneInOrder,
-  S1_DOWN, S1_GAP, S1_START, S2_BACK, S2_ON, S2_OWN, S3_BACK, S3_NEGATIVE, S3_ON, S4_CLAIMS, S5_FAR, S5_PATTERN,
+  sequencesInvestigation as inv, addsTwo, isSquare, isTriangular, ruleText, undoneInOrder,
+  S1_DOWN, S1_GAP, S1_START, S2_BACK, S2_ON, S2_OWN, S3_BACK, S3_NEGATIVE, S3_ON, S4_CLAIMS, S5_PATTERN,
   Q_BACK, Q_COUNTERS, Q_FIRST, Q_GAME, Q_GAP, Q_LETTERS, Q_PATTERN, Q_TRIANGULAR, Q_TWO_STEP,
 } from '../../data/investigations/sequences'
-import { allDraws, markTyped, sectionForQuestion } from './investigation'
+import { allDraws, lineOptions, markTyped, sectionForQuestion } from './investigation'
 import { openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
 import { run } from './machine'
 import {
-  GAP, growTriangle, pairRow, pairToSquare, patterns, patternTen, stones, termsRow, triangles, triangular,
+  GAP, growTriangle, oneSquare, pairRow, pairToSquare, patterns, patternTable, spiral, spiralSquares, squares, termsRow, triangles, triangular,
 } from './sequenceFigures'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
 import type { RenderedGrid } from '../questions/gridDraw'
-import type { Block, Stage } from '../../data/investigations/types'
+import type { Stage } from '../../data/investigations/types'
 
 /**
  * Sequences. Every sum on the page is true, every sequence follows the rule it
@@ -288,26 +288,44 @@ describe('section 3: the two before', () => {
 })
 
 describe('section 4: squares and triangles', () => {
-  it('judges each list by what is in it: two are what they say and two are not', () => {
+  it('sorts each list by what is in it: one square, one triangular and two neither', () => {
     for (const set of S4_CLAIMS) {
-      expect(set.map(c => c.true)).toEqual([false, true, false, true])
-      expect(set.map(c => c.of).sort()).toEqual(['square', 'square', 'triangular', 'triangular'])
+      expect(set.map(c => c.is).sort()).toEqual(['neither', 'neither', 'square', 'triangular'])
       for (const c of set) {
-        const is = c.of === 'square' ? isSquare : isTriangular
-        expect(c.terms.every(is), c.terms.join()).toBe(c.true)
+        expect(c.terms.every(isSquare), c.terms.join()).toBe(c.is === 'square')
+        expect(c.terms.every(isTriangular), c.terms.join()).toBe(c.is === 'triangular')
         // A true one is a run with none left out.
-        if (c.true) expect(new Set(steps(steps(c.terms))).size).toBe(1)
-        // A false one has something right in it, or it tempts nobody.
-        else expect(c.terms.some(is), c.terms.join()).toBe(true)
+        if (c.is !== 'neither') expect(new Set(steps(steps(c.terms))).size).toBe(1)
+        // One that is neither has something right in it, or it tempts nobody.
+        else expect(c.terms.some(t => isSquare(t) || isTriangular(t)), c.terms.join()).toBe(true)
       }
     }
   })
 
-  it('never says yes or no in the reply to a wrong one', () => {
-    for (const s of stages(3)) for (const step of labelled(s, 'Is it what it says?').steps) {
+  it('offers the three kinds in the same order every time, with the right one marked', () => {
+    for (const s of stages(3)) for (const step of labelled(s, 'Which kind?').steps) {
+      const options = lineOptions(step, 'any')
+      expect(options.map(o => o.label)).toEqual(['Square', 'Triangular', 'Neither'])
+      const right = options.filter(o => o.right)
+      expect(right).toHaveLength(1)
+      expect(right[0].line).toBe(step.line)
+      expect(step.line.endsWith(right[0].label!.toLowerCase())).toBe(true)
+      for (const o of options) expect(o.line.endsWith(o.label!.toLowerCase())).toBe(true)
+    }
+  })
+
+  it('never names the right kind in the reply to a wrong one', () => {
+    for (const s of stages(3)) for (const step of labelled(s, 'Which kind?').steps) {
       if (step.ask?.kind !== 'choose') throw new Error('not a choice')
-      expect(step.ask.yesNo).toBeDefined()
-      for (const w of step.ask.wrong) expect(w.why).not.toMatch(/\b(yes|no)\b/i)
+      for (const w of step.ask.wrong) expect(w.why).not.toMatch(/\b(square|triangular|neither)\b/i)
+    }
+  })
+
+  it('goes over square numbers before asking about them', () => {
+    for (const s of stages(3)) {
+      const names = s.blocks!.map(b => b.label)
+      expect(names.indexOf('Square numbers')).toBeLessThan(names.indexOf('Which kind?'))
+      expect(typedAnswer(s, 'Square numbers').answer).toBe(25)
     }
   })
 
@@ -317,27 +335,26 @@ describe('section 4: squares and triangles', () => {
   })
 })
 
-describe('section 5: a long way ahead', () => {
-  it('has five slips, all different and none of them right', () => {
+describe('section 5: patterns made of dots', () => {
+  it('adds on to Pattern 8, and no slip gets there', () => {
+    const answers = stages(4).map(s => typedAnswer(s, 'A later pattern'))
+    expect(answers.map(x => x.answer).sort()).toEqual(S5_PATTERN.map(([a, d]) => a + 7 * d).sort())
+    for (const x of answers) expect(distinct([x.answer, ...x.wrong!.map(w => w.value)])).toBe(true)
+  })
+
+  it('never doubles to a right answer', () => {
     for (const [a, d] of S5_PATTERN) {
-      expect(distinct([a + 9 * d, ...Object.values(farTraps(a, d, 10))])).toBe(true)
-    }
-    for (const [f, d, n] of S5_FAR) {
-      const t = farTraps(f, d, n)
-      expect(distinct([f + (n - 1) * d, t.asManySteps, t.onlySteps, t.lotsOf, t.timesFirst])).toBe(true)
-      expect((n - 1) % 10).toBe(0)
+      const at = (n: number) => a + (n - 1) * d
+      expect(2 * at(1)).not.toBe(at(2))
+      expect(2 * at(2)).not.toBe(at(4))
+      expect(2 * at(4)).not.toBe(at(8))
     }
   })
 
-  it('has Jo go wrong at the doubling, and only there', () => {
-    for (const s of stages(4)) {
-      const m = s.blocks!.find(b => b.kind === 'mistake') as Extract<Block, { kind: 'mistake' }>
-      expect(m.wrongAt).toBe(2)
-      const ten = Number(m.lines[1].line.match(/= (\d+)$/)![1])
-      expect(ten).toBe(typedAnswer(s, 'Pattern 10').answer)
-      const right = Number(m.fix[1].match(/= (\d+)\.$/)![1])
-      expect(right).not.toBe(2 * ten)
-    }
+  it('leaves counting steps from the first term to the nth term lesson', () => {
+    const problems: string[] = []
+    for (const s of stages(4)) for (const t of strings(s)) if (/\b(9|nine) steps\b|Pattern 1 to Pattern/i.test(t)) problems.push(t)
+    expectNone(problems)
   })
 })
 
@@ -356,10 +373,29 @@ describe('the pictures', () => {
     for (const [a, d] of S5_PATTERN) {
       expect(dots(patterns(a, d))).toHaveLength(3 * a + 3 * d)
       expect(filled(patterns(a, d))).toBe(3 * d)
-      expect(dots(patternTen(a, d))).toHaveLength(a + 9 * d)
-      expect(filled(patternTen(a, d))).toBe(9 * d)
     }
-    expect(stones().background.match(/<ellipse/g)).toHaveLength(10)
+    expect(dots(squares(4))).toHaveLength(1 + 4 + 9 + 16)
+    expect(dots(oneSquare(5))).toHaveLength(25)
+  })
+
+  it('leave a box for each pattern still to find', () => {
+    const g = patternTable([5, 8, 11, 14, 17, 20, 23, 26], 4)
+    expect(g.background.match(/<rect/g)).toHaveLength(4)
+    expect(g.labels!.map(l => l.text)).not.toContain('26')
+  })
+
+  it('fit the spiral\'s squares together with no gap and no overlap', () => {
+    const sides = [1, 1, 2, 3, 5, 8]
+    const all = spiralSquares(sides)
+    const xs = all.flatMap(s => [s.x, s.x + s.side])
+    const ys = all.flatMap(s => [s.y, s.y + s.side])
+    // They fill a rectangle exactly, and no two share any inside.
+    expect((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))).toBe(sides.reduce((sum, s) => sum + s * s, 0))
+    all.forEach((p, i) => all.slice(i + 1).forEach(q => {
+      const over = p.x < q.x + q.side && q.x < p.x + p.side && p.y < q.y + q.side && q.y < p.y + p.side
+      expect(over).toBe(false)
+    }))
+    expect(spiral().labels!.map(l => l.text)).toEqual(sides.map(String))
   })
 
   it('fit two triangles together into a full square, with no dot on another', () => {

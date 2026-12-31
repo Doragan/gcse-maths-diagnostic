@@ -1,5 +1,6 @@
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../questions/gridDraw'
 import { CELL, PAD } from '../questions/gridSvg'
+import { colors } from '../styles'
 import { fitLabel } from './investigationFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -13,8 +14,10 @@ import { fitLabel } from './investigationFigures'
 //   growTriangle   one triangle, its newest row filled in.
 //   pairToSquare   two triangles next to each other in the list, apart, then
 //                  together as a square.
-//   stones         ten stepping stones in a row.
-//   patterns       Patterns 1 to 3 of a dot pattern; patternTen, its tenth.
+//   squares        1, 4, 9, 16 dots in squares; oneSquare, a bigger one.
+//   spiral         squares with sides 1, 1, 2, 3, 5 and 8, and the curve through them.
+//   patterns       Patterns 1 to 3 of a dot pattern.
+//   patternTable   each pattern's number over how many dots it has.
 //   lineUp         places, a times table and the terms, one under the other:
 //                  the nth term lesson's picture.
 //
@@ -202,19 +205,95 @@ export function pairToSquare(n: number, together: boolean): RenderedGrid {
   )
 }
 
-// ─── Steps between places ────────────────────────────────────────────────────
+// ─── Square numbers ──────────────────────────────────────────────────────────
 
-/** Ten stepping stones in a row. The jumps between them are the question, so they are not drawn. */
-export function stones(): RenderedGrid {
-  const ks = Array.from({ length: 10 }, (_, i) => i + 1)
+const squareAt = (n: number, x: number, y: number) =>
+  Array.from({ length: n * n }, (_, i) => dot(x + (i % n) * GAP, y + Math.floor(i / n) * GAP, true))
+
+/** The first `count` squares side by side, each with how many dots it has. */
+export function squares(count: number): RenderedGrid {
+  const parts: string[] = []
+  const labels: GridLabel[] = []
+  const between = 1
+  const span = Array.from({ length: count }, (_, i) => i * GAP).reduce((s, w) => s + w, 0) + between * (count - 1)
+  let x = MID - span / 2
+  for (let n = 1; n <= count; n++) {
+    parts.push(...squareAt(n, x, 1))
+    labels.push({ x: x + ((n - 1) * GAP) / 2, y: 0.2, text: String(n * n) })
+    x += (n - 1) * GAP + between
+  }
+  return plain(WIDTH, 3, parts, labels, `${count} squares of dots, with ${Array.from({ length: count }, (_, i) => (i + 1) ** 2).join(', ')} dots.`)
+}
+
+/** One square, `n` rows of `n`. */
+export const oneSquare = (n: number): RenderedGrid => plain(
+  WIDTH,
+  4,
+  squareAt(n, MID - ((n - 1) * GAP) / 2, 1),
+  [{ x: MID, y: 0.2, text: `${n} × ${n}` }],
+  `A square of dots, ${n} rows of ${n}.`,
+)
+
+// ─── The Fibonacci spiral ────────────────────────────────────────────────────
+
+/** Each square against the long side of what is there, going round: right, up, left, down. */
+export function spiralSquares(sides: readonly number[]): { x: number; y: number; side: number; way: 'right' | 'up' | 'left' | 'down' }[] {
+  const ways = ['right', 'up', 'left', 'down'] as const
+  const box = { x0: 0, y0: 0, x1: sides[0], y1: sides[0] }
+  return sides.map((side, k) => {
+    // The first is drawn as if it were the 'down' before the first 'right'.
+    if (k === 0) return { x: 0, y: 0, side, way: 'down' as const }
+    const way = ways[(k - 1) % 4]
+    const at = {
+      right: { x: box.x1, y: box.y0 }, up: { x: box.x0, y: box.y1 },
+      left: { x: box.x0 - side, y: box.y0 }, down: { x: box.x0, y: box.y0 - side },
+    }[way]
+    box.x0 = Math.min(box.x0, at.x)
+    box.y0 = Math.min(box.y0, at.y)
+    box.x1 = Math.max(box.x1, at.x + side)
+    box.y1 = Math.max(box.y1, at.y + side)
+    return { ...at, side, way }
+  })
+}
+
+/** Squares with sides 1, 1, 2, 3, 5 and 8, each side written in, and a quarter circle through each: a shell's spiral. */
+export function spiral(): RenderedGrid {
+  const all = spiralSquares([1, 1, 2, 3, 5, 8])
+  const [left, bottom] = [Math.min(...all.map(s => s.x)), Math.min(...all.map(s => s.y))]
+  const [wide, tall] = [Math.max(...all.map(s => s.x + s.side)) - left, Math.max(...all.map(s => s.y + s.side)) - bottom]
+  const scale = 0.62
+  const X = (v: number) => MID + (v - left - wide / 2) * scale
+  const Y = (v: number) => 0.1 + (v - bottom) * scale
+  // Where the curve comes in and goes out of a square, and the corner it goes round, as [right?, top?].
+  const turn = {
+    right: { from: [0, 0], to: [1, 1], round: [0, 1] }, up: { from: [1, 0], to: [0, 1], round: [0, 0] },
+    left: { from: [1, 1], to: [0, 0], round: [1, 0] }, down: { from: [0, 1], to: [1, 0], round: [1, 1] },
+  } as const
+  const corner = (s: (typeof all)[number], [r, t]: readonly [number, number]) => [X(s.x + r * s.side), Y(s.y + t * s.side)]
+  const start = corner(all[0], turn[all[0].way].from)
+  const curve = all.map(s => {
+    const [x, y] = corner(s, turn[s.way].to)
+    return `A ${r4(s.side * scale)} ${r4(s.side * scale)} 0 0 1 ${r4(x)} ${r4(y)}`
+  }).join(' ')
   return plain(
-    10,
-    2,
-    ks.map(k => `<ellipse cx="${k - 0.5}" cy="1" rx="0.38" ry="0.32" ${LINE} fill="none"/>`),
-    ks.map(k => ({ x: k - 0.5, y: 1, dy: 4, text: String(k) })),
-    'Ten stepping stones in a row, numbered 1 to 10.',
+    WIDTH,
+    Math.ceil(tall * scale + 0.1),
+    [
+      ...all.map(s => `<rect x="${r4(X(s.x))}" y="${r4(Y(s.y))}" width="${r4(s.side * scale)}" height="${r4(s.side * scale)}" `
+        + `fill="${colors.primary}" fill-opacity="0.07" stroke="currentColor" stroke-opacity="0.45" stroke-width="${r4(1 / CELL)}"/>`),
+      `<path d="M ${r4(start[0])} ${r4(start[1])} ${curve}" fill="none" stroke="${colors.primary}" stroke-width="${r4(2.6 / CELL)}" stroke-linecap="round"/>`,
+    ],
+    // Each side's length on the corner's side of the curve, clear of it.
+    all.map(s => {
+      const [r, t] = turn[s.way].round
+      const inn = (c: number) => (c ? 0.62 : 0.38) * s.side
+      return { x: X(s.x + inn(r)), y: Y(s.y + inn(t)) - 0.14, text: String(s.side) }
+    }),
+    'Six squares with sides 1, 1, 2, 3, 5 and 8 fitted together, and a curve through them that makes a spiral.',
   )
 }
+
+// ─── Patterns of dots ────────────────────────────────────────────────────────
 
 /** Pattern 1's dots as columns `d` high, any short column first, then `more` whole columns: [height, new or not]. */
 const columns = (a: number, d: number, more: number): { h: number; fresh: boolean }[] => [
@@ -242,19 +321,21 @@ export function patterns(a: number, d: number): RenderedGrid {
   return plain(WIDTH, d > 4 ? 4 : 3, parts, labels, `Patterns 1, 2 and 3 of a dot pattern, with ${a}, ${a + d} and ${a + 2 * d} dots.`)
 }
 
-/** Pattern 10: Pattern 1's dots hollow, and the nine lots of d added since filled. */
-export function patternTen(a: number, d: number): RenderedGrid {
-  const cols = columns(a, d, 9)
-  const old = cols.filter(c => !c.fresh).length
-  const left = MID - ((cols.length - 1) * GAP) / 2
+/** Pattern 1, 2, 3 … over how many dots each has: the first `known` filled in, and a box for each one after. */
+export function patternTable(dots: readonly number[], known: number): RenderedGrid {
+  const at = (k: number) => 0.9 + 0.98 * k
   return plain(
     WIDTH,
-    d > 4 ? 4 : 3,
-    patternDots(a, d, 9, left, 0.95),
+    2,
+    [`<path d="M -1.2 1 H ${r4(at(dots.length - 1) + 0.4)}" ${LINE} stroke-opacity="0.5" fill="none"/>`],
     [
-      { x: left + ((old - 1) * GAP) / 2, y: 0.2, text: `${a}` },
-      { x: left + (old + 4) * GAP, y: 0.2, text: `9 lots of ${d}` },
+      { x: -0.45, y: 1.3, text: 'Pattern' },
+      { x: -0.45, y: 0.3, text: 'Dots' },
+      ...dots.flatMap((d, k) => [
+        { x: at(k), y: 1.3, text: String(k + 1) },
+        { x: at(k), y: 0.3, text: k < known ? String(d) : BLANK },
+      ]),
     ],
-    `Pattern 10: the ${a} dots of Pattern 1, and nine lots of ${d} added to them.`,
+    `Patterns 1 to ${dots.length}, with ${dots.map((d, k) => (k < known ? d : 'unknown')).join(', ')} dots.`,
   )
 }
