@@ -88,8 +88,11 @@ export const traps = (answer: number, all: readonly { value: number; response: s
 export const S1_START = [3, 5, 4, 6] as const
 /** [first term, how much is taken away]: four terms above 0, the fifth below it. The fourth is 2, not 1, or "1 − 8 = −7" gives the next term away. */
 export const S1_DOWN = [[20, 6], [17, 5], [23, 7], [26, 8]] as const
-/** [first term, multiplier]: five terms with the fourth missing. None starts at 1, or its second term is the multiplier too. */
-export const S1_GAP = [[2, 3], [4, 5], [5, 3], [10, 3]] as const
+/**
+ * [first term, multiplier]: five terms with the fourth missing. None starts at 1, or its second term is the multiplier too.
+ * The term before the gap is multiplied without a calculator: 50 × 5, not 18 × 3 (review, 2026-12-31).
+ */
+export const S1_GAP = [[2, 5], [4, 5], [5, 4], [10, 3]] as const
 
 function stageRule(p: Params): Stage {
   const a = S1_START[p.s1]
@@ -143,7 +146,7 @@ function stageRule(p: Params): Stage {
   const falling: Block = {
     kind: 'solve',
     label: 'Going down',
-    intro: 'A different sequence. This time the question asks for the rule in words, as well as the next term.',
+    intro: 'A different sequence. Write down its term-to-term rule: the rule that takes you from one term to the next. Then find the next term.',
     start: `${list(down)}, …`,
     showMe: true,
     figure: at => termsRow(
@@ -153,20 +156,9 @@ function stageRule(p: Params): Stage {
     steps: [
       {
         move: 'It says what to do, and how much by',
-        line: `Subtract ${less}`,
-        ask: {
-          kind: 'choose',
-          prompt: '"Write down the term-to-term rule." Which answer gets the mark?',
-          wrong: [
-            { line: `${less}`, why: `${less} is how much each step is, but not whether to add it or take it away.`, misconception: '' },
-            { line: 'It goes down', why: 'That is true of the sequence, but it does not say how much by.', misconception: '' },
-            {
-              line: `n − ${less}`,
-              why: `In a rule with n in it, n is the term's place in the sequence. The first term would be 1 − ${less} = ${fmt(1 - less)}, and here it is ${top}.`,
-              misconception: '',
-            },
-          ],
-        },
+        line: `Rule: subtract ${less}`,
+        // Typed, not picked: "it goes down", a bare number and n − 7 are answered in lib/skills/typedRule.ts.
+        ask: { kind: 'rule', before: 'Rule: ', op: '−', by: less, terms: down },
       },
       typed(`${list(down)}, `, below, '', `Take ${less} away from ${last}`, [
         {
@@ -303,12 +295,15 @@ export const S2_ON: readonly (readonly [readonly Op[], number])[] = [
   [[minus(2), times(4)], 5],
   [[plus(1), times(3)], 2],
 ]
-/** [the number added or taken away, the multiplier, the first term]: that step first. The wrong way back is a whole number too. */
+/**
+ * [the number added or taken away, the multiplier, the first term]: that step first. The wrong way back is a whole number too.
+ * Ali's and Beth's answers both go through the rule without a calculator: 11 × 3, not 18 × 3 (review, 2026-12-31).
+ */
 export const S2_BACK: readonly (readonly [readonly [Op, Op], number])[] = [
-  [[plus(6), times(3)], 8],
+  [[plus(6), times(3)], 1],
   [[plus(4), times(2)], 7],
   [[minus(4), times(2)], 9],
-  [[plus(8), times(4)], 3],
+  [[minus(6), times(3)], 14],
 ]
 /** The student's own, multiplying first. */
 export const S2_OWN: readonly (readonly [readonly [Op, Op], number])[] = [
@@ -446,10 +441,10 @@ function stageTwoSteps(p: Params): Stage {
   return {
     title: 'Rules with two steps',
     links: [{ text: 'the function machines lesson', skillId: 'function_machines' }],
-    ask: 'A rule can have two steps, like the machines in the function machines lesson. '
-      + `The first term of a sequence is ${t1}, and its term-to-term rule is "${ruleText(ops)}". What is the third term?`,
+    ask: 'A rule can have two steps, like the machines in the function machines lesson.',
     predict: {
-      prompt: `First term: ${t1}. Rule: ${ruleText(ops)}.`,
+      prompt: 'What is the third term of this sequence?',
+      given: [{ name: 'First term', value: String(t1) }, { name: 'Rule', value: ruleText(ops) }],
       on: {
         kind: 'numbers',
         parts: [{

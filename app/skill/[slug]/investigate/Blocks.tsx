@@ -1146,6 +1146,8 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   // A time on the 24-hour clock needs a colon, which a phone's number pad does
   // not have: a text keyboard, and "hh:mm" in the box to say how to write it.
   const clock = step?.ask?.kind === 'type' && step.ask.clock === true
+  // A sequence's rule in the student's own words, as on the powers ladder.
+  const rule = step?.ask?.kind === 'rule' ? step.ask : null
   const words = expression || clock
   // Standard form is two boxes, "□ × 10^□", held in `typed` as one string
   // (lib/skills/standardForm.ts, boxes): nobody has to type × or a raised
@@ -1260,6 +1262,25 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
             </span>
           </div>
         )}
+        {rule && (
+          <div style={own.line}>
+            <span style={{ ...own.equation, fontWeight: 600 }}>
+              {prose(rule.before)}
+              <input
+                ref={typedRef}
+                aria-label="The rule"
+                type="text"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={state.typed}
+                onChange={e => update({ typed: e.target.value })}
+                onKeyDown={enterChecks}
+                style={{ ...styles.numberInput, width: '210px', maxWidth: '100%' }}
+              />
+            </span>
+          </div>
+        )}
         {/* What the key is for, said beside it: a button on a lesson page is
             unusual, and one labelled x² looked as if it would add an x² (review,
             2026-12-18). */}
@@ -1308,7 +1329,7 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
         </>
       )}
 
-      {step?.ask?.kind === 'type' && (
+      {(step?.ask?.kind === 'type' || rule) && (
         <div style={styles.row}>
           <button style={{ ...primaryButton, width: 'auto' }} disabled={state.typed.trim() === ''} onClick={submitTyped}>
             Check

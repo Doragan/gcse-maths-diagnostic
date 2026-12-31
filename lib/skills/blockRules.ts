@@ -3,10 +3,11 @@ import type { Block, BlockChoice, SolveStep } from '../../data/investigations/ty
 import { normalise } from '../questions/answerChecker'
 import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { expressionReply } from './typedExpression'
+import { ruleReply } from './typedRule'
 import { clockReply, clockText, minutesOf, readClock } from './clockTime'
 import { inRange, numberText, ordinaryText, readStandardForm, sameValue, sfText, standardFormReply } from './standardForm'
 import { barHeight, drawReply } from './barDrawing'
-import { fmt, opText, run } from './machine'
+import { apply, fmt, opText, run } from './machine'
 import { BOX_KINDS } from './machineBlock'
 import { signed, STEP_KINDS } from './patternBlock'
 
@@ -126,6 +127,16 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       // Typed as it is written, it gets its own words.
       if (standardFormReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
     })
+  }
+  if (ask?.kind === 'rule') {
+    // The rule is the one the terms follow, and the line it leaves is read as right.
+    const made = ask.terms.slice(0, -1).map(t => apply({ kind: ask.op, by: ask.by }, t))
+    if (ask.terms.length < 3 || made.some((v, k) => Math.abs(v - ask.terms[k + 1]) > 1e-9)) {
+      problems.push(`${where}: ${ask.op} ${ask.by} does not make ${ask.terms.join(', ')}`)
+    }
+    if (!s.line.startsWith(ask.before) || !ruleReply(ask, s.line.slice(ask.before.length)).right) {
+      problems.push(`${where}: "${s.line}" is not marked right`)
+    }
   }
   if (ask?.kind === 'draw') {
     if (!ask.prompt.trim()) problems.push(`${where}: nothing says what to draw`)

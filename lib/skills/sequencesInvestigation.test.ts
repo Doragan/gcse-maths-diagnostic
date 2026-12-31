@@ -238,6 +238,18 @@ describe('section 2: two steps', () => {
     }
   })
 
+  it('multiplies nothing hard without a calculator: 11 × 3 or 15 × 2, not 18 × 3', () => {
+    for (const [ops, t] of S2_BACK) {
+      const [, , second] = run(ops, t)
+      for (const first of [t, undoneInOrder(ops, second)]) {
+        const bracket = run(ops, first)[1]
+        expect(bracket <= 12 || ops[1].by === 2, `${bracket} × ${ops[1].by}`).toBe(true)
+      }
+    }
+    // Section 1's gap: the term before it ends in a 0.
+    for (const [g, m] of S1_GAP) expect((g * m * m) % 10).toBe(0)
+  })
+
   it('says a rule in words, in its own order', () => {
     expect(ruleText(S2_ON[0][0])).toBe('multiply by 2, then add 3')
     expect(ruleText(S2_BACK[0][0])).toBe('add 6, then multiply by 3')

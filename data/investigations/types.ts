@@ -279,6 +279,12 @@ export type TypedPart = {
 export type Prediction = {
   prompt: string
   /**
+   * What the question gives, one thing to a line, set out in a box under the
+   * prompt: "First term | 4", "Rule | multiply by 2, then add 3". For a
+   * question whose facts ran together in a sentence (review, 2026-12-31).
+   */
+  given?: readonly { name: string; value: string }[]
+  /**
    * Answered on the grid, or from options.
    *
    * The grid form is graded by checkGridDraw — the same function that marks a
@@ -653,6 +659,21 @@ export type SolveStep = WorkingLine & {
     | TypeClockAsk
     | TypeStandardFormAsk
     | DrawBarAsk
+    | RuleAsk
+}
+
+/**
+ * A step whose box takes a sequence's term-to-term rule in the student's own
+ * words: "subtract 7", "- 7", "take away seven" (review, 2026-12-31, after the
+ * powers ladder, whose rules are typed the same way). `terms` are the terms on
+ * screen, which a wrong rule is tried on (lib/skills/typedRule.ts).
+ */
+export type RuleAsk = {
+  kind: 'rule'
+  before: string
+  op: '×' | '÷' | '+' | '−'
+  by: number
+  terms: readonly number[]
 }
 
 /** A wrong answer worth naming, with what it did and its misconception ('' where none fits). */
