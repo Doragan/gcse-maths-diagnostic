@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   sequencesInvestigation as inv, addsTwo, farTraps, isSquare, isTriangular, ruleText, undoneInOrder,
   S1_DOWN, S1_GAP, S1_START, S2_BACK, S2_ON, S2_OWN, S3_BACK, S3_NEGATIVE, S3_ON, S4_CLAIMS, S5_FAR, S5_PATTERN,
-  Q_BACK, Q_FIRST, Q_GAME, Q_GAP, Q_LETTERS, Q_PATTERN, Q_TRIANGULAR, Q_TWO_STEP,
+  Q_BACK, Q_COUNTERS, Q_FIRST, Q_GAME, Q_GAP, Q_LETTERS, Q_PATTERN, Q_TRIANGULAR, Q_TWO_STEP,
 } from '../../data/investigations/sequences'
 import { allDraws, markTyped, sectionForQuestion } from './investigation'
 import { openingFor } from './skillEntry'
@@ -439,6 +439,7 @@ describe('where a wrong answer goes', () => {
     expect(at(Q_LETTERS)).toBe(2)
     expect(at(Q_TRIANGULAR)).toBe(3)
     expect(at(Q_PATTERN, 'stopped_at_an_intermediate')).toBe(4)
+    expect(at(Q_COUNTERS)).toBe(3)
     expect(at(Q_GAME)).toBe(4)
     expect(at(Q_GAME, 'stopped_at_an_intermediate')).toBe(4)
   })
