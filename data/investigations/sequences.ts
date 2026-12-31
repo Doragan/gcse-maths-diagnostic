@@ -12,8 +12,8 @@ import {
 // 33 coded GCSE Foundation papers carry 58 marks on this skill, and the five
 // sections are the ways they ask it:
 //
-//   1. Finding the rule — two terms fit more than one rule, so a rule is
-//      checked on every step. Adding, multiplying, down past 0, and a gap.
+//   1. Finding the rule — what takes each term to the next, checked on every
+//      step, then used for the next term or a missing one.
 //   2. Rules with two steps — run forwards, then back, where the last step is
 //      undone first. The student runs two people's answers to see who is right.
 //   3. Adding the two before — the Fibonacci kind, forwards and back.
@@ -239,12 +239,12 @@ function stageRule(p: Params): Stage {
     },
     blocks: [more, falling, hole],
     conclude: {
-      sentence: ['Two terms on their own ', '. So a rule is only right if it works for ', '.'],
+      sentence: ['To find the rule, look for what you need to ', ' each term to turn it into the next. Check that it works for ', '.'],
       slots: [
         {
-          options: ['can fit more than one rule', 'are enough to find the rule'],
+          options: ['do to', 'add to'],
           correct: 0,
-          diagnosis: ['', `${a} and ${2 * a} fitted "add ${a}" and "multiply by 2" equally well.`],
+          diagnosis: ['', `Not every sequence adds. ${list(doubling)} multiplies by 2, and ${list(down)} goes down.`],
           misconception: ['', ''],
         },
         {
@@ -254,8 +254,8 @@ function stageRule(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: `It was the third term, ${4 * a}, that showed ${list(doubling)} was multiplying and not adding. So look at every step before you `
-        + 'carry a sequence on.',
+      because: `On the first step, "add ${a}" and "multiply by 2" both worked. The third term, ${4 * a}, showed it was "multiply by 2". Once you have the `
+        + 'rule, use it to find the next term, or one that is missing.',
     },
     naming: {
       term: 'the term-to-term rule',
