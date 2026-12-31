@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { PAPERS, DEFAULT_PAPER_ID } from './index'
+import { isInternalNote } from './internalNote'
+import { questionTooltip } from './tooltip'
 import { skills } from '../../data/skills'
 
 // Characterisation tests, run against EVERY registered paper — the marking
@@ -174,6 +176,12 @@ describe.each(Object.values(PAPERS))('$id', (paper) => {
     }
   })
 
+  // Teachers see `desc`. A remark to ourselves belongs in `note`.
+  it('never shows an internal note as a description', () => {
+    const leaked = paper.questions.filter(q => isInternalNote(q.desc)).map(q => `${q.id}: ${q.desc}`)
+    expect(leaked).toEqual([])
+  })
+
   it('every challenge question points at a real topic', () => {
     const topicIds = new Set(paper.topics.map(t => t.id))
     for (const cq of paper.challengeQuestions) {
@@ -193,5 +201,38 @@ describe.each(Object.values(PAPERS))('$id', (paper) => {
       }
       expect(questionIds.every(id => id in row), `${name} has stray/missing question ids`).toBe(true)
     }
+  })
+})
+
+describe('isInternalNote', () => {
+  it.each([
+    'algebraic answer needs equivalence checker',
+    'static diagram supported',
+    'genuine tick-box',
+    'single numeric answer',
+    'worded reason; not markable',
+    'choice credited only with both totals shown',
+    'show-that to a given value; the subtraction must be evidenced',
+    'tree-diagram multi-cell entry',
+  ])('catches "%s"', text => expect(isInternalNote(text)).toBe(true))
+
+  // Real descriptions that use some of the same words.
+  it.each([
+    '',
+    'median of an unordered list of five values',
+    'input of a two-step function machine from its output',
+    'the single transformation equivalent to a half-turn rotation followed by a translation',
+    'sketch a translated circle, marking its centre and its axis intercepts',
+    'show a division of two mixed numbers reaches a stated result, with every stage evidenced',
+    'two-blank error interval for a count rounded to the nearest ten',
+    'length measured off a grid, so the answer is accepted over a range',
+    'days needed for a walk, from a measured map distance, a map scale, a speed and hours walked per day',
+  ])('leaves "%s" alone', text => expect(isInternalNote(text)).toBe(false))
+})
+
+describe('questionTooltip', () => {
+  it('shows the description and the skill, or the skill alone', () => {
+    expect(questionTooltip({ desc: 'Share a ratio', skill: 'Ratio' })).toBe('Share a ratio — Ratio')
+    expect(questionTooltip({ desc: '', skill: 'Ratio' })).toBe('Ratio')
   })
 })

@@ -70,7 +70,7 @@ function rowFor(paperId: string, calc: string, q: (typeof PAPERS)[string]['quest
     difficulty: 3,
     // Human-readable only — shown if anyone inspects the row directly. Prefixed
     // with the exam label so a row is identifiable at a glance in the table.
-    question_template: `[${itemKey(paperId, q.id)}] ${q.label} — ${q.desc}`,
+    question_template: `[${itemKey(paperId, q.id)}] ${q.label} — ${q.desc || q.skill}`,
     question_type: 'numeric',
     parameters: {},
     // Never graded: the mark comes from the teacher, not from an answer check.

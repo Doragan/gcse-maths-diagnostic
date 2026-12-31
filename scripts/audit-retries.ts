@@ -206,8 +206,8 @@ for (const p of Object.values(PAPERS)) {
     //    counts is a figure that CARRIES data the sentence cannot: a tree, a
     //    pie chart, a Venn, a pictogram, a pattern to count.
     const loadBearing = /\btree\b|pie chart|venn|pictogram|bar chart|from the diagram|pattern diagram/i
-    if (!d && (q.visual || loadBearing.test(q.desc ?? ''))) {
-      add('item wants a figure, retry has none', p.id, id, q.desc || 'visual: true')
+    if (!d && (q.visual || loadBearing.test(q.desc || q.note || ''))) {
+      add('item wants a figure, retry has none', p.id, id, q.desc || q.note || 'visual: true')
     }
 
     if (!d) continue

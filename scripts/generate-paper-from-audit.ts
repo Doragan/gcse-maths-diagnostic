@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import { skills } from '../data/skills'
+import { isInternalNote } from '../lib/demoPapers/internalNote'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Turn a coded exam-audit paper into a PaperConfig the marking tool can use.
@@ -69,7 +70,8 @@ import { skills } from '../data/skills'
 //     reported, and the topic column comes from the first skill's own topic.
 //   • kind — "mastery" or "exam".
 //   • answer_form — optional; only "draw*" is used, to set `visual`.
-//   • app_gap_note — optional; becomes `desc`, the marking grid's tooltip.
+//   • app_gap_note — optional; becomes `desc`, which teachers see, or `note`,
+//     which nobody does, if it is about marking (lib/demoPapers/internalNote.ts).
 //   • total_marks — optional but worth giving: a mismatch against the summed
 //     rows is reported, which is the cheapest way to catch a half-coded paper.
 //
@@ -265,9 +267,11 @@ function build(auditId: string): { source: string; slug: string; constName: stri
     topicsUsed.set(topic.id, topic.label)
 
     // The audit transcribes no exam text (deliberately — it is a derived-data
-    // set). `app_gap_note` describes what the question asks for, which is the
-    // closest thing available to the hand-authored papers' `desc`.
-    const desc = (row.app_gap_note ?? '').trim()
+    // set). `app_gap_note` often describes what the question asks for, which is
+    // the closest thing available to the hand-authored papers' `desc`. The rest
+    // of the time it is a remark to us, which a teacher must not see.
+    const gapNote = (row.app_gap_note ?? '').trim()
+    const internal = isInternalNote(gapNote)
 
     return {
       id: itemId,
@@ -277,7 +281,8 @@ function build(auditId: string): { source: string; slug: string; constName: stri
       skill: skillIds.map(s => skillById.get(s)?.name ?? s).join(' + ') || 'Untagged',
       skillIds,
       kind: row.kind,
-      desc,
+      desc: internal ? '' : gapNote,
+      note: internal ? gapNote : null,
       // Only a drawing answer genuinely cannot be reissued as text.
       visual: (row.answer_form ?? '').startsWith('draw'),
     }
@@ -306,7 +311,7 @@ function build(auditId: string): { source: string; slug: string; constName: stri
     `    { id: ${pad(q(x.id) + ',', w.id + 1)} label: ${pad(q(x.label) + ',', w.label + 1)}` +
     ` marks: ${pad(String(x.marks) + ',', 3)} topic: ${pad(q(x.topic) + ',', w.topic + 1)}` +
     ` skill: ${pad(q(x.skill) + ',', w.skill + 1)} skillIds: [${x.skillIds.map(q).join(', ')}],` +
-    ` kind: ${q(x.kind)}, visual: ${x.visual}, desc: ${q(x.desc)} },`,
+    ` kind: ${q(x.kind)}, visual: ${x.visual}, desc: ${q(x.desc)}${x.note ? `, note: ${q(x.note)}` : ''} },`,
   )
 
   const source = `import type { PaperConfig } from './types'
@@ -326,8 +331,8 @@ function build(auditId: string): { source: string; slug: string; constName: stri
  * skill breakdown, and the WWW/EBI prose. Fill either object in to turn those
  * sections back on; nothing else needs to change.
  *
- * \`desc\` is the audit's own note about what each question asks for, not the
- * question text.
+ * \`desc\` is the audit's own description of each question, not the question text.
+ * \`note\` is the audit's remark to us about marking it, and is never shown.
 ${warnings.length ? ` *
  * KNOWN GAPS in this paper, carried here so they survive regeneration:
 ${warnings.map(w => ` *   • ${w}`).join('\n')}

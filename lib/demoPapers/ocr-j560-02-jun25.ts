@@ -15,8 +15,8 @@ import type { PaperConfig } from './types'
  * skill breakdown, and the WWW/EBI prose. Fill either object in to turn those
  * sections back on; nothing else needs to change.
  *
- * `desc` is the audit's own note about what each question asks for, not the
- * question text.
+ * `desc` is the audit's own description of each question, not the question text.
+ * `note` is the audit's remark to us about marking it, and is never shown.
  */
 export const OCR_J560_02_JUN25: PaperConfig = {
   id: 'ocr-j560-02-jun25',

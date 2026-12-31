@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SiteNav from '../../components/SiteNav'
 import { PAPERS, DEFAULT_PAPER_ID } from '../../lib/demoPapers'
+import { questionTooltip } from '../../lib/demoPapers/tooltip'
 import { topicColourFor } from '../../lib/demoTopicColours'
 import { marksTotal, selectedItems, type ItemMarks } from '../../lib/papers/sittingMarks'
 import { buildClassEvidence } from '../../lib/papers/feedbackEvidence'
@@ -252,7 +253,7 @@ export default function FreeMarkingPage() {
                     <button
                       key={q.id}
                       onClick={() => toggleItem(q.id)}
-                      title={`${q.desc} — ${q.skill}`}
+                      title={questionTooltip(q)}
                       style={{
                         padding: '5px 10px', borderRadius: radius.sm, cursor: 'pointer',
                         fontFamily: 'inherit', fontSize: font.sm, fontWeight: '600',
@@ -341,7 +342,7 @@ export default function FreeMarkingPage() {
                       const c = topicColourFor(paper.topics.find(t => t.id === q.topic)?.label ?? '')
                       return (
                         <th key={q.id} style={{ ...thStyle, background: c.bg, borderBottomColor: c.border }}
-                            title={`${q.desc} — ${q.skill}`}>
+                            title={questionTooltip(q)}>
                           <div style={{ fontWeight: '700', color: c.fg }}>{q.label}</div>
                           <div style={{ fontSize: '9px', color: colors.textHint }}>/{q.marks}</div>
                         </th>
