@@ -55,11 +55,15 @@ function capFromEnv(raw: string | undefined, fallback: number): number {
 const EMAIL_DAILY_CAP = capFromEnv(process.env.EMAIL_DAILY_CAP, 200)
 
 function makeDailyBudget(limit: number, prefix: string): Ratelimit | null {
+  return makeWindow(limit, '24 h', prefix)
+}
+
+function makeWindow(limit: number, window: Window, prefix: string): Ratelimit | null {
   if (!url || !token) return null
   return new Ratelimit({
     redis: new Redis({ url, token }),
     // Fixed (not sliding) window: this is a budget that resets, not a smoothed rate.
-    limiter: Ratelimit.fixedWindow(limit, '24 h'),
+    limiter: Ratelimit.fixedWindow(limit, window),
     prefix,
     analytics: false,
   })
@@ -146,6 +150,57 @@ export async function emailSendBudget(): Promise<{ ok: boolean; reason?: string 
     console.error('[rateLimit] budget check failed — failing CLOSED:', e)
     return { ok: false, reason: 'budget_unavailable' }
   }
+}
+
+// ── Error alerts (lib/errorAlert.ts) ─────────────────────────────────────────
+// Outside the global email cap, so an alert still goes when that cap is what
+// broke. Browser reports come from a public route, so they get their own maximum.
+const ALERTS_PER_DAY = { server: 10, browser: 5 }
+const HOUR_MS = 3_600_000
+
+const alertRepeat = makeWindow(1, '6 h', 'alert')
+const alertDaily = {
+  server: makeDailyBudget(ALERTS_PER_DAY.server, 'alert-day'),
+  browser: makeDailyBudget(ALERTS_PER_DAY.browser, 'alert-day'),
+}
+const loadFailures = makeWindow(1, '1 h', 'load-failure')
+
+/** Stands in for Upstash when it is missing or down. Per server instance, so looser. */
+const local = new Map<string, { count: number; until: number }>()
+function claimLocally(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now()
+  for (const [k, v] of local) if (v.until <= now) local.delete(k)
+  const entry = local.get(key) ?? { count: 0, until: now + windowMs }
+  entry.count++
+  local.set(key, entry)
+  return entry.count <= limit
+}
+
+/**
+ * Logs with console.warn, never console.error: that is what raises an alert, so
+ * it would come straight back here.
+ */
+async function claimWindow(limiter: Ratelimit | null, key: string, limit: number, windowMs: number): Promise<boolean> {
+  if (limiter) {
+    try {
+      return (await limiter.limit(key)).success
+    } catch (e) {
+      console.warn('[rateLimit] alert limits unavailable, counting on this server only:', e)
+    }
+  }
+  return claimLocally(`${limiter ? 'down' : 'none'}:${windowMs}:${key}`, limit, windowMs)
+}
+
+/** Whether to send this alert: not sent in the last six hours, and today's maximum not reached. */
+export async function claimAlert(source: 'server' | 'browser', problem: string): Promise<boolean> {
+  const key = createHash('sha256').update(problem).digest('hex')
+  return await claimWindow(alertRepeat, key, 1, 6 * HOUR_MS)
+    && await claimWindow(alertDaily[source], source, ALERTS_PER_DAY[source], 24 * HOUR_MS)
+}
+
+/** Count one failed page load. True from the second within an hour. */
+export async function severalLoadFailures(): Promise<boolean> {
+  return !(await claimWindow(loadFailures, 'all', 1, HOUR_MS))
 }
 
 export type InviteRefusal = 'teacher_limit' | 'recipient_limit' | 'daily_cap' | 'budget_unavailable'

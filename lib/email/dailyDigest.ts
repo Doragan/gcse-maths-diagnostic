@@ -19,6 +19,7 @@ import { CSP_PATH, type CspSummaryLine } from '../csp'
 const DAY_MS = 86_400_000
 /** Policy reports listed; the rest are counted. */
 const MAX_CSP_LINES = 8
+const MAX_ERROR_LINES = 8
 
 // ── Traffic ───────────────────────────────────────────────────────────────────
 
@@ -94,6 +95,7 @@ export const LOAD_EVENTS: ReadonlySet<string> = new Set([
   'next_stop_shown',       // fires when the card is half on screen, which a short page does with no action
   'signup_start',          // fires on mount when /student?mode=signup is the landing URL
   'teacher_signup_start',  // likewise for /auth?mode=signup
+  'error_page_shown',      // fires when app/error.tsx appears
 ])
 
 /** Events from before the cookie banner was removed (2026-10-10); old rows remain. */
@@ -230,6 +232,26 @@ export function summariseStudents(
   return { yesterday: tally(yesterday, yesterdayStart), last7: tally(week, weekStart) }
 }
 
+// ── Error pages ───────────────────────────────────────────────────────────────
+
+export type ErrorPageLine = { page: string; crashes: number; loads: number }
+
+/** Error pages shown to visitors between two times. The founder's own are left out, as above. */
+export function summariseErrorPages(events: DigestEvent[], fromMs: number, toMs: number): ErrorPageLine[] {
+  const lines = new Map<string, ErrorPageLine>()
+  for (const e of events) {
+    const at = Date.parse(e.created_at)
+    if (e.event !== 'error_page_shown' || !(at >= fromMs && at < toMs) || e.properties?.internal === true) continue
+    // Anyone can write to this table, and the digest is HTML.
+    const page = /^\/[a-z0-9/_[\]-]{0,100}$/i.test(e.path ?? '') ? e.path! : 'unknown page'
+    const line = lines.get(page) ?? { page, crashes: 0, loads: 0 }
+    if (e.properties?.kind === 'crash') line.crashes++
+    else line.loads++
+    lines.set(page, line)
+  }
+  return [...lines.values()].sort((a, b) => b.crashes + b.loads - a.crashes - a.loads)
+}
+
 // ── Email ─────────────────────────────────────────────────────────────────────
 
 export type PaidAccess = {
@@ -252,6 +274,8 @@ export type DailyDigestInput = {
   examPasses: number | null
   /** Yesterday hit the daily limit on public analytics writes, so its traffic is under-counted. */
   analyticsCapped: boolean
+  /** Times a visitor was shown an error page yesterday, by route, commonest first. */
+  errorPages: ErrorPageLine[]
   /** What the content security policy would have blocked yesterday, commonest first. */
   cspReports: CspSummaryLine[]
 }
@@ -286,7 +310,7 @@ function humanLine(t: TrafficSummary): string {
 }
 
 export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
-  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses, analyticsCapped, cspReports } = input
+  const { dateLabel, traffic, students, totalStudents, paidCount, paid, examPasses, analyticsCapped, errorPages, cspReports } = input
   const { yesterday: ty, last7: t7, prev7: tp } = traffic
 
   // Lead with HUMAN visits once they are being recorded: "engaged" still counts a crawler
@@ -333,6 +357,18 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
         ...(paidCount > paid.length ? [`…and ${paidCount - paid.length} more`] : []),
       ],
     },
+    ...(errorPages.length > 0
+      ? [{
+          heading: 'Error pages shown to visitors',
+          lines: [
+            ...errorPages.slice(0, MAX_ERROR_LINES).map(e => `${e.page}: ${[
+              ...(e.crashes ? [plural(e.crashes, 'crash', 'crashes')] : []),
+              ...(e.loads ? [`${e.loads} could not load`] : []),
+            ].join(', ')}`),
+            ...(errorPages.length > MAX_ERROR_LINES ? [`…and ${errorPages.length - MAX_ERROR_LINES} more pages`] : []),
+          ],
+        }]
+      : []),
     // Only when there is something: silence is the result being waited for.
     ...(cspReports.length > 0
       ? [{

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   buildDailyDigestEmail,
   summariseStudents,
-  summariseTraffic,
+  summariseErrorPages, summariseTraffic,
   LOAD_EVENTS,
   LEGACY_LOAD_EVENTS,
   type DailyDigestInput,
@@ -381,6 +381,7 @@ describe('buildDailyDigestEmail', () => {
     ],
     examPasses: 3,
     analyticsCapped: false,
+    errorPages: [],
     cspReports: [],
   }
 
@@ -413,6 +414,25 @@ describe('buildDailyDigestEmail', () => {
     const { text, html } = buildDailyDigestEmail({ ...input, analyticsCapped: true })
     expect(text).toContain('daily limit on analytics was reached')
     expect(html).toContain('daily limit on analytics was reached')
+  })
+
+  it('lists error pages by route, and says nothing when there were none', () => {
+    expect(buildDailyDigestEmail(input).text.toLowerCase()).not.toContain('error pages')
+    const day = Date.UTC(2026, 11, 28)
+    const shown = (path: string, kind: string, extra = {}, hour = 1) => ({
+      event: 'error_page_shown', path, session_id: 's', properties: { kind, ...extra },
+      created_at: new Date(day + hour * 3_600_000).toISOString(),
+    })
+    const errorPages = summariseErrorPages([
+      shown('/mark', 'load'), shown('/practice', 'crash'), shown('/practice', 'load'), shown('/practice', 'load'),
+      shown('/<b>x</b>', 'crash'), shown('/skills', 'crash', { internal: true }), shown('/skills', 'crash', {}, 25),
+    ], day, day + 86_400_000)
+    const { text } = buildDailyDigestEmail({ ...input, errorPages })
+    expect(text).toContain('/practice: 1 crash, 2 could not load')
+    expect(text).toContain('/mark: 1 could not load')
+    expect(text).toContain('unknown page: 1 crash')
+    expect(text).not.toContain('<b>')
+    expect(text).not.toContain('/skills')
   })
 
   it('lists what the security policy would have blocked, and says nothing when there is nothing', () => {
