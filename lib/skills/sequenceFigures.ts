@@ -12,11 +12,12 @@ import { fitLabel } from './investigationFigures'
 //                  one after them: the Fibonacci-type rule.
 //   triangles      1, 3, 6, 10 dots in rows of 1, 2, 3 and 4.
 //   growTriangle   one triangle, its newest row filled in.
-//   pairToSquare   two triangles next to each other in the list, apart, then
-//                  together as a square.
+//   pairsToSquares two triangles next to each other in the list, waiting to be
+//                  added, beside the squares made by the pairs before them.
 //   squares        1, 4, 9, 16 dots in squares; oneSquare, a bigger one.
 //   spiral         squares with sides 1, 1, 2, 3, 5 and 8, and the curve through them.
 //   patterns       Patterns 1 to 3 of a dot pattern.
+//   patternRows    three sequences of pictures, one under the other, to choose from.
 //   patternTable   each pattern's number over how many dots it has.
 //   lineUp         places, a times table and the terms, one under the other:
 //                  the nth term lesson's picture.
@@ -182,27 +183,46 @@ export function growTriangle(n: number, fresh: boolean): RenderedGrid {
   )
 }
 
-/** The nth triangle (filled) and the one before it (hollow, turned round): `together` they make n rows of n. */
-export function pairToSquare(n: number, together: boolean): RenderedGrid {
-  const apart = together ? 0 : 1.3
-  const wide = (n - 1) * GAP + apart
-  const left = MID - wide / 2
-  const bottom = 0.95
-  const big = triangleAt(n, left, bottom)
+/** The nth triangle (filled) and the one before it (hollow, turned round), `apart` or fitted together into n rows of n. */
+const pairAt = (n: number, x: number, y: number, apart: number) => [
+  ...triangleAt(n, x, y).map(d => dot(d.x, d.y, true)),
   // The smaller one upside down, its rows of n − 1, n − 2, … 1 filling the top right.
-  const small = Array.from({ length: n - 1 }, (_, r) => Array.from({ length: n - 1 - r }, (_, c) => ({
-    x: left + apart + (n - 1 - c) * GAP, y: bottom + (n - 1 - r) * GAP,
-  }))).flat()
-  const [t, s] = [triangular(n), triangular(n - 1)]
-  return plain(
-    WIDTH,
-    3,
-    [...big.map(d => dot(d.x, d.y, true)), ...small.map(d => dot(d.x, d.y, false))],
-    together
-      ? [{ x: MID, y: 0.2, text: `${s} + ${t}` }]
-      : [{ x: left, y: 0.2, text: String(t) }, { x: left + wide, y: 0.2, text: String(s) }],
-    together ? `Triangles of ${s} and ${t} dots fitted together, ${n} rows of ${n}.` : `Two triangles of dots, one of ${s} and one of ${t}.`,
-  )
+  ...Array.from({ length: n - 1 }, (_, r) => Array.from({ length: n - 1 - r }, (_, c) =>
+    dot(x + apart + (n - 1 - c) * GAP, y + (n - 1 - r) * GAP, false))).flat(),
+]
+
+/**
+ * The first `made` squares, each from a triangle and the one before it, and then the next two triangles side by side
+ * (`next`), so the picture is always of the sum being asked about, with the ones already done for company.
+ */
+export function pairsToSquares(made: number, next: boolean): RenderedGrid {
+  const [bottom, below, between, apart] = [0.95, 0.2, 1, 1.3]
+  const wide = (n: number) => (n - 1) * GAP
+  const sides = Array.from({ length: made }, (_, k) => k + 2)
+  const n = made + 2
+  const widths = [...sides.map(wide), ...(next ? [wide(n) + apart] : [])]
+  let x = MID - (widths.reduce((s, w) => s + w, 0) + between * (widths.length - 1)) / 2
+  const parts: string[] = []
+  const labels: GridLabel[] = []
+  for (const side of sides) {
+    parts.push(...pairAt(side, x, bottom, 0))
+    labels.push({ x: x + wide(side) / 2, y: below, text: String(side * side) })
+    x += wide(side) + between
+  }
+  if (next) {
+    parts.push(...pairAt(n, x, bottom, apart))
+    const [big, small] = [x + wide(n) / 2, x + apart + GAP + wide(n - 1) / 2]
+    labels.push(
+      { x: big, y: below, text: String(triangular(n)) },
+      { x: (big + small) / 2, y: below, text: '+' },
+      { x: small, y: below, text: String(triangular(n - 1)) },
+    )
+  }
+  const alt = [
+    ...sides.map(s => `Triangles of ${triangular(s - 1)} and ${triangular(s)} dots fitted together, ${s} rows of ${s}.`),
+    ...(next ? [`Two triangles of dots, one of ${triangular(n)} and one of ${triangular(n - 1)}.`] : []),
+  ]
+  return plain(WIDTH, 3, parts, labels, alt.join(' '))
 }
 
 // ─── Square numbers ──────────────────────────────────────────────────────────
@@ -319,6 +339,22 @@ export function patterns(a: number, d: number): RenderedGrid {
     x += (c - 1) * GAP + between
   })
   return plain(WIDTH, d > 4 ? 4 : 3, parts, labels, `Patterns 1, 2 and 3 of a dot pattern, with ${a}, ${a + d} and ${a + 2 * d} dots.`)
+}
+
+/** Three sequences of pictures, one to a row, each [dots in the first, dots added]: which one goes with the numbers? */
+export function patternRows(rows: readonly (readonly [number, number])[]): RenderedGrid {
+  const rowGap = 2.3
+  const parts: string[] = []
+  const labels: GridLabel[] = []
+  rows.forEach(([a, d], r) => {
+    // Each row is centred on its name, however tall its pictures are, so that no two rows crowd each other.
+    const middle = 1.05 + rowGap * (rows.length - 1 - r)
+    const tall = Math.max(...columns(a, d, 2).map(c => c.h))
+    labels.push({ x: -0.5, y: middle - 0.14, text: `Row ${'ABC'[r]}` })
+    for (const k of [0, 1, 2]) parts.push(...patternDots(a, d, k, 1.2 + 2.2 * k, middle - ((tall - 1) * GAP) / 2))
+  })
+  return plain(WIDTH, Math.ceil(0.3 + rowGap * (rows.length - 1) + 1.7), parts, labels,
+    `Three rows of pictures made of dots. ${rows.map(([a, d], r) => `Row ${'ABC'[r]}: ${a}, ${a + d} and ${a + 2 * d} dots.`).join(' ')}`)
 }
 
 /** Pattern 1, 2, 3 … over how many dots each has: the first `known` filled in, and a box for each one after. */
