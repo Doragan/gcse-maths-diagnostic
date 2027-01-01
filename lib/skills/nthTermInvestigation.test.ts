@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   nthTermInvestigation as inv, ordinal, rule, term, times,
-  S1_ADD, S1_FAR, S1_RULE, S2_OWN, S2_TABLE, S3_DOWN, S3_GAPS, S3_LESS, S3_READ, S4_IN, S4_JO, S4_NOT,
+  S1_OWN, S1_TABLE, S2_ADD, S2_FAR, S2_RULE, S3_DOWN, S3_GAPS, S3_LESS, S3_READ, S4_IN, S4_JO, S4_NOT,
   Q_ANY, Q_IS_IT, Q_NTH, Q_TILES, Q_TWO_TERMS, Q_USE, Q_WHICH,
 } from '../../data/investigations/nthTerm'
 import { sequencesInvestigation } from '../../data/investigations/sequences'
@@ -169,18 +169,18 @@ describe('every typed answer', () => {
 
 describe('the numbers', () => {
   it('keep the third term apart from every slip, and off the place itself', () => {
-    for (const [m, c] of S1_RULE) {
+    for (const [m, c] of S2_RULE) {
       expect(distinct([term(m, c, 3), Number(`${m}3`) + c, m + 3 + c, 3 * m, term(m, c, 1), term(m, c, 2)])).toBe(true)
       expect([term(m, c, 1), term(m, c, 2), Math.abs(c), m]).not.toContain(3)
     }
-    for (const [m, c, n] of S1_FAR) {
+    for (const [m, c, n] of S2_FAR) {
       expect(distinct([term(m, c, n), m + n + c, Number(`${m}${n}`) + c, m * (n + c), m * n])).toBe(true)
     }
-    for (const [first, add] of S1_ADD) expect(first).not.toBe(1 + add)
+    for (const [first, add] of S2_ADD) expect(first).not.toBe(1 + add)
   })
 
-  it('put the end of each rule out of sight in section 2, and never let the first term be the end', () => {
-    for (const [m, c] of [...S2_TABLE, ...S2_OWN]) {
+  it('put the end of each rule out of sight in section 1, and never let the first term be the end', () => {
+    for (const [m, c] of [...S1_TABLE, ...S1_OWN]) {
       expect([1, 2, 3, 4].map(n => term(m, c, n))).not.toContain(c)
       expect(m).not.toBe(c)
     }
@@ -220,8 +220,8 @@ describe('the numbers', () => {
 
   it('differ between the parts of a section', () => {
     for (let k = 0; k < 4; k++) {
-      expect(distinct([S1_RULE[k], S1_FAR[k]].map(x => rule(x[0], x[1])))).toBe(true)
-      expect(distinct([S2_TABLE[k], S2_OWN[k]].map(x => rule(x[0], x[1])))).toBe(true)
+      expect(distinct([S2_RULE[k], S2_FAR[k]].map(x => rule(x[0], x[1])))).toBe(true)
+      expect(distinct([S1_TABLE[k], S1_OWN[k]].map(x => rule(x[0], x[1])))).toBe(true)
       expect(distinct([S4_NOT[k], S4_IN[k], S4_JO[k]].map(x => rule(x[0], x[1])))).toBe(true)
       expect(distinct([rule(-S3_READ[k][1], S3_READ[k][0]), rule(-S3_DOWN[k][0], S3_DOWN[k][1])])).toBe(true)
     }
@@ -294,6 +294,21 @@ describe('the pictures', () => {
   })
 })
 
+it('starts from a sequence, and writes no rule with n in it until one has been worked out in numbers', () => {
+  for (const s of stages(0)) {
+    const before = strings([s.intro, s.ask, s.predict, s.blocks![0]]).filter(t => /\bnth\b|(^|[^a-z])n\b/i.test(t))
+    expect(before).toEqual([])
+    expect(s.ask).toMatch(/\d+, \d+, \d+, \d+, …/)
+    expect(s.blocks!.map(b => b.label)).toEqual(['Line them up', 'Write it as a rule', 'Your turn'])
+  }
+})
+
+it('leaves out counting nine steps from the first term, and "arithmetic"', () => {
+  const problems: string[] = []
+  for (const [, s] of everyStage()) for (const t of strings({ ...s, check: [] })) if (/nine steps|9 steps|arithmetic/i.test(t)) problems.push(t)
+  expectNone(problems)
+})
+
 it('has no boxes to try numbers in, and says yes or no only when asked', () => {
   const problems: string[] = []
   for (const [k, s] of everyStage()) {
@@ -318,10 +333,10 @@ describe('where a wrong answer goes', () => {
   const at = (q: string, tag?: string) => sectionForQuestion(inv, q, tag)
 
   it('is the section on it, whatever slip the trap names', () => {
-    expect(at(Q_USE)).toBe(0)
-    expect(at(Q_USE, 'omitted_a_final_step')).toBe(0)
-    expect(at(Q_NTH)).toBe(1)
-    expect(at(Q_NTH, 'omitted_a_final_step')).toBe(1)
+    expect(at(Q_NTH)).toBe(0)
+    expect(at(Q_NTH, 'omitted_a_final_step')).toBe(0)
+    expect(at(Q_USE)).toBe(1)
+    expect(at(Q_USE, 'omitted_a_final_step')).toBe(1)
     expect(at(Q_ANY)).toBe(2)
     expect(at(Q_ANY, 'omitted_a_final_step')).toBe(2)
     for (const tag of ['stopped_at_an_intermediate', 'sign_error', 'omitted_a_final_step']) expect(at(Q_TWO_TERMS, tag)).toBe(2)
