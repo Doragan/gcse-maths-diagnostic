@@ -26,7 +26,7 @@ export default function Analytics() {
     if (!hasRouteTitle(pathname)) document.title = title
 
     // First-touch campaign capture (idempotent — first hit of the session wins),
-    // so the landing utm_*/gclid is recorded before the page_view fires.
+    // so the landing utm_* is recorded before the page_view fires.
     captureAttribution()
     // Send the normalised route, never the raw path — a parent-pay token in
     // `/pay/<token>` must not land in analytics_events.

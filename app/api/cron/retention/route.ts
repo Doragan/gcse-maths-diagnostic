@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { planRetention, RETENTION_MS, type RetentionCandidate } from '../../../../lib/retention'
+import { eraseAccount } from '../../../../lib/eraseAccount'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Retention: delete student accounts abandoned for a year.
@@ -152,10 +153,10 @@ export async function GET(req: NextRequest) {
     const deleted: string[] = []
     const failed: { id: string; error: string }[] = []
     for (const id of plan.toDelete) {
-      const { error } = await admin.auth.admin.deleteUser(id)
+      const { error } = await eraseAccount(admin, id)
       if (error) {
-        console.error(`[retention] delete failed for ${id}: ${error.message}`)
-        failed.push({ id, error: error.message })
+        console.error(`[retention] delete failed for ${id}: ${error}`)
+        failed.push({ id, error })
       } else {
         console.log(`[retention] deleted ${id}`)
         deleted.push(id)

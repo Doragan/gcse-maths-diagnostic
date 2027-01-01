@@ -26,9 +26,41 @@ import { normalizePath } from './pageTitles'
 import { referrerHost } from './referrer'
 
 const SESSION_KEY = 'mathsense_sid'
+/** Set once a tab has sent `human_signal` (lib/engagement/useHumanSignal.ts). */
+export const HUMAN_SIGNAL_KEY = 'ms_human_signal'
 const DEV_KEY     = 'mathsense_dev'
 const INTERNAL_KEY = 'mathsense_internal'
 const ATTRIBUTION_KEY = 'mathsense_attr'
+const OPT_OUT_KEY = 'mathsense_no_analytics'
+
+/** The session id sent with a message from someone who has opted out. */
+export const OPTED_OUT_SESSION = 'opted-out'
+
+// ── Opting out ────────────────────────────────────────────────────────────────
+
+/**
+ * Whether this browser has turned usage statistics off, with the switch on
+ * /privacy. Nothing may then be recorded, or stored in the browser for analytics.
+ */
+export function analyticsOptedOut(): boolean {
+  if (typeof window === 'undefined') return false
+  try { return localStorage.getItem(OPT_OUT_KEY) === '1' } catch { return false }
+}
+
+/** Turn usage statistics off or on. False if the browser would not save the choice. */
+export function setAnalyticsOptOut(optOut: boolean): boolean {
+  try {
+    if (!optOut) {
+      localStorage.removeItem(OPT_OUT_KEY)
+      return true
+    }
+    localStorage.setItem(OPT_OUT_KEY, '1')
+    for (const key of [SESSION_KEY, ATTRIBUTION_KEY, HUMAN_SIGNAL_KEY]) sessionStorage.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
 
 // ── Session ID ────────────────────────────────────────────────────────────────
 
@@ -39,6 +71,7 @@ const ATTRIBUTION_KEY = 'mathsense_attr'
  */
 export function getSessionId(): string {
   if (typeof window === 'undefined') return 'ssr'
+  if (analyticsOptedOut()) return OPTED_OUT_SESSION
   let sid = sessionStorage.getItem(SESSION_KEY)
   if (!sid) {
     sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
@@ -117,10 +150,10 @@ export function isInternal(): boolean {
 
 // ── Campaign attribution (first-touch) ─────────────────────────────────────────
 
-const ATTRIBUTION_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid'] as const
+const ATTRIBUTION_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'] as const
 
 /**
- * Capture attribution from the landing URL (utm_* / gclid) and the referring
+ * Capture attribution from the landing URL (utm_*) and the referring
  * host, first-touch: the first hit of the session wins, so a later internal
  * navigation can't overwrite whatever brought them in. Stored in sessionStorage
  * and attached to every tracked event (see trackEvent), so a signup can be tied
@@ -136,7 +169,7 @@ const ATTRIBUTION_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_ter
  * referrer and a typed address are indistinguishable.
  */
 export function captureAttribution(): void {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || analyticsOptedOut()) return
   if (sessionStorage.getItem(ATTRIBUTION_KEY)) return // first touch already recorded
   const params = new URLSearchParams(window.location.search)
   const attr: Record<string, string> = {}
@@ -166,6 +199,7 @@ export function trackEvent(
 ): void {
   if (typeof window === 'undefined') return   // skip server-side renders
   if (isDevMode())                   return   // skip when testing
+  if (analyticsOptedOut())           return   // the visitor's choice
 
   const sessionId = getSessionId()
   // Attach first-touch campaign attribution to every event (explicit properties

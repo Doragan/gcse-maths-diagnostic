@@ -1,4 +1,5 @@
 
+import AnalyticsChoice from '../../components/AnalyticsChoice'
 import SiteNav from '../../components/SiteNav'
 import { SITE_NAV_HEIGHT } from '../../lib/styles'
 
@@ -80,6 +81,7 @@ export default function PrivacyNoticePage() {
             database in the United Kingdom. We use it to see which parts of Mathsense
             are used and which are not.
           </P>
+          <AnalyticsChoice />
           <P>
             If you have used Mathsense before, your browser may still hold cookies that
             Google set while analytics were switched on. Nothing is being sent to them
