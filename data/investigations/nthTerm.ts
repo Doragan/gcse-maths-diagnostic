@@ -5,8 +5,8 @@ import { GAP, list, traps, typed } from './sequences'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Finding the nth term — the second of the two sequences lessons (plan
-// approved 2026-12-28). The first ends nine steps on from the first term; this
-// one turns that into a rule for any term.
+// approved 2026-12-28). The first adds on from term to term; this one goes
+// straight to any term from its place.
 //
 //   1. A rule for any place — what n is, and why "n + 7" is not "add 7".
 //   2. The times table behind it — a sequence going up in 4s is the 4 times
@@ -212,7 +212,7 @@ function stagePlace(p: Params): Stage {
           misconception: ['', ''],
         },
       ],
-      because: 'In the Sequences lesson, you got to the 10th term by counting nine steps on from the first. A rule with n in it does the counting for you: '
+      because: 'In the Sequences lesson, you got to a later term by adding on, one step at a time. A rule with n in it goes straight there: '
         + 'you only need the place.',
     },
     naming: {

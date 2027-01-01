@@ -173,14 +173,14 @@ export type LineOption = {
   right: boolean
   why: string
   misconception: string
-  /** The button's words, where they are not the line itself: a yes-or-no question. */
-  label?: 'Yes' | 'No'
+  /** The button's words, where they are not the line itself: a yes-or-no question, or a kind to sort into. */
+  label?: string
 }
 
 /**
  * The lines a 'choose' step offers, the right one among them, in a fixed
  * shuffle for this seed — authored right-first, like every other option set.
- * Yes and No are never shuffled: Yes first. Empty for a step that is not a choice.
+ * Yes and No are never shuffled: Yes first. Nor are kinds to sort into. Empty for a step that is not a choice.
  */
 export function lineOptions(step: SolveStep, seed: string): LineOption[] {
   if (step.ask?.kind !== 'choose') return []
@@ -188,7 +188,11 @@ export function lineOptions(step: SolveStep, seed: string): LineOption[] {
     { line: step.line, right: true, why: '', misconception: '' },
     ...step.ask.wrong.map(w => ({ line: w.line, right: false, why: w.why, misconception: w.misconception })),
   ]
-  const { yesNo } = step.ask
+  const { yesNo, sort, wrong } = step.ask
+  if (sort) {
+    const kindOf = [sort.is, ...wrong.map(w => w.kind)]
+    return sort.kinds.map(kind => ({ ...all[kindOf.indexOf(kind)], label: kind }))
+  }
   if (yesNo) {
     const labelled = all.map((o): LineOption => ({ ...o, label: o.right === (yesNo === 'Yes') ? 'Yes' : 'No' }))
     return labelled[0].label === 'Yes' ? labelled : labelled.reverse()

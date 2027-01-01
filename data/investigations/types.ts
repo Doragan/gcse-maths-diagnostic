@@ -374,6 +374,8 @@ export type Naming = {
    * with the three ways of covering one letter and the formula each gives.
    */
   triangle?: { top: string; left: string; right: string }
+  /** A picture under `means`, for `elsewhere` to talk about: the spiral a Fibonacci sequence draws. */
+  figure?: RenderedGrid
 }
 
 /** One slot in the conclusion sentence. */
@@ -652,8 +654,17 @@ export type SolveStep = WorkingLine & {
      * `yesNo` is the right answer to a yes-or-no `prompt`. The buttons then say Yes and No, always in that order,
      * and `line` is what the answer leaves behind; `wrong` holds the other answer (standard form's "can you just
      * add?", review, 2026-12-27).
+     *
+     * `sort` is for a thing to sort into one of a few kinds: the buttons say the kinds, always in `kinds` order,
+     * `is` being the right one and each wrong line's `kind` the others (sequences' "square, triangular or neither?").
      */
-    | { kind: 'choose'; prompt?: string; yesNo?: 'Yes' | 'No'; wrong: readonly WrongLine[] }
+    | {
+      kind: 'choose'
+      prompt?: string
+      yesNo?: 'Yes' | 'No'
+      sort?: { kinds: readonly string[]; is: string }
+      wrong: readonly (WrongLine & { kind?: string })[]
+    }
     | TypeNumberAsk
     | TypeExpressionAsk
     | TypeClockAsk

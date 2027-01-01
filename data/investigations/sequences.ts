@@ -1,7 +1,7 @@
 import type { Block, Investigation, NamedWrong, Params, SolveStep, Stage, TypedPart } from './types'
 import { apply, fmt, inverse, machineGrid, opText, run, runBack, type Op } from '../../lib/skills/machine'
 import {
-  growTriangle, pairRow, pairToSquare, patterns, patternTen, stones, termsRow, triangles, triangular,
+  growTriangle, oneSquare, pairRow, pairToSquare, patterns, patternTable, spiral, squares, termsRow, triangles, triangular,
 } from '../../lib/skills/sequenceFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -18,7 +18,9 @@ import {
 //      undone first. The student runs two people's answers to see who is right.
 //   3. Adding the two before — the Fibonacci kind, forwards and back.
 //   4. Square and triangular numbers — the dots behind the names.
-//   5. Pattern 10 without drawing — nine steps on from Pattern 1, not ten.
+//   5. Patterns made of dots — add on to a later pattern, and never double.
+//      Counting steps from the first term is left to the nth term lesson, which
+//      sets it beside the nth term (review, 2026-12-31).
 //
 // No section has boxes to try numbers in (review of standard form, 2026-12-27):
 // the page did the thinking. Every step here is one the student decides or
@@ -634,9 +636,11 @@ function stageTwoBefore(p: Params): Stage {
     },
     naming: {
       term: 'a Fibonacci-type sequence',
-      means: `One where each term is the two before it added together, like ${list([a, b, c, d, e])}. The Fibonacci sequence itself starts 1, 1, 2, 3, 5, 8, 13.`,
-      elsewhere: 'Count the spirals on a pine cone, one way round and then the other, and you usually get two numbers next to each other in 1, 1, 2, 3, 5, 8, 13. '
-        + 'Fibonacci was a mathematician from Pisa, in Italy, about 800 years ago.',
+      means: `A sequence where you add the last two terms to get the next one, like ${list([a, b, c, d, e])}. The most famous one is the Fibonacci sequence: `
+        + '1, 1, 2, 3, 5, 8, 13, …',
+      figure: spiral(),
+      elsewhere: 'Draw squares with sides of 1, 1, 2, 3, 5 and 8, then a curve through them, and you get a spiral like the one on a sea shell. '
+        + 'The sequence is named after Fibonacci, a mathematician from Pisa in Italy, who wrote about it around 800 years ago.',
       onThePaper: 'The question usually gives you the rule: "each term is found by adding the previous two terms". Previous means the ones just before.',
     },
     check: [
@@ -664,63 +668,67 @@ function stageTwoBefore(p: Params): Stage {
 /** Which square number the rule asks for. */
 export const S4_NTH = [10, 12, 11, 20] as const
 
-type Claim = { terms: readonly number[]; of: 'square' | 'triangular'; true: boolean }
-/** Four lists to judge, one at a time: two that are what they say, and two that only start that way. */
+type Kind = 'square' | 'triangular' | 'neither'
+type Claim = { terms: readonly number[]; is: Kind }
+/** Four lists to sort, one at a time: one of squares, one triangular, and two that only start or look that way. */
 export const S4_CLAIMS: readonly (readonly Claim[])[] = [
   [
-    { terms: [1, 3, 6, 9], of: 'triangular', true: false },
-    { terms: [16, 25, 36, 49], of: 'square', true: true },
-    { terms: [2, 4, 8, 16], of: 'square', true: false },
-    { terms: [10, 15, 21, 28], of: 'triangular', true: true },
+    { terms: [1, 3, 6, 9], is: 'neither' },
+    { terms: [16, 25, 36, 49], is: 'square' },
+    { terms: [10, 15, 21, 28], is: 'triangular' },
+    { terms: [2, 4, 8, 16], is: 'neither' },
   ],
   [
-    { terms: [1, 3, 5, 7], of: 'triangular', true: false },
-    { terms: [9, 16, 25, 36], of: 'square', true: true },
-    { terms: [4, 8, 12, 16], of: 'square', true: false },
-    { terms: [6, 10, 15, 21], of: 'triangular', true: true },
+    { terms: [9, 16, 25, 36], is: 'square' },
+    { terms: [1, 3, 5, 7], is: 'neither' },
+    { terms: [6, 10, 15, 21], is: 'triangular' },
+    { terms: [4, 8, 12, 16], is: 'neither' },
   ],
   [
-    { terms: [3, 6, 9, 12], of: 'triangular', true: false },
-    { terms: [25, 36, 49, 64], of: 'square', true: true },
-    { terms: [1, 2, 4, 8], of: 'square', true: false },
-    { terms: [15, 21, 28, 36], of: 'triangular', true: true },
+    { terms: [3, 6, 9, 12], is: 'neither' },
+    { terms: [15, 21, 28, 36], is: 'triangular' },
+    { terms: [1, 2, 4, 8], is: 'neither' },
+    { terms: [25, 36, 49, 64], is: 'square' },
   ],
   [
-    { terms: [1, 3, 6, 12], of: 'triangular', true: false },
-    { terms: [4, 9, 16, 25], of: 'square', true: true },
-    { terms: [2, 4, 6, 8], of: 'square', true: false },
-    { terms: [3, 6, 10, 15], of: 'triangular', true: true },
+    { terms: [3, 6, 10, 15], is: 'triangular' },
+    { terms: [2, 4, 6, 8], is: 'neither' },
+    { terms: [4, 9, 16, 25], is: 'square' },
+    { terms: [1, 3, 6, 12], is: 'neither' },
   ],
 ]
 
 export const isSquare = (n: number) => Number.isInteger(Math.sqrt(n))
 export const isTriangular = (n: number) => isSquare(8 * n + 1)
 
-function judge({ terms, of, true: yes }: Claim): SolveStep {
-  const steps = terms.slice(1).map((t, k) => t - terms[k])
-  const out = terms.filter(t => !(of === 'square' ? isSquare(t) : isTriangular(t)))
-  const move = of === 'square'
-    ? yes
-      ? terms.map(t => `${Math.sqrt(t)} × ${Math.sqrt(t)}`).join(', ')
-      : `No whole number times itself makes ${out[0]}`
-    : yes
-      ? `The steps are + ${steps.join(', + ')}, one more each time`
-      : `The steps are + ${steps.join(', + ')}, so the rows don't grow by one each time`
-  const why = of === 'square'
-    ? yes
+const KINDS = ['Square', 'Triangular', 'Neither'] as const
+const NAMED: Record<Kind, (typeof KINDS)[number]> = { square: 'Square', triangular: 'Triangular', neither: 'Neither' }
+
+function sort({ terms, is }: Claim): SolveStep {
+  const steps = `+ ${terms.slice(1).map((t, k) => t - terms[k]).join(', + ')}`
+  /** The first that is not a square number, where there is one. */
+  const odd = terms.find(t => !isSquare(t))
+  const line = (k: Kind) => `${list(terms)}: ${k}`
+  const why: Record<Kind, string> = {
+    square: `Try to write every one of them as a number times itself. Does it work for ${odd}?`,
+    triangular: `The steps are ${steps}. In a triangle, each new row has one more dot than the last.`,
+    neither: is === 'square'
       ? 'They don\'t have to start from 1. Try to write each one as a number times itself.'
-      : 'Some of them are square numbers. Try to write every one of them as a number times itself.'
-    : yes
-      ? 'They don\'t have to start from 1. Work out the steps: could each one be a new row of dots?'
-      : 'Work out the steps between them. Each new row of a triangle has one more dot than the last.'
+      : 'They don\'t have to start from 1. Work out the steps: could each one be a new row of dots?',
+  }
   return {
-    move,
-    line: `${list(terms)}: ${yes ? 'yes' : 'no'}`,
+    move: {
+      square: terms.map(t => `${Math.sqrt(t)} × ${Math.sqrt(t)}`).join(', '),
+      triangular: `The steps are ${steps}, one more each time`,
+      neither: `${odd} is not a square number, and the steps are ${steps}, not one more each time`,
+    }[is],
+    line: line(is),
     ask: {
       kind: 'choose',
-      prompt: `${list(terms)}: are these all ${of} numbers?`,
-      yesNo: yes ? 'Yes' : 'No',
-      wrong: [{ line: `${list(terms)}: ${yes ? 'no' : 'yes'}`, why, misconception: '' }],
+      prompt: `What kind of numbers are ${list(terms)}?`,
+      sort: { kinds: KINDS, is: NAMED[is] },
+      wrong: (['square', 'triangular', 'neither'] as const).filter(k => k !== is)
+        .map(k => ({ kind: NAMED[k], line: line(k), why: why[k], misconception: '' })),
     },
   }
 }
@@ -750,12 +758,29 @@ function stageDots(p: Params): Stage {
     after: '15 + 6 = 21, and 21 + 7 = 28. Each triangular number is the one before it and a new row.',
   }
 
+  const refresh: Block = {
+    kind: 'solve',
+    label: 'Square numbers',
+    intro: 'A quick reminder before you go on. When you multiply a whole number by itself, you get a square number. That many dots will always make a square.',
+    start: '1 × 1, 2 × 2, 3 × 3, 4 × 4, …',
+    showMe: true,
+    figure: at => (at === 0 ? squares(4) : oneSquare(5)),
+    steps: [
+      typed('The fifth square number is ', 25, '', 'Work out 5 × 5', [
+        { value: 23, why: '23 adds 7, the same as the last step. Picture 5 rows of dots, with 5 in each row.', misconception: '' },
+        { value: 10, why: '10 is 5 × 2. Squaring a number is multiplying it by itself.', misconception: 'power_confused_with_multiply' },
+        { value: 20, why: '20 is 4 rows of 5. A square with 5 dots in each row has 5 rows.', misconception: '' },
+      ], 'Picture the next square: how many rows, and how many dots in each row?'),
+    ],
+    after: 'The square numbers up to 100 are 1, 4, 9, 16, 25, 36, 49, 64, 81 and 100.',
+  }
+
   const claims: Block = {
     kind: 'solve',
-    label: 'Is it what it says?',
-    intro: 'Square numbers are the numbers you get from a square of dots: 1 × 1, 2 × 2, 3 × 3 and so on. Decide about each of these lists.',
+    label: 'Which kind?',
+    intro: 'Now sort some lists. Each one is all square numbers, all triangular numbers, or neither.',
     start: 'Square, triangular or neither?',
-    steps: S4_CLAIMS[p.s1].map(judge),
+    steps: S4_CLAIMS[p.s1].map(sort),
     after: 'A list can start the right way and still be something else, so check every number in it.',
   }
 
@@ -814,7 +839,7 @@ function stageDots(p: Params): Stage {
         'The next row has 5 dots, and 10 + 5 = 15.',
       ],
     },
-    blocks: [grow, claims, pairs],
+    blocks: [grow, refresh, claims, pairs],
     conclude: {
       sentence: [`The ${n}th square number is `, '. To carry on the triangular numbers, you add ', '.'],
       slots: [
@@ -847,170 +872,96 @@ function stageDots(p: Params): Stage {
   }
 }
 
-// ─── Section 5: Pattern 10 without drawing ───────────────────────────────────
+// ─── Section 5: patterns made of dots ────────────────────────────────────────
 //
-// OCR, June 2024: "Without drawing, work out how many dots are in Pattern 10."
-// Two slips: ten steps instead of nine, and doubling Pattern 5. The familiar
-// case first, stepping stones, in the same figures: 9 jumps to the tenth.
+// Find the rule from the pictures, then add on to a later pattern. It used to
+// count nine steps on from the first term as well, with stepping stones and a
+// slip to find; the nth term lesson does that beside the nth term, and two ways
+// of jumping ahead, met one lesson apart, were a muddle (review, 2026-12-31).
+// The table of patterns over dots is the picture that lesson starts from.
 
 /** [dots in Pattern 1, dots added each time]. */
 export const S5_PATTERN = [[5, 3], [7, 4], [6, 5], [8, 3]] as const
-/** [first term, step, which term]: the steps come to a round number. */
-export const S5_FAR = [[9, 4, 21], [12, 5, 21], [3, 6, 31], [10, 4, 51]] as const
-
-/** What each slip makes of term `n` of a sequence starting at a and adding d. */
-export const farTraps = (a: number, d: number, n: number) => ({
-  /** A step too many: n steps, not n − 1. */
-  asManySteps: a + n * d,
-  /** Only the steps, without the term they start from. */
-  onlySteps: (n - 1) * d,
-  /** n steps and nothing to start from. */
-  lotsOf: n * d,
-  /** The first term as many times as its place. */
-  timesFirst: n * a,
-  /** The term halfway there, doubled. */
-  doubledHalf: 2 * (a + (Math.floor(n / 2) - 1) * d),
-})
 
 function stagePattern(p: Params): Stage {
   const [a, d] = S5_PATTERN[p.s2]
-  const ten = a + 9 * d
-  const five = a + 4 * d
-  const twenty = a + 19 * d
-  const t = farTraps(a, d, 10)
-  const row = stones()
+  const dots = Array.from({ length: 8 }, (_, k) => a + k * d)
+  const [one, two, three, four] = dots
+  const [seven, eight] = dots.slice(6)
+  const nine = eight + d
+  const figure = patterns(a, d)
 
-  const pattern: Block = {
+  const later: Block = {
     kind: 'solve',
-    label: 'Pattern 10',
-    intro: 'Now use that on a pattern of dots. There is no need to draw them all.',
-    start: `Pattern 1 has ${a} dots. Each pattern has ${d} more than the one before.`,
+    label: 'A later pattern',
+    intro: 'How many dots are in Pattern 8? You don\'t need to draw it.',
+    start: `Pattern 1 has ${one} dots, and each pattern has ${d} more than the one before.`,
     showMe: true,
-    figure: at => (at === 0 ? patterns(a, d) : patternTen(a, d)),
+    figure: at => patternTable(dots, at === 0 ? 4 : 8),
     steps: [
-      typed('Pattern 10 has ', ten, ' dots', 'Start from Pattern 1 and count the steps to Pattern 10', [
-        { value: t.asManySteps, why: `${t.asManySteps} adds ${d} ten times. How many steps is it from Pattern 1 to Pattern 10? Think of the stones.`, misconception: '' },
-        { value: t.doubledHalf, why: `${t.doubledHalf} is double Pattern 5, which has ${five}. Is Pattern 2 double Pattern 1?`, misconception: '' },
-        { value: t.timesFirst, why: `${t.timesFirst} is ten lots of ${a}. Only Pattern 1 has ${a} dots, and ${d} are added each time after that.`, misconception: '' },
-        { value: t.onlySteps, why: `${t.onlySteps} is the dots added on the way. The dots of Pattern 1 are still there too.`, misconception: 'stopped_at_an_intermediate' },
-        { value: t.lotsOf, why: `${t.lotsOf} is ten lots of ${d}. Pattern 1 has ${a} dots, not ${d}.`, misconception: '' },
+      typed('Pattern 8 has ', eight, ' dots', `Keep adding ${d} until you get to Pattern 8`, [
+        { value: seven, why: `${seven} is how many dots Pattern 7 has. Go on one more.`, misconception: '' },
+        { value: nine, why: `${nine} is how many dots Pattern 9 has, one too far.`, misconception: '' },
+        { value: 2 * four, why: `${2 * four} is double Pattern 4. Is Pattern 2 double Pattern 1?`, misconception: '' },
+        { value: 8 * d, why: `${8 * d} is 8 lots of ${d}. Pattern 1 has ${one} dots, not ${d}.`, misconception: '' },
       ]),
     ],
-    after: `Nine steps of ${d} is ${9 * d}, and ${a} + ${9 * d} = ${ten}.`,
-  }
-
-  const jo: Block = {
-    kind: 'mistake',
-    label: 'Spot the mistake',
-    intro: 'Jo wants Pattern 20 of the same dots. Which is the first line that is wrong?',
-    start: `Pattern 1 has ${a} dots. Each pattern has ${d} more than the one before.`,
-    lines: [
-      { move: 'Pattern 1 to Pattern 10 is 9 steps', line: `9 × ${d} = ${9 * d}` },
-      { move: 'Add them to Pattern 1', line: `Pattern 10: ${a} + ${9 * d} = ${ten}` },
-      { move: '20 is double 10', line: `Pattern 20: 2 × ${ten} = ${2 * ten}` },
-    ],
-    wrongAt: 2,
-    notHere: [
-      `There are 9 steps from Pattern 1 to Pattern 10, and each one adds ${d}.`,
-      `Pattern 1's ${a} dots and the ${9 * d} added since: that is Pattern 10.`,
-      '',
-    ],
-    reason: {
-      prompt: 'What went wrong in that line?',
-      options: [
-        `Doubling counts Pattern 1's ${a} dots twice, and misses a step`,
-        `Pattern 20 is 10 more than Pattern 10, so it has ${ten + 10} dots`,
-        'Pattern 20 has to be drawn to find out',
-      ],
-      correct: 0,
-      wrong: [
-        '',
-        `${ten + 10} adds one dot for each pattern. Each pattern adds ${d}.`,
-        'It can be worked out the way Pattern 10 was, by counting steps.',
-      ],
-      misconception: ['', '', ''],
-    },
-    fix: [
-      `Two lots of Pattern 10 would be ${a} + ${a} dots and 18 steps. Pattern 20 has ${a} dots and 19 steps.`,
-      `Pattern 20: ${a} + 19 × ${d} = ${a} + ${19 * d} = ${twenty}.`,
-      `You can see it at the start as well: Pattern 2 has ${a + d} dots, which is not double ${a}.`,
-    ],
-  }
-
-  const [f, s, n] = S5_FAR[p.s2]
-  const far = f + (n - 1) * s
-  const ft = farTraps(f, s, n)
-  const yours: Block = {
-    kind: 'solve',
-    label: 'Your turn',
-    intro: 'It works for any sequence that adds the same number each time.',
-    start: `${list([f, f + s, f + 2 * s, f + 3 * s])}, …`,
-    showMe: true,
-    steps: [
-      typed(`Term number ${n} is `, far, '', `Count the steps from the first term to term number ${n}`, [
-        { value: ft.asManySteps, why: `${ft.asManySteps} uses ${n} steps. The first term is ${f} before you take any.`, misconception: '' },
-        { value: ft.onlySteps, why: `${ft.onlySteps} is only the steps. They start from the first term, ${f}.`, misconception: 'stopped_at_an_intermediate' },
-        { value: ft.lotsOf, why: `${ft.lotsOf} is ${n} lots of ${s}. The sequence starts at ${f}, not at ${s}.`, misconception: '' },
-        { value: ft.timesFirst, why: `${ft.timesFirst} is ${n} lots of ${f}. Only the first term is ${f}, and it goes up by ${s} each time after that.`, misconception: '' },
-      ]),
-    ],
-    after: `${n - 1} steps of ${s} is ${(n - 1) * s}, and ${f} + ${(n - 1) * s} = ${far}.`,
+    after: `${list(dots)}: ${d} more each time.`,
   }
 
   return {
-    title: 'Pattern 10 without drawing',
-    links: [{ text: 'The nth term lesson', skillId: 'finding_the_nth_term' }],
-    intro: 'So far you have gone from one term to the next. This section jumps a long way ahead in one go.',
-    ask: 'Ten stepping stones are in a row. You are standing on the first one. How many jumps does it take to get to stone 10?',
-    axes: { x: row.x, y: row.y },
-    figure: row,
+    title: 'Patterns made of dots',
+    links: [{ text: 'the nth term lesson', skillId: 'finding_the_nth_term' }],
+    ask: 'Here are the first three patterns in a sequence. How many dots are in Pattern 4?',
+    axes: { x: figure.x, y: figure.y },
+    figure,
     predict: {
-      prompt: 'From stone 1 to stone 10…',
+      prompt: 'Count the dots in each pattern first.',
       on: {
         kind: 'numbers',
         parts: [{
-          label: 'It takes',
-          unit: 'jumps',
-          answer: 9,
-          right: '9 is right.',
-          traps: [
-            { value: 10, response: '10 is how many stones there are. You are on the first one before you jump.' },
-            { value: 11, response: '11 is more than there are stones. Each jump takes you on by one stone.' },
-            { value: 8, response: '8 is how many stones there are between the first and the last. You still have to jump onto the last one.' },
-          ],
-          other: v => `${v} isn't it. Try a smaller one: how many jumps does it take to get from stone 1 to stone 3?`,
+          label: 'Dots in Pattern 4 =',
+          answer: four,
+          right: `${four} is right.`,
+          traps: traps(four, [
+            { value: three, response: `${three} is how many dots Pattern 3 has. Pattern 4 comes after it.` },
+            { value: d, response: `${d} is how many dots are added each time. The dots from the pattern before are still there.` },
+            { value: four + d, response: `${four + d} is how many dots Pattern 5 has, one pattern too far.` },
+            { value: 2 * two, response: `${2 * two} is double Pattern 2. Is Pattern 2 double Pattern 1?` },
+          ]),
+          other: v => `${v} isn't it. Count the dots in Patterns 1, 2 and 3. How many are added each time?`,
         }],
       },
-      right: 'There is one jump for every stone after the first.',
+      right: `Each pattern has ${d} more dots than the one before.`,
       explain: [
-        'One jump gets you to stone 2, two jumps to stone 3, and three to stone 4.',
-        'So it is 9 jumps to stone 10.',
+        `The patterns have ${one}, ${two} and ${three} dots, so the rule is "add ${d}".`,
+        `Pattern 4 has ${three} + ${d} = ${four} dots.`,
       ],
     },
-    blocks: [pattern, jo, yours],
+    blocks: [later],
     conclude: {
-      sentence: ['The number of steps from the first term to the 10th term is ', '. So the 10th term is ', '.'],
+      sentence: ['To get the next pattern, ', '. To get to a later pattern, ', '.'],
       slots: [
         {
-          options: ['9, one less than its place', '10, the same as its place'],
+          options: ['add the same number of dots again', 'double the dots'],
           correct: 0,
-          diagnosis: ['', `Ten steps gave ${t.asManySteps} dots, one step past Pattern 10.`],
+          diagnosis: ['', `Pattern 1 has ${one} dots and Pattern 2 has ${two}, which is not double.`],
           misconception: ['', ''],
         },
         {
-          options: ['the first term and 9 steps', 'twice the 5th term'],
+          options: ['keep adding until you reach it', 'double the one halfway there'],
           correct: 0,
-          diagnosis: ['', `Pattern 5 has ${five} dots and Pattern 10 has ${ten}, which is not double.`],
+          diagnosis: ['', `Pattern 4 has ${four} dots and Pattern 8 has ${eight}, which is not double.`],
           misconception: ['', ''],
         },
       ],
-      because: 'You have the first term before you take any steps. So the 10th term is 9 steps on, the 50th is 49 steps on, and so on, as long as every '
-        + 'step is the same size. The nth term lesson turns this into a rule for any term.',
+      because: 'Counting the dots turns the pictures into a sequence of numbers, so you can find its rule like any other. Adding on would take a long time '
+        + 'for Pattern 100, and the nth term lesson shows you a quicker way.',
     },
     check: [{
       questionId: Q_PATTERN,
-      because: 'A later pattern from a picture of the first three, as OCR and AQA ask it. Its traps take a step too many, or double.',
-      avoidNumbersOf: list([a, d, ten, f, s, n]),
+      because: 'A later pattern from a picture of the first three, as OCR and AQA ask it. Its traps go a pattern too far or stop one short, or double.',
+      avoidNumbersOf: list([a, d, eight]),
     }],
   }
 }
@@ -1020,17 +971,17 @@ function stagePattern(p: Params): Stage {
 export const sequencesInvestigation: Investigation = {
   skillId: 'sequences',
   title: 'Sequences',
-  invite: 'you work out the rule behind a list of numbers, then use it to go forwards, backwards and a long way ahead.',
+  invite: 'you work out the rule behind a list of numbers, then use it to go forwards, backwards and fill in gaps.',
   underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
-    lead: 'A sequence is a list of numbers that follows a rule. If you can find the rule, you can carry the list on, fill in a gap, or jump a long way ahead '
-      + 'without writing everything out.',
+    lead: 'A sequence is a list of numbers that follows a rule. If you can find the rule, you can carry the list on, fill in a gap, or work back to '
+      + 'where it started.',
     points: [
       'describe the rule a sequence follows',
       'calculate terms from a rule with two steps',
       'deduce the term before the ones you are given',
       'recognise square and triangular numbers',
-      'find a term a long way ahead',
+      'find the rule behind a pattern of dots',
     ],
   },
   parameters: {
@@ -1044,7 +995,7 @@ export const sequencesInvestigation: Investigation = {
     [Q_GAME]: 5,
     // The next two triangular numbers, added.
     [Q_COUNTERS]: 4,
-    // Counting steps from the first term, read backwards. Its own working uses the nth term.
+    // Adding on until the value comes up. Its own working uses the nth term.
     [Q_WHICH]: 5,
     // The nth term is the next lesson's, not this one's.
     [Q_NTH]: null,

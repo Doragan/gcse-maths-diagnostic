@@ -1350,6 +1350,11 @@ export default function InvestigatePage() {
                                 </p>
                                 <p style={styles.namingMeans}>{prose(stage.naming.means)}</p>
                                 {stage.naming.triangle && <FormulaTriangle {...stage.naming.triangle} />}
+                                {stage.naming.figure && (
+                                  <figure style={styles.figure}>
+                                    <GridCanvas grid={stage.naming.figure} value={[]} readOnly />
+                                  </figure>
+                                )}
                                 <p style={styles.namingElse}>{prose(stage.naming.elsewhere)}</p>
                                 <p style={styles.namingPaper}>
                                   <span style={styles.namingPaperLabel}>On the paper</span>
