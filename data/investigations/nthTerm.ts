@@ -8,9 +8,10 @@ import { GAP, list, traps, typed } from './sequences'
 // approved 2026-12-28). The first adds on from term to term; this one goes
 // straight to any term from its place.
 //
-//   1. A rule for any place — what n is, and why "n + 7" is not "add 7".
-//   2. The times table behind it — a sequence going up in 4s is the 4 times
+//   1. From a sequence to a rule — a sequence going up in 4s is the 4 times
 //      table moved along: how far is the number on the end.
+//   2. Use a rule to find terms — put the place in for n, and why "n + 7" is
+//      not "add 7".
 //   3. Going down, and gaps — a times table taken away, one that is too big,
 //      and two terms that are not next to each other (AQA, June 2025).
 //   4. Is it in the sequence? — undo the rule, and n must come out whole.
@@ -23,19 +24,19 @@ import { GAP, list, traps, typed } from './sequences'
 
 // ─── Section checks ──────────────────────────────────────────────────────────
 
-/** A term a long way on, from a given rule (d2, DRAFT — scripts/draft-nth-term.ts, A). */
+/** A term a long way on, from a given rule (d2, published — scripts/draft-nth-term.ts, A). */
 export const Q_USE = '92274641-9b82-4b44-8d20-a1991b762df6'
 /** Find an expression for the nth term, going up and adding on (d3, published). */
 export const Q_NTH = 'b843c912-a69f-4460-bc09-a2921bc3b241'
 /** Find the nth term, up or down, the end above 0 or below (d2, published). */
 export const Q_ANY = '26e0949b-c952-4e9e-9134-db6a6cb6a99e'
-/** The nth term from two terms that are not next to each other (d3, DRAFT — B). */
+/** The nth term from two terms that are not next to each other (d3, published — B). */
 export const Q_TWO_TERMS = '949b3477-a4eb-40f9-ba7f-fe3ae436145b'
 /** Which term is this value? (d3, exam, published). */
 export const Q_WHICH = '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa'
-/** Is this number in the sequence, and why? (d3, DRAFT — C). */
+/** Is this number in the sequence, and why? (d3, published — C). */
 export const Q_IS_IT = '68bced02-d804-4c05-9ccb-522fb8d9b3f6'
-/** The biggest pattern that can be made with so many tiles (d4, DRAFT — D): the handover. */
+/** The biggest pattern that can be made with so many tiles (d4, published — D): the handover. */
 export const Q_TILES = '617a359b-69ab-4d42-9e8c-da7402eb2d67'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -64,17 +65,190 @@ function typedRule(answer: string, move: string, wrong: readonly NamedWrong<stri
 
 const placesRow = { name: 'n', values: PLACES.map(String) }
 
-// ─── Section 1: a rule for any place ─────────────────────────────────────────
+// ─── Section 1: from a sequence to a rule ────────────────────────────────────
+//
+// Starts from a sequence, as the Sequences lesson ends with one, and not from a
+// rule with an n in it (review, 2027-01-01). What to do to a place is worked out
+// in numbers first, up to the 10th, and only then written with n.
+
+/** [number in front, number on the end]: the end is not in the sequence's first four, nor the number in front. */
+export const S1_TABLE = [[4, 3], [5, 2], [3, 5], [6, 4]] as const
+export const S1_OWN = [[7, 2], [3, 7], [8, 5], [5, 4]] as const
+
+function stageTable(p: Params): Stage {
+  const [m, c] = S1_TABLE[p.s1]
+  const t = terms(m, c)
+  const tab = table(m)
+  const ten = term(m, c, 10)
+
+  const match: Block = {
+    kind: 'solve',
+    label: 'Line them up',
+    intro: `Put the ${m} times table above the sequence. The first term is in place 1, the second is in place 2, and so on. How far apart are they?`,
+    start: `${list(t)}, …`,
+    showMe: true,
+    figure: at => lineUp(
+      [{ ...placesRow, name: 'Place' }, { name: `× ${m}`, values: tab.map(String) }, { name: 'Term', values: t.map(String) }],
+      at > 1 ? `+ ${c}` : '?',
+    ),
+    steps: [
+      typed(`In the first place, ${tab[0]} + `, c, ` = ${t[0]}`, `Get from ${tab[0]} to ${t[0]}`, [
+        { value: t[0], why: `${t[0]} is the term itself. How much more than ${tab[0]} is it?`, misconception: '' },
+        { value: t[0] + tab[0], why: `${t[0] + tab[0]} is the two numbers added. How far apart are they?`, misconception: '' },
+      ]),
+      typed(`In the fourth place, ${tab[3]} + `, c, ` = ${t[3]}`, `Get from ${tab[3]} to ${t[3]}`, [
+        { value: t[3], why: `${t[3]} is the term itself. How much more than ${tab[3]} is it?`, misconception: '' },
+        { value: 4 * c, why: `${4 * c} is four times as far apart as in the first place. Check it: does ${tab[3]} + ${4 * c} make ${t[3]}?`, misconception: '' },
+      ]),
+      typed(`10 × ${m} = ${10 * m}, so the 10th term is `, ten, '', 'Do the same in the 10th place', [
+        { value: 10 * m, why: `${10 * m} is the ${m} times table. How much more than that is each term?`, misconception: 'omitted_a_final_step' },
+        { value: 10 * m + t[0], why: `${10 * m + t[0]} adds the first term, ${t[0]}. How far apart are the times table and the terms?`, misconception: '' },
+        { value: 10 * t[0], why: `${10 * t[0]} is 10 lots of the first term. The sequence doesn't go up by ${t[0]} each time.`, misconception: '' },
+      ]),
+    ],
+    after: `You can get to any term like this, without the ones before it. Multiply its place by ${m}, then add ${c}.`,
+  }
+
+  const write: Block = {
+    kind: 'solve',
+    label: 'Write it as a rule',
+    intro: 'The letter n stands for the place, whichever place you want: n is 1 for the first term, 2 for the second, and so on.',
+    start: `Multiply the place by ${m}, then add ${c}`,
+    showMe: true,
+    figure: at => lineUp(
+      [placesRow, { name: at > 0 ? times(m) : `× ${m}`, values: tab.map(String) }, { name: 'Term', values: t.map(String) }],
+      `+ ${c}`,
+    ),
+    steps: [
+      {
+        move: `${times(m)} means ${m} × n`,
+        line: times(m),
+        ask: {
+          kind: 'choose',
+          prompt: `How do you write "multiply the place by ${m}", using n?`,
+          wrong: [
+            { line: `n + ${m}`, why: `n + ${m} adds ${m} to the place. In place 2 that makes ${2 + m}, but the times table has ${2 * m} there.`, misconception: '' },
+            { line: `n^{${m}}`, why: `n^{${m}} is a power of n. In place 1 that makes 1, but the times table has ${m} there.`, misconception: '' },
+          ],
+        },
+      },
+      {
+        move: 'The times table, and how much more each term is',
+        line: `nth term = ${rule(m, c)}`,
+        ask: {
+          kind: 'choose',
+          prompt: 'So what is the rule for the term in place n?',
+          wrong: [
+            {
+              line: `nth term = ${rule(m, t[0])}`,
+              why: `${rule(m, t[0])} has the first term on the end. Put n = 1 in it: ${m} + ${t[0]} = ${m + t[0]}, and the first term is ${t[0]}.`,
+              misconception: '',
+            },
+            {
+              line: `nth term = ${rule(c, m)}`,
+              why: `${rule(c, m)} does start at ${t[0]}. But ${times(c)} goes up in ${c}s, and this sequence goes up in ${m}s.`,
+              misconception: '',
+            },
+          ],
+        },
+      },
+    ],
+    after: `Check it with the second term: ${m} × 2 + ${c} = ${tab[1]} + ${c} = ${t[1]}.`,
+  }
+
+  const [om, oc] = S1_OWN[p.s1]
+  const ot = terms(om, oc)
+  const own: Block = {
+    kind: 'solve',
+    label: 'Your turn',
+    intro: 'Find the nth term of this one on your own.',
+    start: `${list(ot)}, …`,
+    showMe: true,
+    figure: at => (at === 0
+      ? lineUp([placesRow, { name: '?', values: PLACES.map(() => GAP) }, { name: 'Term', values: ot.map(String) }], '?')
+      : lineUp([placesRow, { name: times(om), values: table(om).map(String) }, { name: 'Term', values: ot.map(String) }], `+ ${oc}`)),
+    steps: [
+      typedRule(rule(om, oc), 'Find the times table that goes up by the same amount, then see how far the terms are from it', [
+        {
+          value: rule(om, ot[0]),
+          why: `${rule(om, ot[0])} has the first term on the end. Put n = 1 in it: do you get ${ot[0]}?`,
+          misconception: '',
+        },
+        { value: times(om), why: `${times(om)} goes up by the right amount, but it starts at ${om}, and this sequence starts at ${ot[0]}.`, misconception: 'omitted_a_final_step' },
+        { value: rule(1, om), why: `${rule(1, om)} goes up by 1 each time, because n does.`, misconception: '' },
+        { value: rule(oc, om), why: `${rule(oc, om)} starts in the right place, but it goes up in ${oc}s.`, misconception: '' },
+      ]),
+    ],
+    after: `${times(om)} is ${list(table(om))}, and every term is ${oc} more.`,
+  }
+
+  return {
+    title: 'From a sequence to a rule',
+    intro: 'To get to the 100th term of a sequence, you could keep adding on. There is a quicker way: find a rule that takes you straight there.',
+    ask: `Here is a sequence: ${list(t)}, … Which times table goes up by the same amount each time?`,
+    predict: {
+      prompt: 'Work out what the sequence goes up by first.',
+      on: {
+        kind: 'choice',
+        options: [m, t[0], t[1]].map(x => `the ${x} times table`),
+        correct: 0,
+        wrong: [
+          '',
+          `${t[0]} is the first term. The ${t[0]} times table goes up by ${t[0]} each time. Does the sequence?`,
+          `${t[1]} is the second term. The ${t[1]} times table goes up by ${t[1]} each time. Does the sequence?`,
+        ],
+      },
+      right: `The sequence goes up by ${m} each time, and so does the ${m} times table.`,
+      explain: [
+        `${t[1]} − ${t[0]} = ${m}, and it is the same between all of the terms.`,
+        `The ${m} times table goes ${list(tab)}, … Those are not the terms, but they go up by the same amount.`,
+      ],
+    },
+    blocks: [match, write, own],
+    conclude: {
+      sentence: [`If a sequence goes up by ${m} each time, its nth term has `, ' in it. The number on the end is ', '.'],
+      slots: [
+        {
+          options: [times(m), `n + ${m}`],
+          correct: 0,
+          diagnosis: ['', `n + ${m} only goes up by 1 when n does.`],
+          misconception: ['', ''],
+        },
+        {
+          options: ['how far the terms are from the times table', 'the first term'],
+          correct: 0,
+          diagnosis: ['', `With ${t[0]} on the end, the first term would come out as ${m + t[0]}.`],
+          misconception: ['', ''],
+        },
+      ],
+      because: 'If the terms and the times table go up by the same amount, they stay the same distance apart all the way along. So you can measure it '
+        + 'anywhere, and the first place is easiest. Then test your rule on the second term.',
+    },
+    naming: {
+      term: 'the nth term',
+      means: `The term in place n, whatever n is. ${rule(m, c)} is the nth term of ${list(t)}, …: put in a place, and it gives you the term there.`,
+      elsewhere: 'When people say "for the nth time", they mean they have lost count: n stands for whatever number it was.',
+      onThePaper: `"Find an expression for the nth term". An expression here is a rule with n in it, like ${rule(m, c)}.`,
+    },
+    check: [{
+      questionId: Q_NTH,
+      because: 'The section\'s own kind: going up, with something added on. Its traps put the first term on the end, or nothing.',
+      avoidNumbersOf: list([...t, ...ot]),
+    }],
+  }
+}
+
+// ─── Section 2: use a rule to find terms ─────────────────────────────────────
 
 /** [number in front of n, number on the end]. No first term is 3, the place asked for. */
-export const S1_RULE = [[5, -1], [6, 5], [7, -2], [9, -4]] as const
+export const S2_RULE = [[5, -1], [6, 5], [7, -2], [9, -4]] as const
 /** [first term, what is added each time], for the "n + 7" slip. */
-export const S1_ADD = [[4, 7], [5, 9], [6, 8], [3, 10]] as const
+export const S2_ADD = [[4, 7], [5, 9], [6, 8], [3, 10]] as const
 /** [number in front, number on the end, which term]. */
-export const S1_FAR = [[3, 8, 50], [4, -5, 30], [6, 7, 20], [2, 9, 60]] as const
+export const S2_FAR = [[3, 8, 50], [4, -5, 30], [6, 7, 20], [2, 9, 60]] as const
 
 function stagePlace(p: Params): Stage {
-  const [m, c] = S1_RULE[p.s1]
+  const [m, c] = S2_RULE[p.s2]
   const r = rule(m, c)
   const t = terms(m, c)
   const beside = (n: number) => Number(`${m}${n}`) + c
@@ -115,7 +289,7 @@ function stagePlace(p: Params): Stage {
     after: `${times(m)} gets ${m} bigger every time n goes up by 1, so the terms do too.`,
   }
 
-  const [first, add] = S1_ADD[p.s1]
+  const [first, add] = S2_ADD[p.s2]
   const kim: Block = {
     kind: 'solve',
     label: 'Testing a rule',
@@ -147,7 +321,7 @@ function stagePlace(p: Params): Stage {
     after: `"Add ${add}" is done to a term, to get the next one. n + ${add} adds ${add} to the place, which is a different thing.`,
   }
 
-  const [fm, fc, n] = S1_FAR[p.s1]
+  const [fm, fc, n] = S2_FAR[p.s2]
   const far = term(fm, fc, n)
   const jump: Block = {
     kind: 'solve',
@@ -167,10 +341,9 @@ function stagePlace(p: Params): Stage {
   }
 
   return {
-    title: 'A rule for any place',
+    title: 'Use a rule to find terms',
     links: [{ text: 'the Sequences lesson', skillId: 'sequences' }],
-    ask: 'Some rules have the letter n in them, and n stands for a term\'s place in the sequence: n is 1 for the first term, 2 for the second, and so on. '
-      + `A sequence has the rule ${r}. What is its third term?`,
+    ask: `The nth term of a sequence is ${r}, where n is a term's place. What is the third term?`,
     predict: {
       prompt: `nth term: ${r}`,
       on: {
@@ -216,193 +389,15 @@ function stagePlace(p: Params): Stage {
         + 'you only need the place.',
     },
     naming: {
-      term: 'the nth term',
-      means: `The term in place n, whatever n is. ${r} is an nth term: put in a place, and it gives you the term there.`,
-      elsewhere: 'When people say "for the nth time", they mean they have lost count: n stands for whatever number it was.',
-      onThePaper: '"The nth term of a sequence is …", followed by "work out the 10th term". Or "find an expression for the nth term", which is the next section.',
+      term: 'the common difference',
+      means: `What you add to get from each term to the next: ${m} in ${list(t)}. It is the number in front of n.`,
+      elsewhere: 'Something you have in common with a friend is something you share. Every pair of neighbours in the sequence shares this difference.',
+      onThePaper: '"Here are the first four terms of a linear sequence". Linear means that it goes up or down by the same amount each time.',
     },
     check: [{
       questionId: Q_USE,
       because: 'A term a long way on from a given rule (Edexcel, June 2025). Its traps add instead of multiplying, or leave off the end.',
       avoidNumbersOf: list([fm, Math.abs(fc), n, far]),
-    }],
-  }
-}
-
-// ─── Section 2: the times table behind it ────────────────────────────────────
-
-/** [number in front, number on the end]: the end is not in the sequence's first four, nor the number in front. */
-export const S2_TABLE = [[4, 3], [5, 2], [3, 5], [6, 4]] as const
-export const S2_OWN = [[7, 2], [3, 7], [8, 5], [5, 4]] as const
-
-function stageTable(p: Params): Stage {
-  const [m, c] = S2_TABLE[p.s2]
-  const t = terms(m, c)
-  const tab = table(m)
-
-  const match: Block = {
-    kind: 'solve',
-    label: 'Line them up',
-    intro: `Put the sequence under ${times(m)}, place by place, and see how far apart they are.`,
-    start: `${list(t)}, …`,
-    showMe: true,
-    figure: at => lineUp(
-      [placesRow, { name: times(m), values: tab.map(String) }, { name: 'Term', values: t.map(String) }],
-      at > 1 ? `+ ${c}` : '?',
-    ),
-    steps: [
-      typed(`In the first place, ${tab[0]} + `, c, ` = ${t[0]}`, `Get from ${tab[0]} to ${t[0]}`, [
-        { value: t[0], why: `${t[0]} is the term itself. How much more than ${tab[0]} is it?`, misconception: '' },
-        { value: t[0] + tab[0], why: `${t[0] + tab[0]} is the two numbers added. How far apart are they?`, misconception: '' },
-      ]),
-      typed(`In the fourth place, ${tab[3]} + `, c, ` = ${t[3]}`, `Get from ${tab[3]} to ${t[3]}`, [
-        { value: t[3], why: `${t[3]} is the term itself. How much more than ${tab[3]} is it?`, misconception: '' },
-        { value: 4 * c, why: `${4 * c} is four times as far apart as in the first place. Check it: does ${tab[3]} + ${4 * c} make ${t[3]}?`, misconception: '' },
-      ]),
-      {
-        move: 'The times table, and how much more each term is',
-        line: `nth term = ${rule(m, c)}`,
-        ask: {
-          kind: 'choose',
-          prompt: 'So what is the nth term?',
-          wrong: [
-            {
-              line: `nth term = ${rule(m, t[0])}`,
-              why: `${rule(m, t[0])} has the first term on the end. Put n = 1 in it: ${m} + ${t[0]} = ${m + t[0]}, and the first term is ${t[0]}.`,
-              misconception: '',
-            },
-            {
-              line: `nth term = ${rule(c, m)}`,
-              why: `${rule(c, m)} does start at ${t[0]}. But ${times(c)} goes up in ${c}s, and this sequence goes up in ${m}s.`,
-              misconception: '',
-            },
-          ],
-        },
-      },
-    ],
-    after: `Check it with the second term: ${m} × 2 + ${c} = ${tab[1]} + ${c} = ${t[1]}.`,
-  }
-
-  const ten = term(m, c, 10)
-  const ways: Block = {
-    kind: 'compare',
-    label: 'Two ways to the 10th term',
-    intro: 'Ali counts steps from the first term. Beth uses the nth term.',
-    start: `${list(t)}, …`,
-    methods: [
-      {
-        name: 'Ali',
-        lines: [
-          { move: 'nine steps after the first term', line: `9 × ${m} = ${9 * m}` },
-          { move: `start from ${t[0]}`, line: `${t[0]} + ${9 * m} = ${ten}` },
-        ],
-      },
-      {
-        name: 'Beth',
-        lines: [
-          { move: `put n = 10 in ${rule(m, c)}`, line: `10 × ${m} = ${10 * m}` },
-          { move: `add the ${c}`, line: `${10 * m} + ${c} = ${ten}` },
-        ],
-      },
-    ],
-    question: {
-      prompt: `Ali starts from ${t[0]}. Why does Beth have ${c} instead?`,
-      options: [
-        `${c} is one step back from the first term, so Beth takes one step more`,
-        `${c} is the size of each step`,
-        `Beth should have used ${t[0]} as well`,
-      ],
-      correct: 0,
-      wrong: [
-        '',
-        `Each step is ${m}. That is the number they both multiply by.`,
-        `They both got ${ten}. With ${t[0]} and ten steps, Beth would have gone a step too far.`,
-      ],
-      misconception: ['', '', ''],
-    },
-    explain: [
-      `Go back one step from the first term: ${t[0]} − ${m} = ${c}.`,
-      `Ali takes 9 steps from ${t[0]}. Beth takes 10 steps from ${c}. They finish in the same place.`,
-    ],
-  }
-
-  const [om, oc] = S2_OWN[p.s2]
-  const ot = terms(om, oc)
-  const own: Block = {
-    kind: 'solve',
-    label: 'Your turn',
-    intro: 'Find the nth term of this one on your own.',
-    start: `${list(ot)}, …`,
-    showMe: true,
-    figure: at => (at === 0
-      ? lineUp([placesRow, { name: '?', values: PLACES.map(() => GAP) }, { name: 'Term', values: ot.map(String) }], '?')
-      : lineUp([placesRow, { name: times(om), values: table(om).map(String) }, { name: 'Term', values: ot.map(String) }], `+ ${oc}`)),
-    steps: [
-      typedRule(rule(om, oc), 'Find the times table that goes up by the same amount, then see how far the terms are from it', [
-        {
-          value: rule(om, ot[0]),
-          why: `${rule(om, ot[0])} has the first term on the end. Put n = 1 in it: do you get ${ot[0]}?`,
-          misconception: '',
-        },
-        { value: times(om), why: `${times(om)} goes up by the right amount, but it starts at ${om}, and this sequence starts at ${ot[0]}.`, misconception: 'omitted_a_final_step' },
-        { value: rule(1, om), why: `${rule(1, om)} goes up by 1 each time, because n does.`, misconception: '' },
-        { value: rule(oc, om), why: `${rule(oc, om)} starts in the right place, but it goes up in ${oc}s.`, misconception: '' },
-      ]),
-    ],
-    after: `${times(om)} is ${list(table(om))}, and every term is ${oc} more.`,
-  }
-
-  return {
-    title: 'The times table behind it',
-    ask: `This sequence goes up by ${m} each time: ${list(t)}, … Which of these goes up by ${m} each time as well?`,
-    predict: {
-      prompt: 'Think about what happens when n goes from 1 to 2 to 3.',
-      on: {
-        kind: 'choice',
-        options: [times(m), `n + ${m}`, times(t[0])],
-        correct: 0,
-        wrong: [
-          '',
-          `n + ${m} adds ${m} once. When n goes up by 1, that goes up by 1 too.`,
-          `${times(t[0])} starts at ${t[0]}, like the sequence. But what does it go up by?`,
-        ],
-      },
-      right: `It is the ${m} times table.`,
-      explain: [
-        `${times(m)} means ${m} lots of n, so it goes ${list(tab)}, …`,
-        `Those are not the terms, but they go up by the same amount.`,
-      ],
-    },
-    blocks: [match, ways, own],
-    conclude: {
-      sentence: [`If a sequence goes up by ${m} each time, its nth term has `, ' in it. The number on the end is ', '.'],
-      slots: [
-        {
-          options: [`${m} × n`, `n + ${m}`],
-          correct: 0,
-          diagnosis: ['', `n + ${m} only goes up by 1 when n does.`],
-          misconception: ['', ''],
-        },
-        {
-          options: ['how far the terms are from the times table', 'the first term'],
-          correct: 0,
-          diagnosis: ['', `With ${t[0]} on the end, the first term came out as ${m + t[0]}.`],
-          misconception: ['', ''],
-        },
-      ],
-      because: 'If the terms and the times table go up by the same amount, they stay the same distance apart all the way along. So you can measure it '
-        + 'anywhere, and the first place is easiest. Then test your rule on the second term.',
-    },
-    naming: {
-      term: 'the common difference',
-      means: `What you add to get from each term to the next: ${m} in ${list(t)}. It is the number in front of n.`,
-      elsewhere: 'Something you have in common with a friend is something you share. Every pair of neighbours in the sequence shares this difference.',
-      onThePaper: '"Here are the first four terms of an arithmetic sequence" tells you there is one. "Linear sequence" means the same.',
-    },
-    check: [{
-      questionId: Q_NTH,
-      because: 'The section\'s own kind: going up, with something added on. Its traps put the first term on the end, or nothing.',
-      avoidNumbersOf: list([...t, ...ot]),
     }],
   }
 }
@@ -764,12 +759,12 @@ export const nthTermInvestigation: Investigation = {
   invite: 'you find one rule that gives any term of a sequence, and use it to test whether a number belongs.',
   underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
-    lead: 'The nth term is a rule that takes you straight to any term of a sequence, however far along it is. You will use one, find one for yourself, and '
-      + 'run one backwards.',
+    lead: 'The nth term is a rule that takes you straight to any term of a sequence, however far along it is. You will find one for a sequence, use one to '
+      + 'get to a term, and run one backwards.',
     points: [
-      'calculate any term from an nth-term rule',
       'explain why a sequence that adds 4 each time has 4n in its rule',
       'find the nth term of a sequence that goes up or down',
+      'calculate any term from an nth-term rule',
       'deduce the rule from two terms that are not next to each other',
       'justify whether a number is in a sequence',
     ],
@@ -778,7 +773,7 @@ export const nthTermInvestigation: Investigation = {
     // Two draws, each read by two sections that are not next to each other (s1: 1 and 3; s2: 2 and 4), as in Sequences.
     values: { s1: [0, 1, 2, 3], s2: [0, 1, 2, 3] },
   },
-  build: p => [stagePlace(p), stageTable(p), stageDown(p), stageIsIt(p)],
+  build: p => [stageTable(p), stagePlace(p), stageDown(p), stageIsIt(p)],
   transferQuestionIds: [Q_TILES],
   questionSections: {
     // Finding the rule comes first, but the hard half is running it backwards and rounding down.
