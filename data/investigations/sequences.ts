@@ -909,7 +909,7 @@ function stagePattern(p: Params): Stage {
         { value: 8 * d, why: `${8 * d} is 8 lots of ${d}. Pattern 1 has ${one} dots, not ${d}.`, misconception: '' },
       ]),
     ],
-    after: `${list(dots)}: ${d} more each time.`,
+    after: `${list(dots)}: ${d} more each time. Adding on would take a long time for Pattern 100, and the nth term lesson shows you a quicker way.`,
   }
 
   const [f, s, right] = S5_ROWS[p.s2]
@@ -920,28 +920,30 @@ function stagePattern(p: Params): Stage {
   const draw: Block = {
     kind: 'solve',
     label: 'From numbers to pictures',
-    intro: 'It works the other way round as well. Start with the numbers, and find pictures to go with them.',
+    intro: 'It works the other way round as well: numbers can be turned into pictures. Each row here is a sequence of pictures, with its own numbers.',
     start: `${numbers}, …`,
     showMe: true,
     figure: () => patternRows(rows),
     steps: [{
       move: `Start with ${f} dots, and add ${s} each time`,
-      line: `${name(right)} shows ${numbers}`,
+      line: `${name(right)} goes with ${numbers}, …`,
       ask: {
         kind: 'choose',
-        prompt: 'Which row of pictures shows this sequence?',
+        prompt: `All three rows are sequences. Which one goes with ${numbers}, …?`,
         sort: { kinds: [0, 1, 2].map(name), is: name(right) },
         wrong: rows.flatMap(([first, step], r) => (r === right ? [] : [{
           kind: name(r),
-          line: `${name(r)} shows ${numbers}`,
+          line: `${name(r)} goes with ${numbers}, …`,
           why: first === f
-            ? `${name(r)} does start with ${f} dots. But then it adds ${step} each time. What does the sequence add?`
-            : `${name(r)} starts with ${first} dots and adds ${step} each time. What does the sequence start with?`,
+            ? `${name(r)} does start with ${f} dots, but then it adds ${step} each time. What do you add to go from ${f} to ${f + s}?`
+            : `${name(r)} starts with ${first} dots and adds ${step} each time. Which number comes first in ${numbers}?`,
           misconception: '',
         }])),
       },
     }],
-    after: 'You could draw different pictures for the same numbers. They only need to start with the right number of dots and follow the rule.',
+    after: `The other two rows are sequences as well, with different numbers. ${rows.flatMap(([first, step], r) => (r === right ? [] : [
+      `${name(r)} goes with ${list([first, first + step, first + 2 * step])}, …`,
+    ])).join(' ')}`,
   }
 
   return {
@@ -975,25 +977,7 @@ function stagePattern(p: Params): Stage {
       ],
     },
     blocks: [later, draw],
-    conclude: {
-      sentence: ['To turn a sequence of pictures into numbers, ', '. The rule for the pictures and the rule for the numbers are ', '.'],
-      slots: [
-        {
-          options: ['count what is in each one', 'number them 1, 2, 3, …'],
-          correct: 0,
-          diagnosis: ['', `Those are only the pattern numbers. Pattern 1 has ${one} dots, not 1.`],
-          misconception: ['', ''],
-        },
-        {
-          options: ['the same', 'different'],
-          correct: 0,
-          diagnosis: ['', `Each picture had ${d} more dots than the one before. What did the numbers go up by?`],
-          misconception: ['', ''],
-        },
-      ],
-      because: 'So you can use whichever is easier. A picture shows you what is being added, and the numbers let you carry on without drawing. Adding on '
-        + 'would take a long time for Pattern 100, and the nth term lesson shows you a quicker way.',
-    },
+    // No rule to fill in: the pictures and the numbers are the point, and a sentence about them was one too many (review, 2027-01-01).
     check: [{
       questionId: Q_PATTERN,
       because: 'A later pattern from a picture of the first three, as OCR and AQA ask it. Its traps go a pattern too far or stop one short, or double.',
@@ -1008,7 +992,6 @@ export const sequencesInvestigation: Investigation = {
   skillId: 'sequences',
   title: 'Sequences',
   invite: 'you work out the rule behind a list of numbers, then use it to go forwards, backwards and fill in gaps.',
-  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
     lead: 'A sequence is a list that follows a rule, usually a list of numbers. If you can find the rule, you can carry the list on, fill in a gap, or work back to '
       + 'where it started.',

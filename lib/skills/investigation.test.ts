@@ -615,7 +615,7 @@ describe('arriving at one section (docs/audit/33)', () => {
     }
   })
 
-  it('links only to a lesson that exists, from a phrase in the ask or the rule\'s because, once', () => {
+  it('links only to a lesson that exists, from a phrase in the ask, the rule\'s because or a block\'s after, once', () => {
     const problems: string[] = []
     for (const inv of every()) {
       for (const p of allDraws(inv.parameters)) {
@@ -626,7 +626,14 @@ describe('arriving at one section (docs/audit/33)', () => {
             if (l.skillId === inv.skillId) problems.push(`${where}: links to itself`)
             const times = (t: string | undefined) => (t ?? '').split(l.text).length - 1
             const because = times(stage.conclude?.because)
-            if (because > 0) {
+            // Anywhere in a block is drawn with links, but only its `after` is the place for one.
+            const inBlocks = times(JSON.stringify(stage.blocks ?? []))
+            if (inBlocks > 0) {
+              const after = (stage.blocks ?? []).reduce((n, b) => n + times([('after' in b && b.after) || ''].flat().join(' ')), 0)
+              if (inBlocks !== 1 || after !== 1 || because + times(stage.ask) + times(stage.coldAsk) > 0) {
+                problems.push(`${where}: not in a block's after exactly once, and nowhere else`)
+              }
+            } else if (because > 0) {
               // In the because: once, and not in the ask as well, where it would be a second link.
               if (because !== 1 || times(stage.ask) + times(stage.coldAsk) > 0) {
                 problems.push(`${where}: not in the because exactly once, and nowhere else`)
