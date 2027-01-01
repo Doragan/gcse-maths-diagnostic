@@ -1258,7 +1258,7 @@ export default function InvestigatePage() {
                           skill: resolved.skillId, stage: i + 1, block: b + 1, kind: block.kind,
                           step: m.step, correct: m.correct, misconception: m.misconception,
                         })}
-                        prose={prose}
+                        prose={text => withLinks(text, stage.links)}
                         styles={styles}
                       />
                     )

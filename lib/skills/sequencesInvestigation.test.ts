@@ -500,6 +500,20 @@ describe('the pictures', () => {
   })
 })
 
+it('is no longer under construction, and every section closes with a question', () => {
+  expect(inv.underConstruction).toBeUndefined()
+  for (const [k, s] of everyStage()) expect(s.check?.length ?? 0, `section ${k}`).toBeGreaterThan(0)
+})
+
+it('ends on the pictures, with no rule to fill in, and says that every row is a sequence', () => {
+  for (const s of stages(4)) {
+    expect(s.conclude).toBeUndefined()
+    const block = labelled(s, 'From numbers to pictures')
+    const rows = [...block.figure!(0).alt!.matchAll(/(Row [ABC]): (\d+), (\d+) and (\d+) dots/g)]
+    for (const [, name, ...n] of rows) expect(`${block.steps[0].line} ${block.after}`).toContain(`${name} goes with ${n.join(', ')}, …`)
+  }
+})
+
 it('has no boxes to try numbers in: every section asks for a decision or an answer', () => {
   for (const [, s] of everyStage()) expect(s.control).toBeUndefined()
 })
