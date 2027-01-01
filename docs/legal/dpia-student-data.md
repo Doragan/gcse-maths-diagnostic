@@ -2,7 +2,7 @@
 
 **DRAFT. NOT SIGNED OFF.**
 
-_Version 0.5, 2026-10-21 (see revision history at the foot). The header read
+_Version 0.6, 2027-01-01 (see revision history at the foot). The header read
 "0.3" until now while the history already recorded a v0.4 — corrected rather than
 left, because a version number nobody can trust is worse than none. Follows the ICO's DPIA structure so a school's data
 protection officer recognises the shape. Every factual statement was checked
@@ -32,7 +32,8 @@ Yes. Two of the ICO's screening criteria apply squarely:
   sessions note in Step 2 and R2.
 - **Profiling or automated evaluation.** Mathsense infers, per skill, whether a
   pupil has mastered it, is making progress, or needs practice, and surfaces that
-  inference to the pupil's teacher.
+  inference to the pupil's teacher. It also records which common mistake a wrong
+  answer matches.
 
 Neither triggers a mandatory DPIA on its own in every case, but together, on a
 service whose entire purpose is evaluating children's attainment, the answer is
@@ -58,9 +59,16 @@ gives them. Doing so allows that teacher to see the learner's record. The learne
 may leave at any time.
 
 Data flows: learner's browser → our application (Vercel, London) → database
-(Supabase, London). Email is sent via Brevo, with opted-in practice reminders via
-Resend. Payments go to Stripe. **No analytics data leaves our own database**:
-Google Analytics was removed on 2026-10-10 and nothing replaced it.
+(Supabase, London). Brevo (EU) sends sign-up confirmations, password resets and
+class invitations. Resend (United States) sends opted-in practice reminders, and
+carries contact messages, feedback and question reports to us. Payments go to
+Stripe. **Usage statistics stay in our own database**: Google Analytics was
+removed on 2026-10-10 and nothing replaced it. A daily summary, holding counts and
+shortened account references, is emailed to the controller through Resend.
+
+A teacher may also invite people to a class by typing their email addresses, which
+may belong to pupils or parents. That is the one case where we receive a learner's
+personal data from somebody else.
 
 ### Scope
 
@@ -70,17 +78,31 @@ Google Analytics was removed on 2026-10-10 and nothing replaced it.
 |---|---|
 | Display name | Chosen by the learner; may be a first name or a nickname |
 | Email address | Held by the authentication provider only. **There is no email column on the learner record.** |
-| Year group | Optional |
+| Year group and course | Optional |
 | Confirmation of being 13 or over | A record that the gate was passed, not verified age |
-| Practice attempts | Skills, correct or not, timestamp, kind. No question identifier, no submitted answer is retained for teacher view |
+| Practice attempts | Skills, correct or not, timestamp, kind, and the common mistake a wrong answer matched. Teachers do not see the mistake for private practice. No question identifier or submitted answer is retained for teacher view |
 | Derived skill mastery | Computed, not stored as a judgement |
 | Class memberships | Which classes, joined when, active or left |
+| Assignment attempts | For work a teacher set: the question, correct or not, parts correct, and the common mistake matched. The teacher sees results by pupil, and mistakes as counts for the class |
+| Lessons and learning track | Which lessons were finished, and which skills were started and when |
 | Mini-exam papers | The paper, **every answer the learner gave**, and the score (`exam_sessions.paper`). Durable, and readable in full by a teacher of their class |
 | Exam sittings and marked papers | Where a teacher has marked work |
 | Subscription status | Tier, paid-until, Stripe identifiers where the learner or a parent has paid |
+| Messages and question reports | Free text, a reply address if given, the answer typed (question reports), and the account reference if signed in. Stored with the browser tab's identifier, so a message can be connected to the pages opened in that tab |
+| Reminder and subscription events | That a reminder was sent or its link followed, and that a subscription started, with the account reference |
 
-**Volume, as at 2026-09-17:** 80 learner accounts, 4 with a live subscription, and
-in the region of a few thousand practice attempts. This is a small service and the
+**Personal data held about people who may have no account**
+
+| Who | What |
+|---|---|
+| Somebody invited to a class | The address the teacher typed, the class, whether and when it was accepted, and by which account. Deleted after 180 days |
+| Somebody using the contact form | Name, address, role if given, message. Deleted from our database after six months |
+| A parent who pays | Held by Stripe |
+| Somebody who took a code-and-name assessment (the older `/join` feature) | The name typed and the results by skill. 8 records on 2027-01-01. **No automatic deletion; see the outstanding actions** |
+
+**Volume, as at 2027-01-01:** 145 learner accounts, 3 with paid access in date,
+about 3,800 practice attempts, 25 mini-exams, 1 active class membership and 2 class
+invitations. This is a small service and the
 assessment should be read at that scale, not at the scale it aspires to.
 
 **No special category data is collected.** There is no field for health, ethnicity,
@@ -101,8 +123,8 @@ neither is about how much data is held:
 |---|---|---|
 | Our role | Controller | **Processor.** The school instructs; we act |
 | Data subjects | Self-registering learners, 13+ | **Any pupil in the lesson, including under-13s** |
-| Held | The table above | A first name; per question, right or wrong |
-| Retained | Until deletion or a year's inactivity | **Deleted the same day**, by a job at the end of each day |
+| Held | The table above | A first name; per question, right or wrong, parts correct, the common mistake matched, and the time |
+| Retained | Until deletion or a year's inactivity | **Deleted by a job each evening.** A session started after 15:40 UTC and not closed goes the following evening |
 | Feeds mastery | Yes | No — there is no account to attach it to |
 
 Two consequences for this assessment:
@@ -127,8 +149,8 @@ processing it covers and which it does not.
 
 ### Context
 
-Learners are children. They arrive either directly, typically via search or
-advertising, or because a teacher told them to. The relationship with the learner
+Learners are children. They arrive either directly, typically via search, or
+because a teacher told them to. Paid advertising stopped in October 2026. The relationship with the learner
 is direct: they hold the account, not their school and not their parent.
 
 Where a school buys seats, the learners in its teachers' classes receive the full
@@ -145,8 +167,9 @@ it is set out in the class sessions note in Scope.
 ### Purposes
 
 To let a learner practise GCSE maths and see where they stand; to let a teacher
-the learner has chosen to share with see the same; to operate and be paid for the
-service.
+the learner has chosen to share with see the same; to let a teacher invite a class;
+to answer messages and correct questions; to see which parts of the service are used
+and improve them; to operate and be paid for the service.
 
 ---
 
@@ -173,8 +196,18 @@ surprise them and the one hardest to word well.
 
 **Lawful basis.** Performance of the contract with the learner for the core
 service; legitimate interests for the teacher's view of a learner who chose to
-join their class; consent, separately and revocably, for practice-reminder emails
-and for website analytics.
+join their class, for class invitations, for handling messages and reports, and for
+usage statistics; consent, separately and revocably, for practice-reminder emails.
+Until v0.6 this section gave consent as the basis for website analytics, which
+stopped being true when the consent banner was removed.
+
+**A written legitimate interests assessment does not exist for any of these, and is
+needed.**
+
+Storing an identifier in the browser is also governed by PECR. We rely on its
+exception for statistics used to improve a service. The ICO's guidance makes that
+conditional on clear information, a simple and free way to object, and not keeping
+individual-level data longer than needed. See R11.
 
 **Is the processing necessary?** For attempts and derived mastery, yes: the
 service is the skill map, and it cannot exist without the attempts behind it.
@@ -192,8 +225,11 @@ service is the skill map, and it cannot exist without the attempts behind it.
 - No real name is required. A display name may be anything.
 - Year group is optional.
 - No school name is collected from teachers, and none from learners.
-- The analytics event store keys on a per-tab session identifier rather than the
-  account.
+- Usage statistics key on a per-tab session identifier rather than the account.
+  Messages, question reports, reminder events and subscription events are the
+  exceptions: they are stored in the same table with an account reference.
+- A common mistake is recorded as an entry from a fixed list, never as the text the
+  learner typed.
 
 **One place where minimisation is weaker than it looks.** A teacher sees the
 learner's *whole* practice record, including practice done privately, rather than
@@ -209,6 +245,11 @@ sign-in and no practice for one year is deleted in full. A learner may delete
 their own account at any time, which removes everything. Implemented
 2026-09-17 (`lib/retention.ts`), currently in dry run; the earliest possible
 deletion is 29 May 2027, because no account is yet a year old.
+
+Usage statistics, messages and reports are deleted after 180 days, and invitations
+when they expire, also at 180 days (`/api/cron/analytics-retention`). Deleting an
+account also removes the rows in both that carry its reference or confirmed address
+(`lib/eraseAccount.ts`).
 
 **Learner rights.** Access, rectification, erasure and objection are exercised
 directly with us because we are the controller. Erasure is self-serve and does
@@ -228,7 +269,7 @@ Likelihood and severity are judged for a learner, not for the business.
 | Harm | A child's private practice, including failures, seen by a teacher they did not expect to see it |
 | Likelihood | Medium before mitigation. Children skim. |
 | Severity | Low to medium. Embarrassment; in the worst case a teacher's judgement formed on private struggle. |
-| Measures | Stated in four places in matching words: privacy notice, the join screen, the school agreement and the school-facing page. Joining requires the learner's own act, and a code they must be given. Leaving is one click and ends it. |
+| Measures | Stated in matching words in the privacy notice, the join screen, the invitation page and email, the school agreement and the school-facing page. Joining requires the learner's own act, and a code they must be given. Leaving is one click and ends it. |
 | Residual | **Low–medium.** Wording can only do so much. Step 3 consultation is the real test and has not happened. |
 
 **🔴 The wording was wrong until 2026-09-18, in the learner's favour twice over.**
@@ -242,6 +283,11 @@ This does not change the rating, but it changes what the rating rests on. The
 residual was justified by "stated in three places in matching words" — the words
 matched each other and did not match the system. Any future measure of this kind
 should be checked against the code, not against the other copies of itself.
+
+**It happened again, and was corrected on 2027-01-01.** The invitation page and
+email, added in October 2026, said a teacher would see "how you are getting on with
+this class's maths topics". The disclosure is the whole practice record and every
+mini-exam. One invitation had been accepted by then.
 
 ### R2 — An under-13 creates an account
 
@@ -391,12 +437,47 @@ re-opens this risk and needs the consent mechanism rebuilt before it ships.**
 
 ---
 
+### R9 — A teacher gives us a child's or parent's address without their knowledge
+
+| | |
+|---|---|
+| Harm | A child receives an unexpected email, or an address is held by a service its owner never chose |
+| Likelihood | Low at present: 2 invitations so far. Rises with every class that uses it |
+| Severity | Low to medium. The address is shown only to the teacher who typed it |
+| Measures | The email names the teacher, says where we got the address and links to the notice. No account is created. No membership exists until the learner accepts. Sent through Brevo in the EU, never Resend. Daily limits per teacher and per address. No client role can read the table. Deleted after 180 days, or when the account it relates to is deleted. |
+| Residual | **Low.** |
+
+### R10 — A child puts something sensitive in a message to us
+
+| | |
+|---|---|
+| Harm | Free text may contain health, family or safeguarding information, and it passes through a processor in the United States |
+| Likelihood | Low. 6 feedback messages and 21 question reports to date |
+| Severity | Medium |
+| Measures | Learners are asked not to include private details (privacy notice). Deleted from our database after 180 days. Read only by the controller. Transfer safeguards as in `docs/audit/21` §5. |
+| Residual | **Medium.** Two improvements would lower it: send these through Brevo in the EU, and say "please do not include private details" on the forms themselves. **There is also no written procedure for a message that raises a safeguarding concern, and there should be.** |
+
+### R11 — Usage statistics build up into a record of individuals
+
+| | |
+|---|---|
+| Harm | Page-by-page activity, kept indefinitely, could be tied back to a learner |
+| Likelihood | Low. It needs a message or report sent from the same browser tab |
+| Severity | Low |
+| Measures | Deleted after 180 days. A switch on the privacy page stops collection in that browser. Google ad click ids are no longer recorded, and stored ones have been removed. Never used to profile a learner or to advertise. |
+| Residual | **Low–medium.** Before 2027-01-01 there was no limit and no way to object, so the PECR exception's conditions were not met. Two doubts remain. 180 days of individual-level rows may be longer than the ICO considers necessary; counting daily and keeping only totals would settle it. And storing the tab identifier beside an account reference is avoidable. |
+
+---
+
 ## Step 7 — Outcome
 
 **Risks CLOSED outright:** R7, by removing Google Analytics (2026-10-10).
 
-**Risks accepted as low after mitigation:** R3 (revised), R5, R6, and R1 and
-R4 at the lower end of their ranges.
+**Risks accepted as low after mitigation:** R3 (revised), R5, R6, R9, and R1, R4
+and R11 at the lower end of their ranges.
+
+**Medium residual:** R2 (age), R8 (one person holds every key) and R10 (free-text
+messages).
 
 **Outstanding actions**
 
@@ -404,15 +485,21 @@ R4 at the lower end of their ranges.
 |---|---|---|
 | Two-factor authentication on Supabase, Vercel, Stripe and the domain registrar; a written recovery procedure | R8 | **Not started. The largest remaining gap, and cheap.** |
 | Test the class-sharing wording with real teachers and learners | R1, Step 3 | Not started |
+| Written legitimate interests assessments | Step 4 | Not started |
+| Issue written Article 28 terms for class sessions. Draft: `docs/legal/class-session-terms.md` | Step 2 | Drafted 2027-01-01, needs legal review. **The feature is live without them** |
+| A written procedure for messages that raise a safeguarding concern | R10 | Not started |
+| Send messages and reports through Brevo; add a "no private details" line to the forms | R10 | Not started |
+| Stop storing the tab identifier beside an account reference; consider keeping daily totals only | R11 | Not started |
+| A deletion rule for code-and-name assessments, or retire the feature | Step 2 | Not started |
+| Delete late class sessions the same night | Step 2 | Not started |
 | Cyber Essentials certification | R4 | Optional; increasingly a procurement expectation |
 | Independent penetration test | R4 | Optional at this scale |
 | Surface marked-versus-self-reported evidence in the teacher view | R3 | Deliberately deferred. Trigger: the first recorded paper sitting. |
 
 **Ready for the controller's sign-off, with those actions recorded as
-outstanding.** No risk in this assessment is now rated above medium residual, and
-the one that is — R8, a single person holding every key — is inherent to a
-one-person business rather than a defect, and is partly addressable this week for
-almost nothing.
+outstanding.** No risk in this assessment is rated above medium residual. Of the
+three rated medium, R8 is inherent to a one-person business, and R8 and R10 can
+both be reduced cheaply.
 
 The earlier version of this section withheld sign-off over R3. That has been
 revised: see R3 for the reasoning, and for the record that the original rating
@@ -429,8 +516,7 @@ approval is a reasonable decision.
 **Reviewed by:** .................................  Date: ..............
 
 _A DPIA is a living document. It should be revisited when: **the first paper
-sitting is recorded** (R3); the first school contract is signed; the teacher paid
-tier launches; exam readiness or a predicted grade is surfaced to a school (R3);
+sitting is recorded** (R3); the first school contract is signed; exam readiness or a predicted grade is surfaced to a school (R3);
 any new category of personal data is collected; **or any third-party analytics or tracking is introduced, which re-opens R7 and requires the consent mechanism to be rebuilt first**.
 Also: **if a class session ever persists anything past the day, writes to mastery,
 or carries an identifier between lessons** — any one of those moves that path from
@@ -454,4 +540,11 @@ this assessment, since for that path we are the processor and the Article 35 dut
 is the school's. No new risk and no new measures: a session holds less, for hours,
 with no profiling. R2 retitled and given an explicit "what would change this"
 trigger. The header version was also stale at 0.3 while this history recorded a
-v0.4._
+v0.4. v0.6 2027-01-01 a full re-check against the code. Two of this document's own
+triggers had passed without a review: the paid tutor plan launched in December 2026,
+and new categories of data had been added. R9 (invitations), R10 (messages) and R11
+(usage statistics) are new. Corrected: analytics was still said to rest on consent;
+Resend was said to carry reminders only; the class session table left out the common
+mistake and parts correct, and said every session goes the same day; volumes were
+from September; and the outcome said no risk was above medium "and the one that is"
+was R8, which is itself medium._

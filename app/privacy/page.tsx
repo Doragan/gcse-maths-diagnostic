@@ -12,8 +12,19 @@ export default function PrivacyNoticePage() {
         <div style={styles.header}>
           <h1 style={styles.title}>Mathsense Privacy Notice</h1>
           <p style={styles.subtitle}>How Mathsense collects, uses and protects your personal data</p>
-          <p style={styles.meta}>Version 1.6 — Last reviewed: 20 October 2026</p>
+          <p style={styles.meta}>Version 1.7 — Last reviewed: 1 January 2027</p>
         </div>
+
+        <Section title="The short version">
+          <Ul items={[
+            'We keep your name, your email address and a record of the maths you practise, so we can show you how you are getting on.',
+            'If you join a teacher’s class, that teacher can see your practice record, including practice from before you joined, and can read your mini-exam answers. They cannot see the email address on your account.',
+            'We never sell your data or use it for adverts.',
+            'You can leave a class or delete your account whenever you like.',
+            'If anything here worries you or does not make sense, email privacy@mathsense.net. You can ask a parent or carer to do it for you.',
+          ]} />
+          <P>The rest of this page gives the full details.</P>
+        </Section>
 
         <Section title="1. Who we are">
           <P>Christopher Reay is a sole trader operating the Mathsense service at mathsense.net ("Mathsense", "we", "us"). Mathsense is registered with the Information Commissioner's Office (ICO) as a data controller.</P>
@@ -27,7 +38,9 @@ export default function PrivacyNoticePage() {
           <P>This privacy notice applies to:</P>
           <Ul items={[
             'Students (learners) who create their own account to practise, and anyone who practises without one',
-            'Teachers and school staff who create accounts, classes and assessments',
+            'Teachers, tutors and school staff who create accounts, classes and assessments',
+            'Parents and carers who pay for a student’s subscription',
+            'Anyone a teacher invites to a class by email, and anyone who sends us a message',
           ]} />
           <P>Mathsense is intended for users aged 13 and over. If you are under 13, you must not create an account. We treat all learner accounts as potentially belonging to a child under 18 and apply heightened privacy protections accordingly.</P>
           <P>
@@ -37,7 +50,7 @@ export default function PrivacyNoticePage() {
             there is no account being created and no agreement being made with the pupil. The school
             decides to run the session and is the controller of what it produces, under its own
             privacy information; we act on the school&apos;s instruction for that session only. What
-            we hold is set out in section 3 and deleted the same day — see section 7.
+            we hold is set out in section 3, and is deleted automatically — see section 7.
           </P>
         </Section>
 
@@ -45,25 +58,44 @@ export default function PrivacyNoticePage() {
           <SubHeading>Teachers</SubHeading>
           <Ul items={[
             'Email address (via account registration)',
+            'The name you want your students to see, if you give one',
             'Payment information (processed securely by Stripe — we do not store card details)',
             'Classes you create, and the work you set and mark',
+            'If you pay for a plan: its status, and the reference numbers our payment provider uses to identify it',
           ]} />
           <SubHeading>Students</SubHeading>
           <Ul items={[
             'Display name (the name you choose at registration or enter when joining an assessment)',
-            'Email address — held by our authentication provider for sign-in and password recovery. It is not stored in your student record, and your teacher cannot see it through Mathsense.',
-            'Year group (if provided)',
+            'Email address — held by our authentication provider for sign-in and password recovery. It is not stored in your student record, and your teacher cannot see it through Mathsense. If a teacher invites you by email, they already have the address they typed.',
+            'Year group, and the course you are studying, if you tell us',
             'Confirmation that you are aged 13 or over',
-            'Your practice record: which maths skills you attempted, whether each attempt was correct, when it happened, and what kind of activity it was. Your skill map is worked out from these.',
+            'Your practice record: which maths skills you attempted, whether each attempt was correct, when it happened, and what kind of activity it was. If a wrong answer matches a common mistake, we record which mistake. Your skill map is worked out from these.',
+            'Which lessons you have finished, and which skills you have started on the learning track',
             'Mini-exams you sit: the paper itself, the answers you gave, and the score. These are kept so you can re-open a paper and so your progress is comparable over time.',
             'Papers a teacher marks for you, and the marks they entered',
             'Assignments set for you and your attempts at them, and which classes you have joined or left',
             'If you or a parent pays for a subscription: your subscription status, and the reference numbers our payment provider uses to identify the subscription. We never hold your card details.',
           ]} />
+          <SubHeading>Parents and carers</SubHeading>
+          <P>If you pay for a student’s subscription, our payment provider, Stripe, collects your email address and payment details. We can see the payment in our Stripe account. We never hold your card details.</P>
+          <SubHeading>People invited to a class</SubHeading>
+          <P>A teacher can invite someone to a class by typing in their email address, which may be a student’s or a parent’s. We get that address from the teacher, not from you. We store it with the class, whether the invitation was accepted and by which account, and the teacher can see it in their class list. We do not create an account for you, and nothing else happens unless the invitation is accepted.</P>
+          <SubHeading>Messages and reports you send us</SubHeading>
+          <Ul items={[
+            'Contact form: your name, email address, message and, if you say, whether you are a student, parent or teacher.',
+            'Feedback: your message, your email address if you leave one, and your account’s reference number if you are signed in.',
+            'Reporting a problem with a question: what you tell us, the question, the answer you typed, and your account’s reference number if you are signed in.',
+          ]} />
+          <P>Please do not put anything private in a message that we do not need to know.</P>
+          <P>
+            These are stored with the identifier of the browser tab you sent them from, so a
+            message or report can be connected to the pages opened in that tab.
+          </P>
           <SubHeading>Automatically collected data</SubHeading>
           <Ul items={[
             'Basic usage logs (collected by Supabase and Vercel for security and performance purposes)',
             'Product analytics we store ourselves: pages viewed and actions taken, recorded against a per-tab session identifier rather than your account',
+            'The campaign name in a link, if you followed one of our own links or adverts that carries one. We do not record the click number Google adds to an advert.',
             'The website you arrived from, if you followed a link — the site’s name only, such as “google.com”. We never record the page you came from or anything you searched for.',
           ]} />
           <P>
@@ -75,9 +107,13 @@ export default function PrivacyNoticePage() {
           <P>
             The product analytics listed above are our own. They record which pages were
             opened and which actions were taken, against a short identifier that lives
-            only in the current browser tab and disappears when you close it. That
-            identifier is never linked to your account, and the data never leaves our
-            database in the United Kingdom. We use it to see which parts of Mathsense
+            only in the current browser tab and disappears when you close it. We do not
+            record which account it belongs to, except when you send us a message or report,
+            as described above. We also record, against your account, that we sent you a
+            reminder email and whether you followed its link, and when a subscription starts
+            or ends. All of this is kept in our database in the United Kingdom for up to six
+            months. You can turn the page and action statistics off with the switch on this
+            page; the choice applies to the browser you make it in. We use them to see which parts of Mathsense
             are used and which are not.
           </P>
           <P>
@@ -93,7 +129,8 @@ export default function PrivacyNoticePage() {
           </P>
           <Ul items={[
             'The first name typed on joining. The field asks for a first name, is limited to 24 characters, and rejects anything that looks like an email address.',
-            'Which questions were answered, and whether each was right or wrong.',
+            'Which questions were answered, when, and whether each was right or wrong, including how many parts of a longer question were right.',
+            'If a wrong answer matches a common mistake, which mistake it was. We do not store what the pupil typed.',
           ]} />
           <P>
             There is <strong>no email address, no password, no account and no year group</strong>,
@@ -105,7 +142,7 @@ export default function PrivacyNoticePage() {
 
         <Section title="4. Why we collect your data and our legal basis">
           <SubHeading>Teachers</SubHeading>
-          <P>We process teacher data on the basis of contract performance (to provide the Mathsense service you have paid for) and legitimate interests (to manage accounts, prevent fraud, and improve the service).</P>
+          <P>We process teacher data on the basis of contract performance (to provide the Mathsense service you have signed up for) and legitimate interests (to manage accounts, prevent fraud, and improve the service).</P>
           <SubHeading>Students</SubHeading>
           <P>We process student data on the basis of:</P>
           <Ul items={[
@@ -113,13 +150,17 @@ export default function PrivacyNoticePage() {
             'Legitimate interests — to let a teacher whose class you have chosen to join see your results, and to maintain the integrity of assessments',
             'Consent — to send you optional practice-reminder emails, only if you opt in. You can withdraw this consent at any time, either from your dashboard settings or via the unsubscribe link in any reminder email.',
           ]} />
+          <SubHeading>Parents, people invited to a class, and people who contact us</SubHeading>
+          <P>If you pay for a subscription, we process your details to carry out that agreement and to keep the records tax law requires. For invitations and messages we rely on legitimate interests: letting a teacher invite their class, and answering you and fixing what you report.</P>
+          <SubHeading>Usage statistics</SubHeading>
+          <P>We rely on legitimate interests: understanding which parts of Mathsense are used, so we can improve it. You can object at any time by using the switch in section 3.</P>
           <SubHeading>Pupils in a class session</SubHeading>
           <P>
             Here we are not relying on a basis of our own, because we have no relationship with
             the pupil: no account, no agreement, and nothing kept. Your school decides to run the
             session and is the controller of it, so the lawful basis is the school&apos;s to choose
             and to explain — we are not in a position to state it for them. We act on the
-            school&apos;s instruction, for that session only, and delete the result the same day.
+            school&apos;s instruction, for that session only, and delete the result automatically (see section 7).
             If you are a parent and want to know which basis your child&apos;s school is relying
             on, the school is the right place to ask, and we will help them answer.
           </P>
@@ -132,9 +173,11 @@ export default function PrivacyNoticePage() {
             'To run mini-exams and diagnostics, and display your results',
             'To allow a teacher whose class you have joined to view class and individual results',
             'To maintain your account across sessions',
-            'To send password reset emails if requested',
+            'To send sign-up confirmation and password reset emails',
+            'To send an invitation when a teacher invites someone to a class',
+            'To read and reply to messages, and to fix questions people report',
             'To send occasional practice-reminder emails — only if you have opted in, and you can turn these off at any time',
-            'To improve the diagnostic algorithm (using anonymised, aggregated data only)',
+            'To see which parts of Mathsense are used and improve it',
           ]} />
           <P>We will never sell your personal data to third parties.</P>
         </Section>
@@ -144,13 +187,15 @@ export default function PrivacyNoticePage() {
           <Ul items={[
             'Supabase (database and authentication) — servers in London, United Kingdom',
             'Vercel (website hosting) — servers in London, UK (eu-west-2)',
-            'Stripe (payment processing) — receives an email address and payment details when an account is paid for, whether by a teacher, a student, or a parent paying on a student’s behalf. It never receives practice or results data.',
-            'Resend (email delivery) — receives an email address when we send you a practice reminder you have opted in to. Resend stores its data in the United States, so that means your address is held there. It never receives your practice or your results. If you have not opted in to reminders, Resend never receives your address at all.',
-            'Brevo (email delivery) — servers in the European Union. Receives your email address when we send you a password reset or a sign-up confirmation. It never receives your practice or your results. Brevo is a French company; the infrastructure it runs on includes Google Cloud and Cloudflare, which are United States companies, covered by standard contractual clauses.',
-            'Upstash (rate limiting) — servers in London, United Kingdom. Briefly holds your IP address to stop automated abuse of sign-in and class-join endpoints. It is held for minutes, is never linked to your account, and is not used for anything else.',
+            'Stripe (payment processing) — receives an email address and payment details when an account is paid for, whether by a teacher, a student, or a parent paying on a student’s behalf. Stripe may handle this in the United States. It never receives practice or results data.',
+            'Resend (email delivery) — stores its data in the United States. It is used for two things. The first is practice reminders, if you have opted in: it receives your email address and the reminder. The second is passing on to us what you send through our contact, feedback and question-report forms: it receives everything in the message, including your name, email address or the answer you typed if they are part of it. If you do neither, Resend never receives your details.',
+            'Brevo (email delivery) — servers in the European Union. Receives your email address when we send you a password reset, a sign-up confirmation or a notice about this service, and the address a teacher types when they invite someone to a class. When a teacher signs up, it also carries an alert to us with their name and email address. It never receives your practice or your results. Brevo is a French company; the infrastructure it runs on includes Google Cloud and Cloudflare, which are United States companies, covered by standard contractual clauses.',
+            'Upstash (rate limiting) — servers in London, United Kingdom. Briefly holds your IP address to stop automated abuse of our forms and of joining a class. It is held for minutes, is never linked to your account, and is not used for anything else. It also counts invitation emails for up to a day, using a teacher’s reference number and a scrambled form of the invited address.',
             'Google sign-in — only if you choose to sign in with Google. Google then knows you use Mathsense, and passes us your email address and the name on your Google account, which we use to pre-fill your display name. You can sign up with an email address and password instead, and nothing about Mathsense works differently if you do. Google is based in the United States.',
           ]} />
-          <P>Each of these providers acts as a data processor under a formal data processing agreement. We do not share your data with any other third parties without your consent, unless required by law.</P>
+          <P>Supabase, Vercel, Resend, Brevo and Upstash act as our data processors, under data processing agreements. Stripe does too when it takes a payment for us, but decides for itself how it uses payment data to prevent fraud and meet its own legal duties. Google decides for itself how it handles your Google account.</P>
+          <P>Where Resend, Stripe or Google handle data in the United States, the transfer is protected by standard contractual clauses with the UK addendum, or by the UK extension to the EU–US Data Privacy Framework. Email us if you would like to know more about these safeguards.</P>
+          <P>We do not share your data with any other third parties without your consent, unless required by law.</P>
           <P>
             <strong>Teachers and schools.</strong> When you join a class, your teacher can
             see your display name, your year group, and your practice record: which skills
@@ -158,7 +203,7 @@ export default function PrivacyNoticePage() {
             practice you do on your own, not only work your teacher sets, and practice you
             did before you joined the class — your skill map is built from everything you
             do, so sharing it shares all of it. They can also see any work they set or mark
-            for you.
+            for you, and which common mistakes the class made in it.
           </P>
           <P>
             <strong>Mini-exams are different from practice.</strong> If you sit a mini-exam,
@@ -167,7 +212,7 @@ export default function PrivacyNoticePage() {
             means reading it. This is the one place the limit below does not apply.
           </P>
           <P>
-            They <strong>cannot</strong> see your email address, your password, or — for
+            They <strong>cannot</strong> see the email address on your account, your password, or — for
             ordinary practice — which individual questions you answered or the answers you
             typed. For practice, your teacher gets your skill map, never a transcript of
             what you wrote.
@@ -183,9 +228,13 @@ export default function PrivacyNoticePage() {
           <Ul items={[
             'Active accounts: data is retained while your account is in use',
             'Inactive student accounts: if you do not sign in or practise for 1 year, we delete the account and everything in it',
-            'Deleted accounts: all personal data is permanently deleted within 30 days of account deletion',
-            'Payment records: where anyone has paid us — a teacher, a student, or a parent — the record of that payment is retained for 7 years as required by HMRC rules. This is held by us and by our payment provider, and it survives deletion of the account, because we are required to keep it.',
-            'Class sessions: the first name a pupil types and the record of which questions they got right are deleted automatically at the end of the same day. A session stops accepting answers six hours after it starts, or sooner if the teacher closes it.',
+            'Deleted accounts: your account, and everything in it, is permanently deleted. That includes messages and reports you sent us while signed in or from the same confirmed email address, and class invitations sent to that address. Copies held by our email providers or in backups can take longer to clear.',
+            'Teacher accounts: kept until you delete the account or ask us to',
+            'Usage statistics, and messages and reports sent through our forms: up to six months. The email that brings us your message may be kept longer if we need it to deal with what you raised.',
+            'Class invitations: 180 days from when the teacher first invited you, whether or not it was accepted',
+            'Assessments joined with a code and a name, without an account: an older feature, separate from class sessions. The name and results are kept until the teacher, or the person who took it, asks us to delete them.',
+            'Payment records: where anyone has paid us — a teacher, a student, or a parent — the record of that payment is retained for 7 years as required by HMRC rules. This is held by our payment provider, Stripe, where we can see it, and it survives deletion of the account, because we are required to keep it.',
+            'Class sessions: the first name a pupil types and the record of which questions they got right are deleted automatically, usually the same evening. A session started late in the afternoon or in the evening, and not closed by the teacher, is deleted by the end of the next day. A session stops accepting answers six hours after it starts, or sooner if the teacher closes it.',
           ]} />
           <P>
             <strong>Nothing from a class session is kept or carried anywhere.</strong>{' '}It does not
@@ -205,7 +254,7 @@ export default function PrivacyNoticePage() {
             for, including by a parent. You do not need to cancel it separately first.
           </P>
           <P>
-            Before this version of the notice, that was not the case, and a subscription
+            Before 22 September 2026 that was not the case, and a subscription
             could carry on being charged after the account was deleted. If that happened
             to you, email us at <a href="mailto:privacy@mathsense.net" style={styles.link}>privacy@mathsense.net</a> and
             we will cancel it and refund anything taken after the deletion.
@@ -220,6 +269,7 @@ export default function PrivacyNoticePage() {
             'Delete your account and all associated data',
             'Restrict how we process your data',
             'Object to processing based on legitimate interests',
+            'Withdraw your consent to reminder emails',
             'Data portability (receive your data in a machine-readable format)',
           ]} />
           <P>To exercise any of these rights, contact us at <a href="mailto:privacy@mathsense.net" style={styles.link}>privacy@mathsense.net</a>. We will respond within one month.</P>
@@ -249,6 +299,21 @@ export default function PrivacyNoticePage() {
 
         <Section title="11. Changes to this notice">
           <P>We may update this privacy notice from time to time. We will notify registered users of any significant changes by email. The current version will always be available at mathsense.net/privacy.</P>
+          <SubHeading>What changed in version 1.7 (1 January 2027)</SubHeading>
+          <P>We checked this notice against how Mathsense works today. Some of it was wrong or out of date.</P>
+          <Ul items={[
+            'Messages to us. We said Resend, in the United States, never receives your address unless you opted in to reminders. That was wrong: it also carries messages sent through our contact, feedback and question-report forms.',
+            'Class invitations. Teachers can invite people by email. We had not said so, or that Brevo sends those emails.',
+            'Usage statistics. We said these are never linked to your account. That was wrong for messages, question reports, reminder emails and subscriptions, which are recorded with your account’s reference number.',
+            'You can now turn usage statistics off, using the switch in section 3, and we delete them after six months. Before this there was no switch and no limit.',
+            'Adverts. After removing Google Analytics we were still storing the click number Google adds to its adverts. We have stopped, and have deleted the ones we held.',
+            'Deleting your account. Some records with your account’s reference number, and invitations to your address, used to be left behind. They are now deleted too.',
+            'Class sessions. We also record which common mistake a wrong answer matches, and how many parts of a question were right. A session started late in the day can last until the end of the next day.',
+            'We now list the course you are studying, common mistakes, finished lessons and the learning track, explain what we hold about parents, and say how data handled in the United States is protected.',
+          ]} />
+          <details>
+          <summary style={styles.summary}>Changes in earlier versions</summary>
+          <P>These describe the notice as it was at the time. Where they differ from the sections above, the sections above are correct.</P>
           <SubHeading>What changed in version 1.6 (20 October 2026)</SubHeading>
           <P>
             Added <strong>class sessions</strong>, a way for a teacher to run a lesson with no
@@ -299,7 +364,8 @@ export default function PrivacyNoticePage() {
             'You can now turn analytics off again after turning it on, using the switch in section 3. Before this version there was no way to change your mind. Declining is also remembered now, instead of the banner asking again on every visit.',
             'Section 9 described access as being limited to the teacher who created an assessment. That was out of date; access now runs through class membership, and section 9 describes what actually happens.',
           ]} />
-          <P>Last updated: 10 October 2026</P>
+          </details>
+          <P>Last updated: 1 January 2027</P>
         </Section>
 
       </div>
@@ -401,6 +467,13 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#374151',
     lineHeight: '1.7',
     marginBottom: '4px',
+  },
+  summary: {
+    fontSize: '14px',
+    fontWeight: '600',
+    color: '#374151',
+    cursor: 'pointer',
+    margin: '8px 0',
   },
   link: {
     color: '#2563eb',

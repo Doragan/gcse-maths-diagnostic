@@ -2,7 +2,7 @@
 
 **DRAFT. NOT FOR SIGNATURE WITHOUT LEGAL REVIEW.**
 
-_Version 0.2, 2026-09-17. The reasoning behind this document, and the evidence for
+_Version 0.3, 2027-01-01. The reasoning behind this document, and the evidence for
 every factual claim in it, is in `docs/audit/21-school-data-protection-position.md`.
 Section 3 (Roles) is the part a solicitor most needs to look at: it departs
 deliberately from the processor arrangement a school will expect, and the
@@ -14,6 +14,10 @@ true of practice and false of mini-exams, which a teacher may open in full
 (`get_class_exam_paper`). The correction is §4.2, and it matters more than a
 wording fix: it was a claim a DPO could have disproved in ten minutes by sitting
 a mini-exam as a pupil and opening it as a teacher. See `docs/audit/23` §2.3._
+
+_**v0.3** brings §3.4, §4, §7 and §8 into line with the service: class sessions are
+excluded and have their own terms, class invitations are covered, and Resend also
+carries messages and question reports._
 
 **Before issuing this to anyone, fill in:** the Provider's address (see §1 — a
 service address is sufficient and need not be a home address), and the School's
@@ -42,6 +46,8 @@ members of the School's classes to the full Mathsense service for the period
 covered.
 
 This agreement covers the personal data involved in that arrangement. It does not
+cover class sessions run without pupil accounts, which have their own terms (§3.4).
+It does not
 vary the Mathsense privacy notice, which governs the Provider's relationship with
 each Pupil directly, and which is published at mathsense.net/privacy.
 
@@ -75,6 +81,12 @@ parties later agree an arrangement under which the School directs the enrolment 
 administration of Pupil accounts, that is a different arrangement and this
 agreement must be replaced before it begins.
 
+**Class sessions are the one exception.** When a teacher runs a class session, in
+which pupils join with a code and a first name and have no account, the School is the
+controller and the Provider is its processor. The *Class session data processing
+terms* (`docs/legal/class-session-terms.md`) govern that processing, not this
+agreement.
+
 **3.5** Notwithstanding §3.4, the Provider gives the School the commitments in §6
 to §11 below. Those are the assurances a school would ordinarily obtain from a
 processor. The Provider offers them because they reflect what it does in any
@@ -96,6 +108,7 @@ Mathsense accounts.
 - any **mini-exam the Pupil sits**, including the paper itself and the answers
   they gave (§4.2)
 - work the teacher set for them, and papers the teacher marked for them
+- for work the teacher set, which common mistakes the class made, as counts
 
 **§4.1 — the practice record includes private practice, and pre-dates the class.**
 A Pupil's skill map is built from everything they do on Mathsense, not only from
@@ -113,10 +126,12 @@ cannot be read as an exception the School was not told about.
 
 **Personal data NOT disclosed to the School:**
 
-- the Pupil's **email address** — the Mathsense student record contains no email
-  address. It is held only by the authentication provider and is not reachable by
+- the **email address on the Pupil's account** — the Mathsense student record
+  contains no email address. It is held only by the authentication provider and is not reachable by
   any teacher-facing function. This is a property of the system's design, not an
-  access rule that could be changed by configuration.
+  access rule that could be changed by configuration. Where a teacher invites people
+  to a class by email, the Provider stores the addresses the teacher types, shows them
+  to that teacher, and deletes them after 180 days.
 - the Pupil's password, which the Provider does not hold in readable form
 - which individual questions a Pupil answered **in practice**, or the answers they
   gave there. The teacher gets the skill map, never a transcript of private
@@ -169,8 +184,8 @@ than leaving it to be discovered.
 | Supabase | Database and authentication | London, United Kingdom | — |
 | Vercel | Website hosting | London, United Kingdom | — |
 | Stripe | Payment processing — receives an email address and payment details only, never practice or results data | Irish contracting entities; transfers to the United States | Standard Contractual Clauses, the UK Addendum, and the EU-US Data Privacy Framework |
-| Brevo | Sending password resets and sign-up confirmations — receives an email address only | European Union (France) | None required for an EU-to-UK transfer. Brevo runs on infrastructure including Google Cloud and Cloudflare, US companies, under Standard Contractual Clauses |
-| Resend | Sending **opted-in practice reminders only** — receives an email address only | **United States** | Standard Contractual Clauses in its data processing addendum, and the Data Privacy Framework including the UK Extension |
+| Brevo | Sending password resets, sign-up confirmations and class invitations — receives an email address, and for an invitation the class and teacher names | European Union (France) | None required for an EU-to-UK transfer. Brevo runs on infrastructure including Google Cloud and Cloudflare, US companies, under Standard Contractual Clauses |
+| Resend | Sending **opted-in practice reminders**, and carrying contact messages, feedback and question reports to the Provider — receives an email address and whatever the message contains, which for a question report includes the answer typed | **United States** | Standard Contractual Clauses in its data processing addendum, and the Data Privacy Framework including the UK Extension |
 | Upstash | Rate limiting — holds the visitor's IP address for approximately one minute to prevent automated abuse | London, United Kingdom | — |
 | Google sign-in | Only where a Pupil chooses to sign in with Google, which passes us their name and email address | **United States** | Data Privacy Framework, UK Extension |
 
@@ -181,7 +196,8 @@ the live endpoints. Evidence and method are recorded in `docs/audit/21` §5._
 It was the only recipient of any data about how a Pupil uses the service, and the
 only one carrying an advertising linkage. Nothing replaced it: product analytics
 are now first-party only, stored in the Provider's own database in the United
-Kingdom against a per-tab identifier that is never linked to an account. The
+Kingdom against a per-tab identifier rather than an account. Messages, question reports,
+reminder events and subscription events are recorded with an account reference. The
 consent banner went with it, having had no other purpose.
 
 **§7.1 — international transfers.** Two of the recipients above process personal
@@ -191,14 +207,16 @@ Google **sign-in** is optional for the Pupil and is offered alongside an ordinar
 email and password; choosing one or the other restricts nothing in the service.
 No practice data, results data or account data is sent to Google by any route.
 
-Resend receives an email address in order to send the message. No practice or
-results data is sent to it.
+Resend receives an email address in order to send a reminder. It also receives what
+a Pupil writes to the Provider through a contact, feedback or question-report form.
+No practice record or mini-exam is sent to it.
 
 **Everything the Provider stores about a Pupil is stored in the United Kingdom.**
 The database, the website, the rate limiter and the product analytics are all
 hosted here. The two recipients above that process in the United States receive
-an email address, and in the case of Google sign-in a name, and never practice or
-results data. Since Google Analytics was removed, **no usage data about a Pupil
+an email address, in the case of Google sign-in a name, and in the case of Resend
+any message or question report the Pupil sends. They never receive the practice
+record. Since Google Analytics was removed, **no usage data about a Pupil
 leaves the United Kingdom at all.**
 
 ⚠ **Before issue:** re-check that the Data Privacy Framework still stands. It is
@@ -218,6 +236,8 @@ sub-processor that would process Pupil data, and the School may object.
 - A Pupil may delete their own account at any time from Account settings, which
   permanently removes their practice history, progress and class memberships.
 - On request, the Provider will delete a named Pupil's account.
+- Usage statistics, messages and question reports are deleted from the Provider's
+  database after 180 days, and class invitations 180 days after they are made.
 
 **§8.1** Expiry of the School's seat arrangement does **not** delete Pupil
 accounts, and does not end a Pupil's access to their own record. The accounts
@@ -275,7 +295,7 @@ _Drafting notes, to be removed before issue:_
    processor agreement as a matter of course; that document will describe an
    arrangement this product does not implement, and signing it would commit the
    Provider to instructions it has no mechanism to receive._
-3. _A DPIA now exists — `docs/legal/dpia-student-data.md`, v0.2, draft and not
+3. _A DPIA now exists — `docs/legal/dpia-student-data.md`, v0.6, draft and not
    yet signed off. It should be signed off before this agreement is issued to
    anyone, because a school that asks for it will be given a document whose
    own status line says DRAFT._

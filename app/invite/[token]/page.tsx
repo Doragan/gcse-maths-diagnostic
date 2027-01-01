@@ -241,7 +241,7 @@ export default function AcceptInvitationPage() {
         <div style={{ ...card, border: `1px solid ${colors.successBorder}` }}>
           <h1 style={heading}>You have joined {joinedName}</h1>
           <p style={prose}>
-            Your teacher can now see how you are getting on with this class&apos;s topics. You
+            Your teacher can now see your practice record and any mini-exams you sit. You
             can leave the class at any time from My classes.
           </p>
           <div style={row}>
@@ -564,7 +564,13 @@ export default function AcceptInvitationPage() {
           What joining means
         </h2>
         <ul style={{ ...prose, paddingLeft: '20px' }}>
-          <li>Your teacher can see how you are getting on with this class&apos;s maths topics.</li>
+          <li>
+            Your teacher can see your practice record: which skills you have tried, how you did,
+            and when. That includes practice you do on your own, and practice from before you
+            joined.
+          </li>
+          <li>If you sit a mini-exam, they can open it and read your answers.</li>
+          <li>They cannot see the answers you type in ordinary practice.</li>
           <li>They cannot see your password and cannot sign in as you.</li>
           <li>You can leave the class whenever you want, from My classes.</li>
           <li>Your account and all your progress stay with you if you leave.</li>

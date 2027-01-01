@@ -306,6 +306,10 @@ describe('invitationEmail', () => {
   it('says what the teacher can and cannot see', () => {
     const { text } = invitationEmail({ className: '9B', teacherName: 'T', acceptUrl: url })
     expect(text).toContain('cannot see your password')
+    // The whole record is shared, not only this class's topics.
+    expect(text).toContain('including practice from before')
+    expect(text).toContain('your answers in any mini-exam')
+    expect(text).toContain('https://mathsense.net/privacy')
     expect(text).toMatch(/leave the class/)
   })
 
