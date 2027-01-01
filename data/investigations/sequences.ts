@@ -1,7 +1,7 @@
 import type { Block, Investigation, NamedWrong, Params, SolveStep, Stage, TypedPart } from './types'
 import { apply, fmt, inverse, machineGrid, opText, run, runBack, type Op } from '../../lib/skills/machine'
 import {
-  growTriangle, oneSquare, pairRow, pairToSquare, patterns, patternTable, spiral, squares, termsRow, triangles, triangular,
+  growTriangle, oneSquare, pairRow, pairsToSquares, patternRows, patterns, patternTable, spiral, squares, termsRow, triangles, triangular,
 } from '../../lib/skills/sequenceFigures'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -18,7 +18,8 @@ import {
 //      undone first. The student runs two people's answers to see who is right.
 //   3. Adding the two before — the Fibonacci kind, forwards and back.
 //   4. Square and triangular numbers — the dots behind the names.
-//   5. Patterns made of dots — add on to a later pattern, and never double.
+//   5. Pictures and numbers — a sequence of pictures is a sequence of numbers
+//      too, and the other way round.
 //      Counting steps from the first term is left to the nth term lesson, which
 //      sets it beside the nth term (review, 2026-12-31).
 //
@@ -787,14 +788,14 @@ function stageDots(p: Params): Stage {
   const pairs: Block = {
     kind: 'solve',
     label: 'Two triangles together',
-    intro: 'Now add two triangular numbers that are next to each other in the list. The second triangle is turned round to fit against the first.',
+    intro: 'Now add two triangular numbers that are next to each other in the list. The hollow triangle is turned round, so that it fits against the other one.',
     start: 'Triangular numbers: 1, 3, 6, 10, …',
     showMe: true,
-    figure: at => (at === 0 ? pairToSquare(2, false) : pairToSquare(Math.min(at, 3) + 1, true)),
+    figure: at => pairsToSquares(Math.min(at, 3), at < 3),
     steps: [
-      typed('1 + 3 = ', 4, '', 'Count the dots in both triangles', []),
-      typed('3 + 6 = ', 9, '', 'The next two', []),
-      typed('6 + 10 = ', 16, '', 'And the next two', []),
+      typed('3 + 1 = ', 4, '', 'Count the dots in both triangles', []),
+      typed('6 + 3 = ', 9, '', 'The next two', []),
+      typed('10 + 6 = ', 16, '', 'And the next two', []),
       {
         move: 'Two triangles fit together to make a square',
         line: '4, 9 and 16 are square numbers',
@@ -872,16 +873,18 @@ function stageDots(p: Params): Stage {
   }
 }
 
-// ─── Section 5: patterns made of dots ────────────────────────────────────────
+// ─── Section 5: pictures and numbers ─────────────────────────────────────────
 //
-// Find the rule from the pictures, then add on to a later pattern. It used to
-// count nine steps on from the first term as well, with stepping stones and a
-// slip to find; the nth term lesson does that beside the nth term, and two ways
-// of jumping ahead, met one lesson apart, were a muddle (review, 2026-12-31).
-// The table of patterns over dots is the picture that lesson starts from.
+// A sequence doesn't have to be numbers: pictures can be turned into numbers,
+// and numbers into pictures (review, 2027-01-01). It used to count nine steps
+// on from the first term, with stepping stones and a slip to find; the nth term
+// lesson does that beside the nth term, and two ways of jumping ahead, met one
+// lesson apart, were a muddle (review, 2026-12-31).
 
 /** [dots in Pattern 1, dots added each time]. */
 export const S5_PATTERN = [[5, 3], [7, 4], [6, 5], [8, 3]] as const
+/** [first term, step, which row has the pictures for it]: the other two rows swap the two numbers, or add the first. */
+export const S5_ROWS = [[4, 2, 1], [3, 2, 2], [4, 3, 0], [2, 3, 1]] as const
 
 function stagePattern(p: Params): Stage {
   const [a, d] = S5_PATTERN[p.s2]
@@ -893,8 +896,8 @@ function stagePattern(p: Params): Stage {
 
   const later: Block = {
     kind: 'solve',
-    label: 'A later pattern',
-    intro: 'How many dots are in Pattern 8? You don\'t need to draw it.',
+    label: 'Use the numbers',
+    intro: 'The pictures are now a sequence of numbers. So you can find out how many dots are in Pattern 8 without drawing it.',
     start: `Pattern 1 has ${one} dots, and each pattern has ${d} more than the one before.`,
     showMe: true,
     figure: at => patternTable(dots, at === 0 ? 4 : 8),
@@ -909,14 +912,47 @@ function stagePattern(p: Params): Stage {
     after: `${list(dots)}: ${d} more each time.`,
   }
 
+  const [f, s, right] = S5_ROWS[p.s2]
+  const rows: (readonly [number, number])[] = [[s, f], [f, f]]
+  rows.splice(right, 0, [f, s])
+  const numbers = list([f, f + s, f + 2 * s])
+  const name = (r: number) => `Row ${'ABC'[r]}`
+  const draw: Block = {
+    kind: 'solve',
+    label: 'From numbers to pictures',
+    intro: 'It works the other way round as well. Start with the numbers, and find pictures to go with them.',
+    start: `${numbers}, …`,
+    showMe: true,
+    figure: () => patternRows(rows),
+    steps: [{
+      move: `Start with ${f} dots, and add ${s} each time`,
+      line: `${name(right)} shows ${numbers}`,
+      ask: {
+        kind: 'choose',
+        prompt: 'Which row of pictures shows this sequence?',
+        sort: { kinds: [0, 1, 2].map(name), is: name(right) },
+        wrong: rows.flatMap(([first, step], r) => (r === right ? [] : [{
+          kind: name(r),
+          line: `${name(r)} shows ${numbers}`,
+          why: first === f
+            ? `${name(r)} does start with ${f} dots. But then it adds ${step} each time. What does the sequence add?`
+            : `${name(r)} starts with ${first} dots and adds ${step} each time. What does the sequence start with?`,
+          misconception: '',
+        }])),
+      },
+    }],
+    after: 'You could draw different pictures for the same numbers. They only need to start with the right number of dots and follow the rule.',
+  }
+
   return {
-    title: 'Patterns made of dots',
+    title: 'Pictures and numbers',
     links: [{ text: 'the nth term lesson', skillId: 'finding_the_nth_term' }],
-    ask: 'Here are the first three patterns in a sequence. How many dots are in Pattern 4?',
+    intro: 'A sequence doesn\'t have to be a list of numbers. It can be a list of pictures, as long as they follow a rule.',
+    ask: 'Here are the first three patterns in a sequence. How many dots will be in Pattern 4?',
     axes: { x: figure.x, y: figure.y },
     figure,
     predict: {
-      prompt: 'Count the dots in each pattern first.',
+      prompt: 'Turn the pictures into numbers first: how many dots are in each one?',
       on: {
         kind: 'numbers',
         parts: [{
@@ -934,29 +970,29 @@ function stagePattern(p: Params): Stage {
       },
       right: `Each pattern has ${d} more dots than the one before.`,
       explain: [
-        `The patterns have ${one}, ${two} and ${three} dots, so the rule is "add ${d}".`,
+        `As numbers, the pictures are ${one}, ${two}, ${three}, … The rule is "add ${d}".`,
         `Pattern 4 has ${three} + ${d} = ${four} dots.`,
       ],
     },
-    blocks: [later],
+    blocks: [later, draw],
     conclude: {
-      sentence: ['To get the next pattern, ', '. To get to a later pattern, ', '.'],
+      sentence: ['To turn a sequence of pictures into numbers, ', '. The rule for the pictures and the rule for the numbers are ', '.'],
       slots: [
         {
-          options: ['add the same number of dots again', 'double the dots'],
+          options: ['count what is in each one', 'number them 1, 2, 3, …'],
           correct: 0,
-          diagnosis: ['', `Pattern 1 has ${one} dots and Pattern 2 has ${two}, which is not double.`],
+          diagnosis: ['', `Those are only the pattern numbers. Pattern 1 has ${one} dots, not 1.`],
           misconception: ['', ''],
         },
         {
-          options: ['keep adding until you reach it', 'double the one halfway there'],
+          options: ['the same', 'different'],
           correct: 0,
-          diagnosis: ['', `Pattern 4 has ${four} dots and Pattern 8 has ${eight}, which is not double.`],
+          diagnosis: ['', `Each picture had ${d} more dots than the one before. What did the numbers go up by?`],
           misconception: ['', ''],
         },
       ],
-      because: 'Counting the dots turns the pictures into a sequence of numbers, so you can find its rule like any other. Adding on would take a long time '
-        + 'for Pattern 100, and the nth term lesson shows you a quicker way.',
+      because: 'So you can use whichever is easier. A picture shows you what is being added, and the numbers let you carry on without drawing. Adding on '
+        + 'would take a long time for Pattern 100, and the nth term lesson shows you a quicker way.',
     },
     check: [{
       questionId: Q_PATTERN,
@@ -974,14 +1010,14 @@ export const sequencesInvestigation: Investigation = {
   invite: 'you work out the rule behind a list of numbers, then use it to go forwards, backwards and fill in gaps.',
   underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
-    lead: 'A sequence is a list of numbers that follows a rule. If you can find the rule, you can carry the list on, fill in a gap, or work back to '
+    lead: 'A sequence is a list that follows a rule, usually a list of numbers. If you can find the rule, you can carry the list on, fill in a gap, or work back to '
       + 'where it started.',
     points: [
       'describe the rule a sequence follows',
       'calculate terms from a rule with two steps',
       'deduce the term before the ones you are given',
       'recognise square and triangular numbers',
-      'find the rule behind a pattern of dots',
+      'convert a sequence of pictures into numbers, and numbers into pictures',
     ],
   },
   parameters: {

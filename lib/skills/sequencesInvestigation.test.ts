@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   sequencesInvestigation as inv, addsTwo, isSquare, isTriangular, ruleText, undoneInOrder,
-  S1_DOWN, S1_GAP, S1_START, S2_BACK, S2_ON, S2_OWN, S3_BACK, S3_NEGATIVE, S3_ON, S4_CLAIMS, S5_PATTERN,
+  S1_DOWN, S1_GAP, S1_START, S2_BACK, S2_ON, S2_OWN, S3_BACK, S3_NEGATIVE, S3_ON, S4_CLAIMS, S5_PATTERN, S5_ROWS,
   Q_BACK, Q_COUNTERS, Q_FIRST, Q_GAME, Q_GAP, Q_LETTERS, Q_PATTERN, Q_TRIANGULAR, Q_TWO_STEP,
 } from '../../data/investigations/sequences'
 import { allDraws, lineOptions, markTyped, sectionForQuestion } from './investigation'
@@ -9,7 +9,7 @@ import { openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
 import { run } from './machine'
 import {
-  GAP, growTriangle, oneSquare, pairRow, pairToSquare, patterns, patternTable, spiral, spiralSquares, squares, termsRow, triangles, triangular,
+  GAP, growTriangle, oneSquare, pairRow, pairsToSquares, patternRows, patterns, patternTable, spiral, spiralSquares, squares, termsRow, triangles, triangular,
 } from './sequenceFigures'
 import { labelHalfWidth } from './investigationFigures'
 import { CELL } from '../questions/gridSvg'
@@ -335,9 +335,9 @@ describe('section 4: squares and triangles', () => {
   })
 })
 
-describe('section 5: patterns made of dots', () => {
+describe('section 5: pictures and numbers', () => {
   it('adds on to Pattern 8, and no slip gets there', () => {
-    const answers = stages(4).map(s => typedAnswer(s, 'A later pattern'))
+    const answers = stages(4).map(s => typedAnswer(s, 'Use the numbers'))
     expect(answers.map(x => x.answer).sort()).toEqual(S5_PATTERN.map(([a, d]) => a + 7 * d).sort())
     for (const x of answers) expect(distinct([x.answer, ...x.wrong!.map(w => w.value)])).toBe(true)
   })
@@ -349,6 +349,19 @@ describe('section 5: patterns made of dots', () => {
       expect(2 * at(2)).not.toBe(at(4))
       expect(2 * at(4)).not.toBe(at(8))
     }
+  })
+
+  it('has one row of pictures for the numbers, and it is the one marked right', () => {
+    for (const s of stages(4)) {
+      const block = labelled(s, 'From numbers to pictures')
+      const wanted = block.start.match(/\d+/g)!.join()
+      const rows = [...block.figure!(0).alt!.matchAll(/(Row [ABC]): (\d+), (\d+) and (\d+) dots/g)]
+      expect(rows).toHaveLength(3)
+      const options = lineOptions(block.steps[0], 'any')
+      expect(options.map(o => o.label)).toEqual(['Row A', 'Row B', 'Row C'])
+      rows.forEach((r, k) => expect(options[k].right).toBe(r.slice(2, 5).join() === wanted))
+    }
+    expect(new Set(S5_ROWS.map(r => r[2])).size).toBe(3)
   })
 
   it('leaves counting steps from the first term to the nth term lesson', () => {
@@ -399,15 +412,38 @@ describe('the pictures', () => {
   })
 
   it('fit two triangles together into a full square, with no dot on another', () => {
-    for (const n of [2, 3, 4]) {
-      const g = dots(pairToSquare(n, true))
-      expect(g).toHaveLength(n * n)
-      expect(new Set(g.map(d => `${d.x},${d.y}`)).size).toBe(n * n)
-      const [xs, ys] = [g.map(d => d.x), g.map(d => d.y)]
-      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo((n - 1) * GAP, 6)
-      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo((n - 1) * GAP, 6)
-      expect(g.filter(d => d.filled)).toHaveLength(triangular(n))
+    const g = dots(pairsToSquares(3, false))
+    expect(g).toHaveLength(4 + 9 + 16)
+    expect(new Set(g.map(d => `${d.x},${d.y}`)).size).toBe(g.length)
+    // Left to right: 2 by 2, 3 by 3, 4 by 4, a gap wider than a dot's between them.
+    const xs = [...new Set(g.map(d => d.x))].sort((a, b) => a - b)
+    const blocks: number[][] = [[]]
+    xs.forEach((x, k) => (k && x - xs[k - 1] > GAP + 0.01 ? blocks.push([x]) : blocks.at(-1)!.push(x)))
+    expect(blocks.map(b => b.length)).toEqual([2, 3, 4])
+    for (const b of blocks) {
+      const square = g.filter(d => b.includes(d.x))
+      expect(square).toHaveLength(b.length ** 2)
+      expect(square.filter(d => d.filled)).toHaveLength(triangular(b.length))
     }
+  })
+
+  it('show the two triangles being added at the step that adds them', () => {
+    for (const s of stages(3)) {
+      const block = labelled(s, 'Two triangles together')
+      block.steps.forEach((step, at) => {
+        if (step.ask?.kind !== 'type') return
+        const [a, b] = String(step.ask.before).match(/\d+/g)!.map(Number)
+        const g = block.figure!(at)
+        expect(g.labels!.slice(-3).map(l => l.text)).toEqual([String(a), '+', String(b)])
+        // Those two, and the squares already made.
+        const made = Array.from({ length: at }, (_, k) => (k + 2) ** 2).reduce((x, y) => x + y, 0)
+        expect(dots(g)).toHaveLength(made + a + b)
+      })
+    }
+  })
+
+  it('draw as many dots in each row of pictures as its numbers', () => {
+    for (const [a, d] of S5_ROWS) expect(dots(patternRows([[a, d], [d, a], [a, a]]))).toHaveLength(3 * (a + d) + 3 * (d + a) + 6 * a)
   })
 
   /** Every picture the lesson draws, at every step. */
