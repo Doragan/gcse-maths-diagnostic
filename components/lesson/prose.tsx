@@ -32,9 +32,10 @@ const SUP_BASE = /\(?[^\s(]*\)?$/
  * stacked fraction, which left "multiplier 1 +" at the end of one line and the
  * fraction alone on the next. So the word and operator before it ("1 + ",
  * "(1 − (") and any closing bracket or punctuation after it ("),", "²") are
- * held together with it.
+ * held together with it, and so is the whole number of a mixed number written
+ * against its fraction: 1{2/3} once broke after the 1 at 375px.
  */
-const GLUE_BEFORE = /(?:\S+ )?(?:[+−×÷=-] )?\(?$/
+const GLUE_BEFORE = /(?:\S+ )?(?:[+−×÷=-] )?\(?\d*$/
 const GLUE_AFTER = /^[)²,.;:]*/
 
 export function prose(text: string, letters?: string): ReactNode {

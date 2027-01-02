@@ -30,6 +30,7 @@ import LessonGate from './LessonGate'
 import { recordInvestigationCompletion } from '../../../../lib/investigationCompletions'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../../../lib/styles'
 import NextStop from '../../../../components/track/NextStop'
+import FractionInput from '../../../../components/lesson/FractionInput'
 import { prose } from '../../../../components/lesson/prose'
 import { withLinks } from '../../../../components/lesson/withLinks'
 import { numberBoxKeypad, numberKeypad, partNumbers } from '../../../../lib/skills/keypad'
@@ -998,6 +999,8 @@ export default function InvestigatePage() {
                                   // two numbers and never inside one.
                                   const groups: number[][] = []
                                   names.forEach((_, k) => {
+                                    // A fraction's bottom box is drawn with its top one.
+                                    if (layout[k - 1]?.fraction) return
                                     if (layout[k]?.raised && groups.length) groups[groups.length - 1].push(k)
                                     else groups.push([k])
                                   })
@@ -1008,7 +1011,16 @@ export default function InvestigatePage() {
                                           {g.map(k => (
                                             <Fragment key={k}>
                                               {layout[k]?.before && <span aria-hidden="true" style={styles.mathText}>{layout[k].before}</span>}
-                                              {box(k)}
+                                              {layout[k]?.fraction ? (
+                                                <FractionInput
+                                                  label={layout[k].fraction}
+                                                  value={{ top: typed[k], bottom: typed[k + 1] }}
+                                                  onChange={v => update(i, {
+                                                    typed: typed.map((t, j) => (j === k ? v.top : j === k + 1 ? v.bottom : t)).join(':'),
+                                                  })}
+                                                  onEnter={() => draw(i, stage, st.typed)}
+                                                />
+                                              ) : box(k)}
                                             </Fragment>
                                           ))}
                                         </span>

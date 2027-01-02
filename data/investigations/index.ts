@@ -17,6 +17,7 @@ import { indicesInvestigation } from './indices'
 import { standardFormInvestigation } from './standardForm'
 import { sequencesInvestigation } from './sequences'
 import { nthTermInvestigation } from './nthTerm'
+import { addingFractionsInvestigation } from './addingFractions'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Registry of authored investigations.
@@ -54,6 +55,7 @@ export const investigations: Record<string, Investigation> = {
   [standardFormInvestigation.skillId]: standardFormInvestigation,
   [sequencesInvestigation.skillId]: sequencesInvestigation,
   [nthTermInvestigation.skillId]: nthTermInvestigation,
+  [addingFractionsInvestigation.skillId]: addingFractionsInvestigation,
 }
 
 export const getInvestigation = (skillId: string): Investigation | null =>
