@@ -289,7 +289,7 @@ function own(p: Params): WorkedBlock {
   return {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'All of it this time: choose the first line, then type the simplest form.',
+    intro: 'All of it this time: choose the first step, then type the simplest form.',
     start: `Write ${f(n, d)} in its simplest form`,
     showMe: true,
     steps: [
@@ -410,7 +410,7 @@ function alone(p: Params): WorkedBlock {
         // The method without its numbers: any wrong answer nobody named gets
         // the move, so numbers here would give the answer away.
         move: 'Put the number of girls over the number in the whole class, then divide the top and the bottom '
-          + 'by the same number, again and again, until it can\'t be simplified any further',
+          + 'by the same number until it can\'t be simplified any further',
         line: `Fraction who are girls = ${f(girls / k, all / k)}`,
         ask: {
           kind: 'type',

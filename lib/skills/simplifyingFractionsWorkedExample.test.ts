@@ -243,8 +243,8 @@ describe('simplifying fractions: the picture', () => {
       expect(widths, `after ${done}`).toHaveLength(done + 1)
       expect(new Set(widths).size).toBe(1)
     }
-    expect(grid(0).labels.map(l => l.text)).toEqual(['24/30'])
-    expect(grid(2).labels.map(l => l.text)).toEqual(['24/30', '12/15', '4/5'])
+    expect((grid(0).labels ?? []).map(l => l.text)).toEqual(['24/30'])
+    expect((grid(2).labels ?? []).map(l => l.text)).toEqual(['24/30', '12/15', '4/5'])
     // Its full height from the start, so the working below it never moves.
     expect(grid(0).background.match(/viewBox="([^"]+)"/)?.[1]).toBe(grid(2).background.match(/viewBox="([^"]+)"/)?.[1])
   })
