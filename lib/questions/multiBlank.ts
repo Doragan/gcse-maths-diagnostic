@@ -36,6 +36,8 @@ export type BlankCheck = {
    * is not something the renderer knew.
    */
   rounding?: RoundingContext | null
+  /** See checkAnswer's given. */
+  givenFraction?: string | null
 }
 
 export type BlankResult = CheckResult & {
@@ -146,7 +148,7 @@ export function checkMultiBlank(blanks: BlankCheck[]): MultiBlankResult {
     if (b.student.trim() === '') {
       return { label: b.label, student: b.student, correct: false, trap: null, message: 'Not answered.' }
     }
-    const res = checkAnswer(b.student, b.answer, b.answer_type, b.tolerance, b.traps, b.requires_simplest, b.answer_template, undefined, b.requires_fraction_form, b.rounding)
+    const res = checkAnswer(b.student, b.answer, b.answer_type, b.tolerance, b.traps, b.requires_simplest, b.answer_template, undefined, b.requires_fraction_form, b.rounding, b.givenFraction)
     return { label: b.label, student: b.student, ...res }
   })
 

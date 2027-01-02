@@ -2,6 +2,7 @@ import type { FractionForm, ScalarAnswerType } from './answerTypes'
 import { detectPiEstimate, usesSubstitutablePi } from './piEstimate'
 import { algebraicMatch, sameAlgebraicValue } from './expressionEquivalence'
 import type { RoundingContext } from './rounding'
+import { simplifyingProgress } from './givenFraction'
 import {
   dropAccuracyNote, finalValue, oneNumber, orderedItems, sameSolutions, shiftPoint, shortUnits, tidyTyped,
 } from './typedAnswer'
@@ -54,6 +55,12 @@ export type CheckResult = {
    * not tell this apart from a blind wrong answer.
    */
   simplestIssue?: true
+  /**
+   * The question gave the student a fraction to simplify, and this is that
+   * fraction, or an equal one with bigger numbers. Nothing has been done, so
+   * EXAM scoring pays nothing for it, where simplestIssue pays the method.
+   */
+  noProgress?: true
 }
 
 // ── Expression equivalence helpers ───────────────────────────────────────────
@@ -1819,6 +1826,13 @@ export function checkAnswer(
    * surface a student answers on passes it.
    */
   roundingCtx?: RoundingContext | null,
+  /**
+   * The fraction the question hands over to be simplified ("48/84"), or null —
+   * see givenFraction(). The renderer works it out, and every surface a student
+   * answers on passes it. Absent keeps the one "Almost" for every equal,
+   * unsimplified fraction.
+   */
+  given?: string | null,
 ): CheckResult {
   const tol         = tolerance ?? 0
   const usesPi      = usesSubstitutablePi(answerTemplate)
@@ -1975,6 +1989,20 @@ export function checkAnswer(
   // skill, so an unsimplified equivalent is NOT accepted. Otherwise accept it but
   // remind the student to simplify (good exam habit).
   if (isUnsimplified && requireSimplest) {
+    // Simplifying is the WHOLE question here, so say how far the student got.
+    const progress = answerType === 'fraction' && given ? simplifyingProgress(normStudent, given) : null
+    if (progress && !progress.started) {
+      return { correct: false, noProgress: true, trap: null, message: progress.message }
+    }
+    if (progress) {
+      return {
+        correct: false,
+        simplestIssue: true,
+        // Counted for the teacher, in the same shape as the wrong-form branches below.
+        trap: { response: '', misconception: 'answer_not_in_requested_form' },
+        message: progress.message,
+      }
+    }
     return {
       correct: false,
       // Still wrong for practice; the mini-exam keeps the method marks.

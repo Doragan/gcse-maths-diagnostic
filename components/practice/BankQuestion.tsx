@@ -212,6 +212,7 @@ export default function BankQuestion({
       row.answer_subjects ?? undefined,
       row.requires_fraction_form,
       roundingContext(row.skill_ids, rendered.answerRounded),
+      rendered.givenFraction,
     )
     setVerdict({
       correct: result.correct,

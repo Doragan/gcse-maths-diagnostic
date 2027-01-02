@@ -324,6 +324,7 @@ export default function MultiPartQuestion({
         traps: renderedBlanks[i]?.traps ?? [],
         ecf: renderedBlanks[i]?.ecf,
         rounding: roundingContext(part.skill_ids, renderedBlanks[i]?.answerRounded),
+        givenFraction: renderedBlanks[i]?.givenFraction,
       })))
       outcome = {
         answer: result.blanks.map(b => `${b.label} = ${b.student}`).join(', '),
@@ -353,6 +354,7 @@ export default function MultiPartQuestion({
         part.answer_subjects,
         part.requires_fraction_form,
         roundingContext(part.skill_ids, renderedPart.answerRounded),
+        renderedPart.givenFraction,
       )
       outcome = {
         answer, correct: result.correct, message: result.message,

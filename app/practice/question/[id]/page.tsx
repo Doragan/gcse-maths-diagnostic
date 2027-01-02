@@ -763,6 +763,7 @@ function QuestionPage() {
       question.answer_subjects,
       question.requires_fraction_form,
       roundingContext(question.skill_ids, rendered.answerRounded),
+      rendered.givenFraction,
     )
 
     setFeedback({
@@ -1150,6 +1151,7 @@ function QuestionPage() {
 						question.answer_subjects,
 						question.requires_fraction_form,
 						roundingContext(question.skill_ids, rendered.answerRounded),
+						rendered.givenFraction,
 					  )
 					  setAnswer(opt)
 					  setFeedback({
