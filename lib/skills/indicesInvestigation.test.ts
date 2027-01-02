@@ -83,7 +83,7 @@ function prose(stage: Stage): string[] {
   const blocks = (stage.blocks ?? []).flatMap((b: Block) => {
     if (b.kind === 'solve') {
       return [b.intro, b.after ?? '', ...b.steps.flatMap(s => [s.move, s.line,
-        ...(s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? s.ask.wrong?.map(w => w.why) ?? [] : [])])]
+        ...(s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm && !s.ask.fraction ? s.ask.wrong?.map(w => w.why) ?? [] : [])])]
     }
     if (b.kind === 'mistake') return [b.intro, ...b.notHere, ...b.reason.wrong, ...b.fix]
     if (b.kind === 'compare') return [b.intro, ...b.methods.flatMap(m => m.lines.map(l => l.line)), ...b.question.wrong, ...b.explain]
@@ -120,7 +120,7 @@ function typedTraps(stage: Stage, problems: string[]) {
 function typedSteps(b: Block, where: string, problems: string[]) {
   if (b.kind !== 'solve') return
   for (const s of b.steps) {
-    if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) continue
+    if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm || s.ask.fraction) continue
     const right = typedReply(s, show(s.ask.answer).replace('−', '-'))
     if (!right?.right) problems.push(`${where}: ${s.ask.answer} marked wrong`)
     for (const w of s.ask.wrong ?? []) {

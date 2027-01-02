@@ -232,7 +232,7 @@ describe('a typed step never gives the answer away (review, 2026-12-24)', () => 
       for (const b of stage.blocks ?? []) {
         if (b.kind !== 'solve') continue
         b.steps.forEach((s, k) => {
-          if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) return
+          if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm || s.ask.fraction) return
           const answer = s.ask.answer
           const onScreen = [b.start, ...b.steps.slice(0, k).map(x => x.line), s.ask.before].join(' ')
           if (mentions(onScreen, answer)) return

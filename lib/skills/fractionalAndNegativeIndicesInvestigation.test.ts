@@ -238,7 +238,7 @@ describe('section 3: half a power', () => {
       const d = base(own.start)
       expect(d, where).not.toBe(thirds.base)
       const ask = own.steps[0].ask
-      if (ask?.kind !== 'type' || ask.expression || ask.clock || ask.standardForm) throw new Error('expected a typed step')
+      if (ask?.kind !== 'type' || ask.expression || ask.clock || ask.standardForm || ask.fraction) throw new Error('expected a typed step')
       expect(ask.answer ** 3, where).toBe(d)
       for (const w of ask.wrong ?? []) expect(w.value, where).not.toBe(ask.answer)
     })
@@ -268,15 +268,15 @@ describe('section 4: root first', () => {
   it('types only whole numbers in their own two, and each comes to the right value', () => {
     each((stages, where) => {
       const [own, neg] = blocks(stages[3]).slice(1).map(solve)
-      const typed = [...own.steps, ...neg.steps].flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? [s.ask.answer] : []))
+      const typed = [...own.steps, ...neg.steps].flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm && !s.ask.fraction ? [s.ask.answer] : []))
       for (const t of typed) expect(Number.isInteger(t), `${where}: ${t}`).toBe(true)
       // own: root then power: e^(m/n) = r^m.
-      const [r, value] = own.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? [s.ask.answer] : []))
+      const [r, value] = own.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm && !s.ask.fraction ? [s.ask.answer] : []))
       const e = base(own.start)
       expect(own.after, where).toBe(`${e}^{${own.start.match(/\^\{([^}]+)\}/)![1]}} = ${value}`)
       expect(value, where).toBeGreaterThan(r)
       // The negative one ends on 1 over the positive answer.
-      const [nr, nvalue] = neg.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? [s.ask.answer] : []))
+      const [nr, nvalue] = neg.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm && !s.ask.fraction ? [s.ask.answer] : []))
       expect(neg.steps.at(-1)!.line, where).toBe(`= {1/${nvalue}}`)
       expect(nvalue, where).toBeGreaterThan(nr)
     })
@@ -286,7 +286,7 @@ describe('section 4: root first', () => {
     // These had no named wrongs: 6 for 2³ got the move, though the times-2
     // slip is the one section 5 is built round.
     const typedSteps = (b: Block) => solve(b).steps.flatMap(s =>
-      (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm ? [s.ask] : []))
+      (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm && !s.ask.fraction ? [s.ask] : []))
     const problems: string[] = []
     each((stages, where) => {
       for (const b of blocks(stages[3]).slice(1)) {
@@ -307,7 +307,7 @@ describe('section 4: root first', () => {
       }
       // Section 3's own cube root: 8^⅓ named nothing at all.
       const own = solve(blocks(stages[2])[2]).steps[0].ask
-      if (own?.kind === 'type' && !own.expression && !own.clock && !own.standardForm) {
+      if (own?.kind === 'type' && !own.expression && !own.clock && !own.standardForm && !own.fraction) {
         const d = own.answer ** 3
         const third = (own.wrong ?? []).find(w => Math.abs(w.value - +(d / 3).toFixed(2)) < 1e-9)
         if (!third) problems.push(`${where}: the third of ${d} is not named`)

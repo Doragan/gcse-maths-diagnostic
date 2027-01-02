@@ -39,7 +39,7 @@ const solves = (label: string) => part(label).map((b): Solve => {
   return b
 })
 const typedAsk = (s: SolveStep): TypeNumberAsk => {
-  if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) throw new Error(`${s.line} is not a number step`)
+  if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm || s.ask.fraction) throw new Error(`${s.line} is not a number step`)
   return s.ask
 }
 const drawAsk = (s: SolveStep): DrawBarAsk => {

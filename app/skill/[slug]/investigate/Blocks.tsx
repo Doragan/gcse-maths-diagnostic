@@ -9,6 +9,8 @@ import {
 } from '../../../../lib/skills/investigation'
 import { typedReply, wantsSquareKey } from '../../../../lib/skills/typedExpression'
 import { boxes } from '../../../../lib/skills/standardForm'
+import { fractionBoxes, splitFraction } from '../../../../lib/skills/typedFraction'
+import FractionInput from '../../../../components/lesson/FractionInput'
 import { drawReply } from '../../../../lib/skills/barDrawing'
 import { figureWidth } from '../../../../lib/skills/figureWidth'
 import type { GridPoint, RenderedGrid } from '../../../../lib/questions/gridDraw'
@@ -1154,6 +1156,9 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
   // figure on a phone.
   const standardForm = step?.ask?.kind === 'type' && step.ask.standardForm === true
   const [sfFirst, sfPower = ''] = state.typed.split('\n')
+  // A fraction is two boxes stacked over a line, held in `typed` the same way
+  // (lib/skills/typedFraction.ts, fractionBoxes): nobody has to type a /.
+  const fraction = step?.ask?.kind === 'type' && step.ask.fraction === true
   const enterChecks = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); submitTyped() } }
 
   return (
@@ -1209,7 +1214,15 @@ function Solve({ block, state, seed, update, onMove, prose, styles, stepWord = '
           <div style={own.line}>
             <span style={{ ...own.equation, fontWeight: 600 }}>
               {prose(step.ask.before)}
-              {standardForm ? (
+              {fraction ? (
+                <FractionInput
+                  topRef={typedRef}
+                  label="The missing fraction"
+                  value={splitFraction(state.typed)}
+                  onChange={v => update({ typed: fractionBoxes(v.top, v.bottom) })}
+                  onEnter={submitTyped}
+                />
+              ) : standardForm ? (
                 <span style={own.sfBoxes}>
                   <input
                     ref={typedRef}

@@ -243,7 +243,7 @@ describe('the typed steps beside it', () => {
         for (const b of we.build(p)) {
           if (b.kind !== 'solve') continue
           for (const s of b.steps) {
-            if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) continue
+            if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm || s.ask.fraction) continue
             const key = JSON.stringify(s)
             if (seen.has(key)) continue
             seen.add(key)

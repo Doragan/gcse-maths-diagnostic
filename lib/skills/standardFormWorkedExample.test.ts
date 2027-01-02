@@ -142,13 +142,13 @@ const typedSteps = (b: WorkedBlock): SolveStep[] => (b.kind === 'solve' ? b.step
 /** What a typed step's answer is, as the page writes it. */
 const answerOf = (s: SolveStep): string => {
   if (s.ask?.kind !== 'type') throw new Error('not typed')
-  return s.ask.standardForm || s.ask.expression || s.ask.clock ? s.ask.answer : numberText(s.ask.answer)
+  return s.ask.standardForm || s.ask.fraction || s.ask.expression || s.ask.clock ? s.ask.answer : numberText(s.ask.answer)
 }
 /** A typed step's named wrong answers, as the page writes them. */
 const wrongOf = (s: SolveStep): { value: string; why: string; misconception: string }[] => {
   if (s.ask?.kind !== 'type') return []
   const a = s.ask
-  if (a.standardForm || a.clock || a.expression) return [...(a.wrong ?? [])]
+  if (a.standardForm || a.fraction || a.clock || a.expression) return [...(a.wrong ?? [])]
   return (a.wrong ?? []).map(w => ({ ...w, value: numberText(w.value) }))
 }
 /** Typed into the step's own box: standard form into its two boxes. */
@@ -367,7 +367,7 @@ describe('standard form: the parts', () => {
       expect(shareAsked(b)).toBe(0.5)
       expect(b.steps[0].ask).toBeUndefined()
       const typed = b.steps[1].ask
-      expect(typed?.kind === 'type' && !typed.standardForm && !typed.clock && !typed.expression).toBe(true)
+      expect(typed?.kind === 'type' && !typed.standardForm && !typed.fraction && !typed.clock && !typed.expression).toBe(true)
       expect(b.showMe).toBe(true)
       // The line shows the answer as the page writes big numbers: 52 000.
       expect(b.steps[1].line).toMatch(/= \d{1,3}(?:\u00a0\d{3})+$|= \d{4}$/)
