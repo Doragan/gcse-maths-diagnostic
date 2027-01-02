@@ -297,6 +297,28 @@ describe('simple charts: the numbers', () => {
 })
 
 describe('simple charts: the wrong answers', () => {
+  it('names every slip on every number set: none of them comes to the right answer', () => {
+    // A slip that gives the answer, or the same number as another slip, is left
+    // out as the block is built. 25 cars at 10 a symbol lost one that way: "2
+    // symbols and 5 left over, so 2.5" was marked right (review, 2026-12-24).
+    const named = (label: string) => solves(label).map(b => b.steps.filter(isTyped).map(s => typedAsk(s).wrong!.length))
+    const everySet = (...counts: number[]) => [counts, counts, counts, counts]
+    expect(named('Now finish one')).toEqual(everySet(3, 4))
+    expect(named('Your turn: backwards')).toEqual(everySet(3))
+    expect(named('Your turn: the missing bar')).toEqual(everySet(2, 3))
+    expect(named('On your own')).toEqual(everySet(4))
+    expect(named('In context')).toEqual(everySet(6))
+  })
+
+  it('names the cars left over written after the point', () => {
+    for (const b of solves('Your turn: backwards')) {
+      const [key, cars] = [keyOf(b.figure!(0)), Number(/there were (\d+) cars/.exec(b.start)![1])]
+      const slip = Number(`${Math.floor(cars / key)}.${cars % key}`)
+      expect(reply(b.steps[1], slip)).toMatchObject({ right: false })
+      expect(reply(b.steps[1], slip).why).toMatch(/cars left over after the point/)
+    }
+  })
+
   it('names the key ignored, and a part symbol counted as a whole one or as 1', () => {
     for (const b of solves('Now finish one')) {
       const g = b.figure!(0)
