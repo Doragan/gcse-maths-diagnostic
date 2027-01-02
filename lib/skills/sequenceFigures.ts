@@ -20,7 +20,8 @@ import { fitLabel } from './investigationFigures'
 //   patternRows    three sequences of pictures, one under the other, to choose from.
 //   patternTable   each pattern's number over how many dots it has.
 //   lineUp         places, a times table and the terms, one under the other:
-//                  the nth term lesson's picture.
+//                  the nth term lesson's picture. Curly arrows along a row say
+//                  what each number changes by, as a teacher marks it up.
 //
 // What is new in a picture is FILLED and what was there before is hollow, so
 // nothing depends on colour. Triangles are drawn against a straight side, as
@@ -73,6 +74,11 @@ const jump = (from: number, to: number, y: number, rise: number) =>
   `<path d="M ${r4(from)} ${r4(y)} C ${r4(from + 0.1)} ${r4(y + rise)} ${r4(to)} ${r4(y + rise)} ${r4(to)} ${r4(y + 0.2)}" ${LINE} fill="none" stroke-opacity="0.75"/>`
   + head(to, y)
 
+/** The same jump underneath: down, along, and back up to the next. */
+const jumpUnder = (from: number, to: number, y: number, rise: number) =>
+  `<path d="M ${r4(from)} ${r4(y)} C ${r4(from + 0.1)} ${r4(y - rise)} ${r4(to)} ${r4(y - rise)} ${r4(to)} ${r4(y - 0.2)}" ${LINE} fill="none" stroke-opacity="0.75"/>`
+  + head(to, y, true)
+
 /** Between one term and the next: five of them fit a phone. */
 const SPACE = 1.75
 
@@ -117,13 +123,21 @@ export type LineUpRow = { name: string; values: readonly string[] }
  * Rows lined up by place, the places themselves on top with a line under them.
  * `change` is written beside an arrow from the last row but one to the last,
  * in every column: what takes the times table to the sequence.
+ * `hops` are curly arrows from each number to the next, each with what it
+ * changes by: `over` the row under the places, and `under` the last row. ''
+ * keeps the room for them, so the picture doesn't jump when they arrive.
  */
-export function lineUp(rows: readonly LineUpRow[], change?: string): RenderedGrid {
+export function lineUp(rows: readonly LineUpRow[], change?: string, hops: { over?: string; under?: string } = {}): RenderedGrid {
   if (rows.some(r => r.values.length !== rows[0].values.length)) throw new Error('every row needs a value for each place')
   const at = (k: number) => 1.1 + 1.95 * k
   const rowGap = 1.25
-  const y = (r: number) => 0.1 + rowGap * (rows.length - 1 - r)
   const last = rows.length - 1
+  const y = (r: number) => (hops.under === undefined ? 0.1 : 0.6) + rowGap * (last - r) + (r === 0 && hops.over !== undefined ? 1.05 : 0)
+  const columns = rows[0].values.slice(1).map((_, k) => k)
+  const changes = [
+    ...(hops.over ? [{ text: hops.over, line: (k: number) => jump(at(k) + 0.15, at(k + 1) - 0.15, y(1) + 0.65, 0.8), label: y(1) + 1.45 }] : []),
+    ...(hops.under ? [{ text: hops.under, line: (k: number) => jumpUnder(at(k) + 0.15, at(k + 1) - 0.15, y(last) - 0.2, 0.8), label: y(last) - 1.5 }] : []),
+  ]
   return plain(
     WIDTH,
     Math.ceil(y(0) + 0.4),
@@ -133,6 +147,7 @@ export function lineUp(rows: readonly LineUpRow[], change?: string): RenderedGri
         `<path d="M ${r4(at(k))} ${r4(y(last - 1) - 0.25)} V ${r4(y(last) + 0.75)}" ${LINE} fill="none"/>`,
         head(at(k), y(last) + 0.55),
       ])),
+      ...changes.flatMap(h => columns.map(h.line)),
     ],
     [
       ...rows.flatMap((row, r) => [
@@ -140,8 +155,9 @@ export function lineUp(rows: readonly LineUpRow[], change?: string): RenderedGri
         ...row.values.map((text, k) => ({ x: at(k), y: y(r), text })),
       ]),
       ...(change === undefined ? [] : rows[0].values.map((_, k) => ({ x: at(k) + 0.75, y: y(last) + 0.62, text: change }))),
+      ...changes.flatMap(h => columns.map(k => ({ x: (at(k) + at(k + 1)) / 2, y: h.label, text: h.text }))),
     ],
-    `${rows.map(r => `${r.name}: ${r.values.join(', ')}`).join('. ')}.${change === undefined ? '' : ` Each number in the last row is the one above it ${change}.`}`,
+    `${rows.map(r => `${r.name}: ${r.values.join(', ')}`).join('. ')}.${change === undefined ? '' : ` Each number in the last row is the one above it ${change}.`}${hops.under ? ` From each ${rows[last].name.toLowerCase()} to the next: ${hops.under}.` : ''}`,
   )
 }
 

@@ -825,9 +825,10 @@ export default function InvestigatePage() {
                       <>
                         {stage.figure && (
                           // The machine the typed answer is about, as for a
-                          // choice: function machines, section 2.
+                          // choice: function machines, section 2. Once answered, with
+                          // the answer on it where the stage has one drawn.
                           <figure style={styles.figure}>
-                            <GridCanvas grid={stage.figure} value={[]} readOnly />
+                            <GridCanvas grid={(st.predicted && predict.reveal) || stage.figure} value={[]} readOnly />
                           </figure>
                         )}
                         {parts.map((part, k) => (

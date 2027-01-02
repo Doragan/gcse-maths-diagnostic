@@ -333,8 +333,9 @@ export type Prediction = {
    *
    * Its `elements` are the canonical answer, drawn ghosted via
    * `showCanonical`, and the student's own placement is drawn over the top.
-   * Only meaningful for a `grid` prediction; a choice prediction has nothing
-   * of the student's to put back on a figure.
+   * A choice prediction has nothing of the student's to put back on a figure.
+   * For a `numbers` one it takes the place of the stage's own `figure`: the
+   * nth term's arrows, with "+ 4" on them where there were question marks.
    */
   reveal?: RenderedGrid
 }
