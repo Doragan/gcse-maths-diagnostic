@@ -34,14 +34,14 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     auth: {
       getUser: async () => ({ data: { user: { id: 'u1', email: 'u@x.uk' } }, error: null }),
-      admin: { deleteUser: async (id: string) => { fake.log.push(`delete ${id}`); return { error: null } } },
+      admin: { getUserById: async () => ({ data: { user: { id: 'u1', email: 'u@x.uk', email_confirmed_at: '2026-01-01' } }, error: null }), deleteUser: async (id: string) => { fake.log.push(`delete ${id}`); return { error: null } } },
     },
     from(table: string) {
       const row = () => (table === 'students' ? db.students : table === 'teachers' ? db.teachers : null)
       let update: Partial<Row> | null = null
       const q = {
         select: () => q,
-        eq: () => q,
+        eq: () => q, in: () => q, ilike: () => q, delete: () => q,
         update(v: Partial<Row>) { update = v; return q },
         insert: async (r: { event?: string }) => { if (r.event) db.events.push(r.event); return { error: null } },
         maybeSingle: async () => db.failing === table

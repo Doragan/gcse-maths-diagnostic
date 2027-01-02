@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { traffic, students } = input
-  console.log(`[daily-digest] ${input.dateLabel} — visits=${traffic.yesterday.visits} engaged=${traffic.yesterday.engaged} adTagged=${traffic.yesterday.adTagged} signups=${traffic.yesterday.signups} practised=${students.yesterday.practised}(new ${students.yesterday.newlyStarted}, returning ${students.yesterday.returning}) paid=${input.paidCount}`)
+  console.log(`[daily-digest] ${input.dateLabel} — visits=${traffic.yesterday.visits} engaged=${traffic.yesterday.engaged} signups=${traffic.yesterday.signups} practised=${students.yesterday.practised}(new ${students.yesterday.newlyStarted}, returning ${students.yesterday.returning}) paid=${input.paidCount}`)
 
   return NextResponse.json({
     ok: true, sent: true, day: input.dateLabel,

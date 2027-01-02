@@ -41,8 +41,6 @@ export type TrafficWindow = {
    * event, so a crawler that renders a page is a visit but not an engaged one.
    */
   engaged: number
-  /** Visits that carried a Google Ads click id. */
-  adTagged: number
   signups: number
   /**
    * Visits where a person touched the page: a trusted click, key press, touch or
@@ -113,11 +111,8 @@ export const isServerWritten = (e: DigestEvent): boolean =>
 /** The maintainer's own admin pages. Not public, so a session that touches one is not a visitor. */
 export const isAdminPath = (e: DigestEvent): boolean => (e.path ?? '').startsWith('/admin')
 
-const hasGclid = (e: DigestEvent): boolean =>
-  typeof e.properties?.gclid === 'string' && e.properties.gclid.length > 0
-
 /**
- * Count visits, engaged visits, ad-tagged visits and signups over three UTC
+ * Count visits, engaged visits and signups over three UTC
  * windows ending at `todayStartMs`: yesterday, the last 7 days (including
  * yesterday) and the 7 days before that.
  *
@@ -127,7 +122,7 @@ const hasGclid = (e: DigestEvent): boolean =>
  * email events, and any session that touched an /admin page.
  */
 export function summariseTraffic(events: DigestEvent[], todayStartMs: number): TrafficSummary {
-  const empty = (): TrafficWindow => ({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
+  const empty = (): TrafficWindow => ({ visits: 0, engaged: 0, signups: 0, human: 0 })
   const out: TrafficSummary = { yesterday: empty(), last7: empty(), prev7: empty(), humanSince: null, dataFrom: new Date(todayStartMs - 14 * DAY_MS).toISOString().slice(0, 10) }
 
   const windowsFor = (ms: number): TrafficWindow[] => {
@@ -140,7 +135,7 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
   const adminSessions = new Set<string>()
   for (const e of events) if (isAdminPath(e)) adminSessions.add(e.session_id)
 
-  const visits = new Map<string, { firstMs: number; interactions: number; pageViews: number; ad: boolean; human: boolean }>()
+  const visits = new Map<string, { firstMs: number; interactions: number; pageViews: number; human: boolean }>()
   let humanSinceMs: number | null = null
   for (const e of events) {
     if (e.properties?.internal === true) continue
@@ -153,7 +148,7 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
     }
     if (adminSessions.has(e.session_id)) continue
 
-    const v = visits.get(e.session_id) ?? { firstMs: ms, interactions: 0, pageViews: 0, ad: false, human: false }
+    const v = visits.get(e.session_id) ?? { firstMs: ms, interactions: 0, pageViews: 0, human: false }
     if (ms < v.firstMs) v.firstMs = ms
     if (e.event === 'page_view') v.pageViews++
     if (e.event === 'human_signal') {
@@ -161,7 +156,6 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
       if (humanSinceMs === null || ms < humanSinceMs) humanSinceMs = ms
     }
     if (!isLoadEvent(e.event)) v.interactions++
-    if (hasGclid(e)) v.ad = true
     visits.set(e.session_id, v)
   }
 
@@ -170,7 +164,6 @@ export function summariseTraffic(events: DigestEvent[], todayStartMs: number): T
       w.visits++
       if (v.interactions > 0 || v.pageViews > 1) w.engaged++
       if (v.human) w.human++
-      if (v.ad) w.adTagged++
     }
   }
   out.humanSince = humanSinceMs === null ? null : new Date(humanSinceMs).toISOString().slice(0, 10)
@@ -334,7 +327,6 @@ export function buildDailyDigestEmail(input: DailyDigestInput): BuiltEmail {
         `Visits: ${ty.visits} (7-day avg ${perDay(t7.visits)}, previous 7 days ${perDay(tp.visits)})`,
         humanLine(traffic),
         `Engaged visits: ${ty.engaged} (7-day avg ${perDay(t7.engaged)}, previous 7 days ${perDay(tp.engaged)})`,
-        `Ad-tagged visits: ${ty.adTagged} (last 7 days: ${t7.adTagged})`,
       ],
     },
     {

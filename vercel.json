@@ -17,6 +17,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/analytics-retention",
+      "schedule": "20 3 * * *"
+    },
+    {
       "path": "/api/cron/session-sweep",
       "schedule": "40 22 * * *"
     }

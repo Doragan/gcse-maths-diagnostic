@@ -89,7 +89,7 @@ export async function GET(req: Request) {
     if (sErr) throw new Error(`students: ${sErr.message}`)
     const seededIds = await demoSeedStudentIds(admin)
 
-    // Purchases the webhook has seen since conversion tracking was added.
+    // Purchases the webhook has seen in the six months these events are kept.
     const { count: conversions } = await admin
       .from('analytics_events')
       .select('*', { count: 'exact', head: true })

@@ -150,9 +150,10 @@ export type UsageReport = {
      */
     withPremiumAccess: number
     /**
-     * Purchases seen by the webhook since conversion tracking was added
-     * (2026-09-02). Trustworthy, but only forward-looking — it cannot
-     * distinguish the grants that predate it, which is why both are shown.
+     * Purchases seen by the webhook in the last six months, which is as long as
+     * these events are kept (lib/analyticsRetention.ts). Tracking began on
+     * 2026-09-02, so it cannot distinguish the grants that predate it, which is
+     * why both are shown.
      */
     conversions: number
     attempts: number

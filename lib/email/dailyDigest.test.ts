@@ -269,23 +269,10 @@ describe('summariseTraffic', () => {
     expect(t.last7.visits).toBe(1)
   })
 
-  it('flags ad-tagged visits from any event carrying a gclid, and ignores an empty one', () => {
+  it('counts signups by the day of the event', () => {
     const t = summariseTraffic(
       [
-        ev('ad', 'page_view', at(1)), ev('ad', 'signup_success', at(1), { gclid: 'Cj0KCQ' }),
-        ev('blank', 'page_view', at(1), { gclid: '' }),
-        ev('org', 'page_view', at(1)),
-      ],
-      TODAY,
-    )
-    expect(t.yesterday.adTagged).toBe(1)
-    expect(t.yesterday.visits).toBe(3)
-  })
-
-  it('counts signups by the day of the event, regardless of ad attribution', () => {
-    const t = summariseTraffic(
-      [
-        ev('a', 'signup_success', at(1), { gclid: 'x' }),
+        ev('a', 'signup_success', at(1)),
         ev('b', 'signup_success', at(1)),
         ev('c', 'signup_success', at(3)),
         ev('d', 'signup_success', at(10)),
@@ -312,8 +299,8 @@ describe('summariseTraffic', () => {
 
   it('returns zeros, not NaN, for no data', () => {
     const t = summariseTraffic([], TODAY)
-    expect(t.yesterday).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
-    expect(t.prev7).toEqual({ visits: 0, engaged: 0, adTagged: 0, signups: 0, human: 0 })
+    expect(t.yesterday).toEqual({ visits: 0, engaged: 0, signups: 0, human: 0 })
+    expect(t.prev7).toEqual({ visits: 0, engaged: 0, signups: 0, human: 0 })
   })
 })
 
@@ -365,10 +352,10 @@ describe('the analytics cap', () => {
 })
 
 describe('buildDailyDigestEmail', () => {
-  const window = (visits: number, engaged: number, adTagged: number, signups: number, human = 0) => ({ visits, engaged, adTagged, signups, human })
+  const window = (visits: number, engaged: number, signups: number, human = 0) => ({ visits, engaged, signups, human })
   const input: DailyDigestInput = {
     dateLabel: '16 October 2026',
-    traffic: { yesterday: window(41, 12, 1, 1, 9), last7: window(294, 84, 7, 3, 70), prev7: window(1050, 210, 590, 12, 0), humanSince: '2026-10-12', dataFrom: '2026-10-03' },
+    traffic: { yesterday: window(41, 12, 1, 9), last7: window(294, 84, 3, 70), prev7: window(1050, 210, 12, 0), humanSince: '2026-10-12', dataFrom: '2026-10-03' },
     students: {
       yesterday: { practised: 4, newlyStarted: 1, returning: 3 },
       last7: { practised: 9, newlyStarted: 6, returning: 3 },
@@ -392,9 +379,9 @@ describe('buildDailyDigestEmail', () => {
   })
 
   it('singularises one human visit and reads plural at zero', () => {
-    const one = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0, 1) } })
+    const one = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 1) } })
     expect(one.subject).toContain('1 human visit,')
-    const none = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0, 0) } })
+    const none = buildDailyDigestEmail({ ...input, traffic: { ...input.traffic, yesterday: window(5, 1, 0, 0) } })
     expect(none.subject).toContain('0 human visits,')
     expect(one.subject).toContain('0 signups')
   })
@@ -474,7 +461,6 @@ describe('buildDailyDigestEmail', () => {
     const { text } = buildDailyDigestEmail(input)
     expect(text).toContain('Visits: 41 (7-day avg 42, previous 7 days 150)')
     expect(text).toContain('Engaged visits: 12 (7-day avg 12, previous 7 days 30)')
-    expect(text).toContain('Ad-tagged visits: 1 (last 7 days: 7)')
     expect(text).toContain('Yesterday: 1 · last 7 days: 3 · previous 7 days: 12')
   })
 
@@ -512,7 +498,7 @@ describe('buildDailyDigestEmail', () => {
   })
 
   it('never prints NaN or undefined on an all-zero day', () => {
-    const z = window(0, 0, 0, 0)
+    const z = window(0, 0, 0)
     const zero: DailyDigestInput = {
       ...input,
       traffic: { yesterday: z, last7: z, prev7: z, humanSince: null, dataFrom: '2026-10-03' },

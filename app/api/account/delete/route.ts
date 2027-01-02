@@ -8,6 +8,7 @@ import {
   describeOutcome,
   type CancelOutcome,
 } from '../../../../lib/subscriptionCancel'
+import { eraseAccount } from '../../../../lib/eraseAccount'
 
 export const runtime = 'nodejs'
 
@@ -172,7 +173,7 @@ export async function DELETE(req: Request) {
 
     // The caller can only ever delete themselves: the id comes from the
     // validated token, never from the request body.
-    const { error } = await admin.auth.admin.deleteUser(user.id)
+    const { error } = await eraseAccount(admin, user.id)
     if (error) {
       // Returned verbatim, and lib/auth.ts now surfaces it. A deletion can also
       // fail on a foreign key: any table referencing students(id) or
@@ -203,7 +204,7 @@ export async function DELETE(req: Request) {
           + `for user ${user.id}. The account still exists with no subscription.`,
         )
       }
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error }, { status: 500 })
     }
 
     console.log(`[account delete] user ${user.id} deleted — ${describeOutcome(outcome)}`)
