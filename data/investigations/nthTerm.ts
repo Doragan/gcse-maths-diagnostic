@@ -8,10 +8,9 @@ import { GAP, list, traps, typed } from './sequences'
 // approved 2026-12-28). The first adds on from term to term; this one goes
 // straight to any term from its place.
 //
-//   1. From a sequence to a rule — a sequence going up in 4s is the 4 times
-//      table moved along: how far is the number on the end.
-//   2. Use a rule to find terms — put the place in for n, and why "n + 7" is
-//      not "add 7".
+//   1. From a sequence to a rule — what it changes by, then the times table
+//      that changes by the same, then how far apart they are.
+//   2. Use a rule to find terms — put the place in for n.
 //   3. Going down, and gaps — a times table taken away, one that is too big,
 //      and two terms that are not next to each other (AQA, June 2025).
 //   4. Is it in the sequence? — undo the rule, and n must come out whole.
@@ -19,7 +18,8 @@ import { GAP, list, traps, typed } from './sequences'
 // No section has boxes to try numbers in, as in Sequences: every step is a
 // decision or an answer. The picture is the same all through, the places, the
 // times table and the terms lined up, so the number on the end is something
-// the student can see is the same in every column.
+// the student can see is the same in every column. Curly arrows from each term
+// to the next carry what it changes by (review, 2027-01-02).
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ─── Section checks ──────────────────────────────────────────────────────────
@@ -46,6 +46,8 @@ export const times = (m: number): string => `${m < 0 ? '−' : ''}${Math.abs(m) 
 /** The rule as a paper writes it: "5n − 1", and "35 − 4n" for one going down. */
 export const rule = (m: number, c: number): string =>
   m < 0 && c > 0 ? `${c} − ${times(-m)}` : c === 0 ? times(m) : `${times(m)} ${c < 0 ? '−' : '+'} ${Math.abs(c)}`
+/** "+ 3" or "− 3", for a curly arrow. */
+const step = (m: number): string => `${m < 0 ? '−' : '+'} ${Math.abs(m)}`
 /** " + 3" or " − 3", to follow something. */
 const end = (c: number): string => ` ${c < 0 ? '−' : '+'} ${Math.abs(c)}`
 export const term = (m: number, c: number, n: number): number => m * n + c
@@ -63,13 +65,28 @@ function typedRule(answer: string, move: string, wrong: readonly NamedWrong<stri
   return { move, line: `nth term = ${answer}`, ask: { kind: 'type', expression: true, before: 'nth term = ', answer, after: '', wrong } }
 }
 
+/** "Each term changes by 4": the common difference, the first thing to find in any sequence. */
+const changesBy = (m: number, t: readonly number[], wrong: readonly NamedWrong<number>[] = []): SolveStep =>
+  typed('Each term changes by ', m, '', 'Take each term away from the one after it', [
+    {
+      value: -m,
+      why: m > 0 ? `−${m} would make the terms go down.` : `${-m} is the right size, but adding it would make the terms go up.`,
+      misconception: 'sign_error',
+    },
+    { value: t[0], why: `${t[0]} is the first term. What do you do to it to get ${t[1]}?`, misconception: '' },
+    { value: t[2] - t[0], why: `${fmt(t[2] - t[0])} is the change from the first term to the third. Go one term at a time.`, misconception: '' },
+    ...wrong,
+  ])
+
 const placesRow = { name: 'n', values: PLACES.map(String) }
 
 // ─── Section 1: from a sequence to a rule ────────────────────────────────────
 //
 // Starts from a sequence, as the Sequences lesson ends with one, and not from a
 // rule with an n in it (review, 2027-01-01). What to do to a place is worked out
-// in numbers first, up to the 10th, and only then written with n.
+// in numbers first, up to the 10th, and only then written with n. The first
+// question is only what the sequence changes by, and the one to do alone goes
+// the same way: the change, then the distance, then the rule (2027-01-02).
 
 /** [number in front, number on the end]: the end is not in the sequence's first four, nor the number in front. */
 export const S1_TABLE = [[4, 3], [5, 2], [3, 5], [6, 4]] as const
@@ -84,14 +101,32 @@ function stageTable(p: Params): Stage {
   const match: Block = {
     kind: 'solve',
     label: 'Line them up',
-    intro: `Put the ${m} times table above the sequence. The first term is in place 1, the second is in place 2, and so on. How far apart are they?`,
+    intro: 'Find a times table that changes by the same amount, and put it above the sequence. The first term is in place 1, the second is in place 2, and so on. '
+      + 'How far apart are they?',
     start: `${list(t)}, …`,
     showMe: true,
     figure: at => lineUp(
-      [{ ...placesRow, name: 'Place' }, { name: `× ${m}`, values: tab.map(String) }, { name: 'Term', values: t.map(String) }],
-      at > 1 ? `+ ${c}` : '?',
+      [
+        { ...placesRow, name: 'Place' },
+        at > 0 ? { name: `× ${m}`, values: tab.map(String) } : { name: '?', values: PLACES.map(() => GAP) },
+        { name: 'Term', values: t.map(String) },
+      ],
+      at > 2 ? `+ ${c}` : '?',
+      { over: at > 0 ? step(m) : '', under: step(m) },
     ),
     steps: [
+      {
+        move: `It goes up by ${m} each time as well`,
+        line: `the ${m} times table`,
+        ask: {
+          kind: 'choose',
+          prompt: 'Which times table goes up by the same amount as the sequence?',
+          wrong: [
+            { line: `the ${t[0]} times table`, why: `${t[0]} is the first term. The ${t[0]} times table goes up by ${t[0]} each time. Does the sequence?`, misconception: '' },
+            { line: `the ${t[1]} times table`, why: `${t[1]} is the second term. The ${t[1]} times table goes up by ${t[1]} each time. Does the sequence?`, misconception: '' },
+          ],
+        },
+      },
       typed(`In the first place, ${tab[0]} + `, c, ` = ${t[0]}`, `Get from ${tab[0]} to ${t[0]}`, [
         { value: t[0], why: `${t[0]} is the term itself. How much more than ${tab[0]} is it?`, misconception: '' },
         { value: t[0] + tab[0], why: `${t[0] + tab[0]} is the two numbers added. How far apart are they?`, misconception: '' },
@@ -118,6 +153,7 @@ function stageTable(p: Params): Stage {
     figure: at => lineUp(
       [placesRow, { name: at > 0 ? times(m) : `× ${m}`, values: tab.map(String) }, { name: 'Term', values: t.map(String) }],
       `+ ${c}`,
+      { over: step(m), under: step(m) },
     ),
     steps: [
       {
@@ -156,19 +192,33 @@ function stageTable(p: Params): Stage {
     after: `Check it with the second term: ${m} × 2 + ${c} = ${tab[1]} + ${c} = ${t[1]}.`,
   }
 
+  const marked = (change: string) => termsRow([...t.map(String), '…'], [change, change, change, ''])
+  const unanswered = marked('?')
+
   const [om, oc] = S1_OWN[p.s1]
   const ot = terms(om, oc)
   const own: Block = {
     kind: 'solve',
     label: 'Your turn',
-    intro: 'Find the nth term of this one on your own.',
+    intro: 'Find the nth term of this one. First what it changes by, then how far it is from the times table.',
     start: `${list(ot)}, …`,
     showMe: true,
-    figure: at => (at === 0
-      ? lineUp([placesRow, { name: '?', values: PLACES.map(() => GAP) }, { name: 'Term', values: ot.map(String) }], '?')
-      : lineUp([placesRow, { name: times(om), values: table(om).map(String) }, { name: 'Term', values: ot.map(String) }], `+ ${oc}`)),
+    figure: at => lineUp(
+      [
+        placesRow,
+        at > 0 ? { name: times(om), values: table(om).map(String) } : { name: '?', values: PLACES.map(() => GAP) },
+        { name: 'Term', values: ot.map(String) },
+      ],
+      at > 1 ? `+ ${oc}` : '?',
+      { over: at > 0 ? step(om) : '', under: at > 0 ? step(om) : '?' },
+    ),
     steps: [
-      typedRule(rule(om, oc), 'Find the times table that goes up by the same amount, then see how far the terms are from it', [
+      changesBy(om, ot),
+      typed(`In the first place, ${om} + `, oc, ` = ${ot[0]}`, `Get from ${om} to ${ot[0]}`, [
+        { value: ot[0], why: `${ot[0]} is the term itself. How much more than ${om} is it?`, misconception: '' },
+        { value: ot[0] + om, why: `${ot[0] + om} is the two numbers added. How far apart are they?`, misconception: '' },
+      ]),
+      typedRule(rule(om, oc), 'Put the times table and the number on the end together', [
         {
           value: rule(om, ot[0]),
           why: `${rule(om, ot[0])} has the first term on the end. Put n = 1 in it: do you get ${ot[0]}?`,
@@ -185,23 +235,30 @@ function stageTable(p: Params): Stage {
   return {
     title: 'From a sequence to a rule',
     intro: 'To get to the 100th term of a sequence, you could keep adding on. There is a quicker way: find a rule that takes you straight there.',
-    ask: `Here is a sequence: ${list(t)}, … Which times table goes up by the same amount each time?`,
+    ask: `Here is a sequence: ${list(t)}, … How much does it change by each time?`,
+    figure: unanswered,
+    axes: { x: unanswered.x, y: unanswered.y },
     predict: {
-      prompt: 'Work out what the sequence goes up by first.',
+      prompt: 'What do you do to each term to get the next one?',
       on: {
-        kind: 'choice',
-        options: [m, t[0], t[1]].map(x => `the ${x} times table`),
-        correct: 0,
-        wrong: [
-          '',
-          `${t[0]} is the first term. The ${t[0]} times table goes up by ${t[0]} each time. Does the sequence?`,
-          `${t[1]} is the second term. The ${t[1]} times table goes up by ${t[1]} each time. Does the sequence?`,
-        ],
+        kind: 'numbers',
+        parts: [{
+          label: 'Each term changes by',
+          answer: m,
+          right: `${m} is right.`,
+          traps: traps(m, [
+            { value: -m, response: `−${m} would make the terms go down. These go up.` },
+            { value: t[0], response: `${t[0]} is the first term. What do you add to it to get ${t[1]}?` },
+            { value: t[2] - t[0], response: `${t[2] - t[0]} is the change from the first term to the third. Go one term at a time.` },
+          ]),
+          other: v => `${v} isn't it. Start at ${t[0]}: how much do you add to get to ${t[1]}?`,
+        }],
       },
-      right: `The sequence goes up by ${m} each time, and so does the ${m} times table.`,
+      reveal: marked(step(m)),
+      right: `You add ${m} to each term to get the next one.`,
       explain: [
-        `${t[1]} − ${t[0]} = ${m}, and it is the same between all of the terms.`,
-        `The ${m} times table goes ${list(tab)}, … Those are not the terms, but they go up by the same amount.`,
+        `${t[1]} − ${t[0]} = ${m}, ${t[2]} − ${t[1]} = ${m} and ${t[3]} − ${t[2]} = ${m}.`,
+        'This is called the common difference, because every step has it in common. If a sequence goes down, its common difference is negative.',
       ],
     },
     blocks: [match, write, own],
@@ -242,8 +299,6 @@ function stageTable(p: Params): Stage {
 
 /** [number in front of n, number on the end]. No first term is 3, the place asked for. */
 export const S2_RULE = [[5, -1], [6, 5], [7, -2], [9, -4]] as const
-/** [first term, what is added each time], for the "n + 7" slip. */
-export const S2_ADD = [[4, 7], [5, 9], [6, 8], [3, 10]] as const
 /** [number in front, number on the end, which term]. */
 export const S2_FAR = [[3, 8, 50], [4, -5, 30], [6, 7, 20], [2, 9, 60]] as const
 
@@ -262,7 +317,7 @@ function stagePlace(p: Params): Stage {
     figure: at => lineUp([
       placesRow,
       { name: 'Term', values: [at > 0 ? fmt(t[0]) : GAP, at > 1 ? fmt(t[1]) : GAP, fmt(t[2]), at > 2 ? fmt(t[3]) : GAP] },
-    ]),
+    ], undefined, { under: at > 3 ? step(m) : '?' }),
     steps: [
       ...([1, 2, 4] as const).map(n => typed(`When n = ${n}, the term is `, t[n - 1], '', `Put ${n} in place of n`, [
         { value: m + n + c, why: `${fmt(m + n + c)} adds the ${n} to the ${m}. ${times(m)} means ${m} times n.`, misconception: '' },
@@ -286,39 +341,7 @@ function stagePlace(p: Params): Stage {
         },
       },
     ],
-    after: `${times(m)} gets ${m} bigger every time n goes up by 1, so the terms do too.`,
-  }
-
-  const [first, add] = S2_ADD[p.s2]
-  const kim: Block = {
-    kind: 'solve',
-    label: 'Testing a rule',
-    intro: `Kim's sequence starts at ${first}, and the rule from one term to the next is "add ${add}". Kim writes: nth term = n + ${add}. Test it.`,
-    start: list([0, 1, 2, 3].map(k => first + k * add)) + ', …',
-    showMe: true,
-    steps: [
-      typed(`When n = 1, n + ${add} is `, 1 + add, '', `Put 1 in place of n in n + ${add}`, [
-        { value: first + add, why: `${first + add} adds ${add} to the first term, ${first}. In Kim's rule the ${add} is added to n, the place.`, misconception: '' },
-        { value: first, why: `${first} is what the first term should be. What does Kim's rule give?`, misconception: '' },
-      ]),
-      typed(`When n = 2, n + ${add} is `, 2 + add, '', `Put 2 in place of n in n + ${add}`, [
-        { value: 1 + 2 * add, why: `${1 + 2 * add} adds ${add} to the last answer. Go back to the rule, with 2 in place of n.`, misconception: '' },
-        { value: first + add, why: `${first + add} is the second term of the real sequence. What does Kim's rule give?`, misconception: '' },
-      ]),
-      {
-        move: 'n is the place, and it goes up by 1',
-        line: `n + ${add} goes up by 1 each time`,
-        ask: {
-          kind: 'choose',
-          prompt: `So how does n + ${add} go up?`,
-          wrong: [
-            { line: `n + ${add} goes up by ${add} each time`, why: `Going up by ${add} is what Kim wanted. Compare the two answers you have just worked out.`, misconception: '' },
-            { line: `n + ${add} goes up by ${add + 1} each time`, why: `${add + 1} is the first number the rule makes, not the size of a step.`, misconception: '' },
-          ],
-        },
-      },
-    ],
-    after: `"Add ${add}" is done to a term, to get the next one. n + ${add} adds ${add} to the place, which is a different thing.`,
+    after: `${times(m)} gets ${m} bigger every time n goes up by 1, so the terms do too. The number in front of n is the common difference.`,
   }
 
   const [fm, fc, n] = S2_FAR[p.s2]
@@ -368,14 +391,14 @@ function stagePlace(p: Params): Stage {
         `Then ${3 * m}${end(c)} = ${t[2]}.`,
       ],
     },
-    blocks: [fill, kim, jump],
+    blocks: [fill, jump],
     conclude: {
       sentence: [`In ${rule(fm, fc)}, the n is `, `. So to find the ${ordinal(n)} term, `, '.'],
       slots: [
         {
           options: ['the term\'s place in the sequence', 'the term before'],
           correct: 0,
-          diagnosis: ['', `That is how "add ${add}" works. In Kim's n + ${add}, putting in 1 and 2 gave numbers that only went up by 1.`],
+          diagnosis: ['', 'You put 1, 2 and 4 in place of n to find the first, second and fourth terms. You didn\'t use the term before.'],
           misconception: ['', ''],
         },
         {
@@ -387,12 +410,6 @@ function stagePlace(p: Params): Stage {
       ],
       because: 'In the Sequences lesson, you got to a later term by adding on, one step at a time. A rule with n in it goes straight there: '
         + 'you only need the place.',
-    },
-    naming: {
-      term: 'the common difference',
-      means: `What you add to get from each term to the next: ${m} in ${list(t)}. It is the number in front of n.`,
-      elsewhere: 'Something you have in common with a friend is something you share. Every pair of neighbours in the sequence shares this difference.',
-      onThePaper: '"Here are the first four terms of a linear sequence". Linear means that it goes up or down by the same amount each time.',
     },
     check: [{
       questionId: Q_USE,
@@ -406,12 +423,12 @@ function stagePlace(p: Params): Stage {
 
 /** [number on the end, taken away each time]: a rule to read. */
 export const S3_READ = [[23, 3], [30, 4], [27, 5], [41, 6]] as const
-/** [taken away each time, number on the end]: a rule to find. The last goes past 0. */
-export const S3_DOWN = [[4, 35], [6, 50], [7, 40], [8, 30]] as const
+/** [taken away each time, number on the end]: a rule to find. The last goes past 0. Small, so the steps show and not the sums (review, 2027-01-02). */
+export const S3_DOWN = [[3, 14], [2, 11], [4, 18], [5, 12]] as const
 /** [number in front, number on the end]: the times table is too big. The last starts below 0. */
 export const S3_LESS = [[5, -4], [6, -2], [7, -4], [8, -10]] as const
 /** [number in front, number on the end, the two places given], all inside the first five. */
-export const S3_GAPS = [[4, -2, 2, 5], [6, 1, 3, 5], [7, -2, 2, 5], [8, -4, 3, 5]] as const
+export const S3_GAPS = [[4, -1, 2, 5], [6, 1, 3, 5], [7, -2, 2, 5], [8, -4, 3, 5]] as const
 
 function stageDown(p: Params): Stage {
   const [top, less] = S3_READ[p.s1]
@@ -421,27 +438,29 @@ function stageDown(p: Params): Stage {
   const falling: Block = {
     kind: 'solve',
     label: 'Going down',
-    intro: 'Find the nth term of this one. Find its times table first, then the number on the end.',
+    intro: 'Find the nth term of this one. It works the same way: what it changes by, then the number on the end.',
     start: `${list(t)}, …`,
     showMe: true,
     figure: at => lineUp(
       [
         placesRow,
-        at > 0 ? { name: times(-d), values: table(-d).map(fmt) } : { name: '?', values: PLACES.map(() => GAP) },
+        at > 1 ? { name: times(-d), values: table(-d).map(fmt) } : { name: '?', values: PLACES.map(() => GAP) },
         { name: 'Term', values: t.map(fmt) },
       ],
-      at > 1 ? `+ ${c}` : '?',
+      at > 2 ? `+ ${c}` : '?',
+      { over: at > 1 ? step(-d) : '', under: at > 0 ? step(-d) : '?' },
     ),
     steps: [
+      changesBy(-d, t),
       {
         move: `Goes down by ${d} each time`,
-        line: `${times(-d)}: ${list(table(-d))}`,
+        line: times(-d),
         ask: {
           kind: 'choose',
           prompt: `Which of these goes down by ${d} each time?`,
           wrong: [
-            { line: `${times(d)}: ${list(table(d))}`, why: `${times(d)} goes up by ${d} each time.`, misconception: 'sign_error' },
-            { line: `n − ${d}: ${list(PLACES.map(n => n - d))}`, why: `n − ${d} goes up by 1 each time, because n does.`, misconception: '' },
+            { line: times(d), why: `${times(d)} goes ${list(table(d))}, …, up by ${d} each time.`, misconception: 'sign_error' },
+            { line: `n − ${d}`, why: `n − ${d} goes ${list(PLACES.map(n => n - d))}, …, up by 1 each time, because n does.`, misconception: '' },
           ],
         },
       },
@@ -474,6 +493,7 @@ function stageDown(p: Params): Stage {
     figure: at => lineUp(
       [placesRow, { name: times(lm), values: table(lm).map(String) }, { name: 'Term', values: lt.map(fmt) }],
       at > 0 ? `− ${-lc}` : '?',
+      { over: step(lm), under: step(lm) },
     ),
     steps: [
       typed(`In the first place, ${lm} − `, -lc, ` = ${fmt(lt[0])}`, `Get from ${lm} down to ${fmt(lt[0])}`, [
@@ -512,6 +532,11 @@ function stageDown(p: Params): Stage {
       typed(`From the ${ordinal(a)} term to the ${ordinal(b)} is `, between, ' steps', 'Count the arrows between them', [
         { value: b, why: `${b} is the place you finish in. You start in place ${a}.`, misconception: '' },
         { value: between + 1, why: `${between + 1} is how many terms there are, counting both ends. Count the arrows.`, misconception: '' },
+        {
+          value: total,
+          why: `${total} is the difference between the two terms, ${vb} − ${va}. You will need that next. How many arrows are there between them?`,
+          misconception: 'answered_a_different_quantity',
+        },
       ]),
       typed('Each step adds ', gm, '', `Share the difference between ${va} and ${vb} equally over the steps`, [
         { value: total, why: `${total} is the whole way from ${va} to ${vb}. That is more than one step.`, misconception: 'stopped_at_an_intermediate' },
@@ -519,6 +544,11 @@ function stageDown(p: Params): Stage {
       ]),
       typedRule(rule(gm, gc), `Line up the ${ordinal(a)} term with the times table: when n = ${a}, ${times(gm)} is ${gm * a}`, [
         { value: rule(gm, va), why: `${rule(gm, va)} has the ${ordinal(a)} term on the end. Put n = ${a} in it: do you get ${va}?`, misconception: '' },
+        {
+          value: rule(gm, va - gm),
+          why: `${rule(gm, va - gm)} lines ${va} up with ${gm} × 1, as if it were the first term. It is the ${ordinal(a)} term, so n is ${a}.`,
+          misconception: '',
+        },
         {
           value: rule(gm, -gc),
           why: `${rule(gm, -gc)} goes the wrong way from the times table. Compare the ${ordinal(a)} term, ${va}, with ${gm} × ${a}.`,
@@ -555,23 +585,28 @@ function stageDown(p: Params): Stage {
     },
     blocks: [falling, smaller, gaps],
     conclude: {
-      sentence: [`If a sequence goes down by ${d} each time, its nth term has `, `. If you only know the ${ordinal(a)} and ${ordinal(b)} terms, find each step by dividing the difference by `, '.'],
+      // In general, not in this draw's numbers: a negative number in front, then terms with a gap between them (review, 2027-01-02).
+      sentence: [
+        'If a sequence goes down, the number in front of n is ',
+        '. If the terms you know are not next to each other, find the common difference by dividing the difference between them by ',
+        '.',
+      ],
       slots: [
         {
-          options: [`${times(-d)} in it`, `${times(d)} added`],
+          options: ['negative', 'positive'],
           correct: 0,
-          diagnosis: ['', `${times(d)} gets bigger along the sequence, so adding it makes the terms go up.`],
+          diagnosis: ['', 'With a positive number in front of n, the terms get bigger as n does. That sequence goes up.'],
           misconception: ['', 'sign_error'],
         },
         {
-          options: [`${between}, the steps between them`, `${b}, the later term's place`],
+          options: ['the number of steps between them', 'the later term\'s place'],
           correct: 0,
-          diagnosis: ['', `It is ${b - 1} steps to the ${ordinal(b)} term from the first, and fewer from the ${ordinal(a)}.`],
+          diagnosis: ['', 'The later term\'s place counts from the beginning of the sequence. You are starting from the earlier term, so there are fewer steps.'],
           misconception: ['', ''],
         },
       ],
-      because: 'Up or down, it is the same two questions. How much does it change by each time? And how far are the terms from that times table? You can '
-        + 'answer the second one at any term you know, not only the first.',
+      because: 'After that, find the number on the end as before: see how far the terms are from the times table, even a negative one. You can use any term you know, '
+        + 'as long as you put its own place in for n.',
     },
     check: [
       {
@@ -636,7 +671,7 @@ function stageIsIt(p: Params): Stage {
         { value: lots - im, why: `${lots - im} takes ${im} away. In ${times(im)} the ${im} is multiplying, so taking away doesn't undo it.`, misconception: '' },
       ]),
       {
-        move: `It is the ${ordinal(place)} term`,
+        move: `n is a whole number, so it is the ${ordinal(place)} term`,
         line: `${iv} is in the sequence: yes`,
         ask: {
           kind: 'choose',
@@ -696,6 +731,7 @@ function stageIsIt(p: Params): Stage {
   return {
     title: 'Testing a number',
     links: [{ text: 'the solving equations lesson', skillId: 'solving_linear_equations' }],
+    intro: 'In a sequence, n is a term\'s place: first, second, third and so on. So n should be a whole number.',
     ask: `The nth term of a sequence is ${rule(m, c)}, so it starts ${list(terms(m, c))}, … Is ${v} in this sequence?`,
     predict: {
       prompt: `${v} …`,
@@ -712,29 +748,33 @@ function stageIsIt(p: Params): Stage {
       right: `There is no place that gives ${v}.`,
       explain: [
         `If ${v} is a term, then ${rule(m, c)} = ${v} for some place n. Take away the ${c}: ${times(m)} = ${v - c}.`,
-        `But ${v - c} is not in the ${m} times table: ${m} × ${below} = ${m * below} and ${m} × ${below + 1} = ${m * (below + 1)}.`,
-        `So ${v} is missed out. The ${ordinal(below)} term is ${lo}, and the ${ordinal(below + 1)} is ${hi}.`,
+        `But ${v - c} is not in the ${m} times table: ${m} × ${below} = ${m * below} and ${m} × ${below + 1} = ${m * (below + 1)}. So n would be between ${below} and ${below + 1}.`,
+        `That means ${v} is missed out. The ${ordinal(below)} term is ${lo}, and the ${ordinal(below + 1)} is ${hi}.`,
       ],
     },
     blocks: [own, jo],
     conclude: {
-      sentence: ['To test a number, make it equal to the nth term and solve to find n. It is in the sequence if n is ', ', and n tells you ', '.'],
+      sentence: [
+        'To test if a number is part of a sequence, use the nth term expression. ',
+        ' the number you are testing, then solve it. If n is ',
+        ', then the number is part of the sequence.',
+      ],
       slots: [
         {
-          options: ['a whole number, 1 or more', 'any number bigger than 0'],
+          options: ['Make it equal to', 'Replace n with'],
+          correct: 0,
+          diagnosis: ['', 'Replacing n with a number finds the term in that place. The number you are testing might be a term, not a place.'],
+          misconception: ['', 'answered_a_different_quantity'],
+        },
+        {
+          options: ['a whole number', 'any number bigger than 0'],
           correct: 0,
           diagnosis: ['', `For ${v}, n came out between ${below} and ${below + 1}, and there is no term there.`],
           misconception: ['', ''],
         },
-        {
-          options: ['which term it is', 'how much the terms go up by'],
-          correct: 0,
-          diagnosis: ['', `In ${rule(im, ic)} the terms go up by ${im}. The n you found was ${place}.`],
-          misconception: ['', 'answered_a_different_quantity'],
-        },
       ],
-      because: 'n is a place, so it can be first, second, third and so on, and nothing in between. If you want more practice at finding n, '
-        + 'the solving equations lesson does this step by step.',
+      because: 'n is a place, so it can be 1, 2, 3 and so on, with nothing in between. It also tells you which term the number is. If you want more practice at '
+        + 'finding n, the solving equations lesson does this step by step.',
     },
     check: [
       {

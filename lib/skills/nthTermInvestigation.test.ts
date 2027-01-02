@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   nthTermInvestigation as inv, ordinal, rule, term, times,
-  S1_OWN, S1_TABLE, S2_ADD, S2_FAR, S2_RULE, S3_DOWN, S3_GAPS, S3_LESS, S3_READ, S4_IN, S4_JO, S4_NOT,
+  S1_OWN, S1_TABLE, S2_FAR, S2_RULE, S3_DOWN, S3_GAPS, S3_LESS, S3_READ, S4_IN, S4_JO, S4_NOT,
   Q_ANY, Q_IS_IT, Q_NTH, Q_TILES, Q_TWO_TERMS, Q_USE, Q_WHICH,
 } from '../../data/investigations/nthTerm'
 import { sequencesInvestigation } from '../../data/investigations/sequences'
@@ -176,7 +176,6 @@ describe('the numbers', () => {
     for (const [m, c, n] of S2_FAR) {
       expect(distinct([term(m, c, n), m + n + c, Number(`${m}${n}`) + c, m * (n + c), m * n])).toBe(true)
     }
-    for (const [first, add] of S2_ADD) expect(first).not.toBe(1 + add)
   })
 
   it('put the end of each rule out of sight in section 1, and never let the first term be the end', () => {
@@ -192,6 +191,10 @@ describe('the numbers', () => {
     expect(S3_LESS.every(([, c]) => c < 0)).toBe(true)
     expect(S3_LESS.filter(([m, c]) => term(m, c, 1) < 0)).toHaveLength(1)
     for (const [top, less] of S3_READ) expect(term(-less, top, 3)).toBeGreaterThan(0)
+  })
+
+  it('add no more than 20 in section 3', () => {
+    for (const [, c] of [...S3_DOWN, ...S3_LESS]) expect(Math.abs(c)).toBeLessThanOrEqual(20)
   })
 
   it('have two terms with others between them, and a wrong share for dividing by the later place', () => {
@@ -292,6 +295,19 @@ describe('the pictures', () => {
     expect(new Set(g.labels!.filter(l => ['1', '4', '7'].includes(l.text)).map(l => l.x)).size).toBe(1)
     expect(() => lineUp([{ name: 'n', values: ['1', '2'] }, { name: '4n', values: ['4'] }])).toThrow()
   })
+
+  it('put a curly arrow between each number and the next, above one row and below the other, and keep the room for one to come', () => {
+    const rows = [{ name: 'n', values: ['1', '2', '3'] }, { name: '4n', values: ['4', '8', '12'] }, { name: 'Term', values: ['7', '11', '15'] }]
+    const y = (g: RenderedGrid, text: string) => g.labels!.find(l => l.text === text)!.y
+    const g = lineUp(rows, '+ 3', { over: '+ 4', under: '+ 4' })
+    const arrows = g.labels!.filter(l => l.text === '+ 4').map(l => l.y)
+    expect(arrows).toHaveLength(4)
+    expect(Math.max(...arrows)).toBeGreaterThan(y(g, '4'))
+    expect(Math.min(...arrows)).toBeLessThan(y(g, '7'))
+    expect(g.background.match(/<polygon/g)).toHaveLength(3 + 4)
+    const before = lineUp(rows, '?', { over: '', under: '?' })
+    expect([before.y.max, y(before, '4'), y(before, '7')]).toEqual([g.y.max, y(g, '4'), y(g, '7')])
+  })
 })
 
 it('starts from a sequence, and writes no rule with n in it until one has been worked out in numbers', () => {
@@ -307,6 +323,48 @@ it('leaves out counting nine steps from the first term, and "arithmetic"', () =>
   const problems: string[] = []
   for (const [, s] of everyStage()) for (const t of strings({ ...s, check: [] })) if (/nine steps|9 steps|arithmetic/i.test(t)) problems.push(t)
   expectNone(problems)
+})
+
+describe('what the review of 2027-01-02 asked for', () => {
+  it('first asks only what the sequence changes by, over its curly arrows', () => {
+    for (const s of stages(0)) {
+      expect(s.ask).toMatch(/How much does it change by each time\?$/)
+      expect(s.figure!.labels!.filter(l => l.text === '?')).toHaveLength(3)
+      const on = s.predict!.on
+      if (on.kind !== 'numbers') throw new Error('not typed')
+      expect(s.predict!.reveal!.labels!.filter(l => l.text === `+ ${on.parts[0].answer}`)).toHaveLength(3)
+      expect(markTyped(on.parts, [`+${on.parts[0].answer}`])?.parts[0].right).toBe(true)
+      const own = solves(s).find(b => b.label === 'Your turn')!
+      expect(own.steps.map(x => x.line.replace(/\d+/g, '#'))).toEqual(['Each term changes by #', 'In the first place, # + # = #', 'nth term = #n + #'])
+    }
+  })
+
+  it('tests no made-up rule in section 2', () => {
+    for (const s of stages(1)) expect(s.blocks!.map(b => b.label)).toEqual(['The rest of the first four', 'Your turn'])
+  })
+
+  it('offers only the rules to choose from when going down, not where they lead', () => {
+    for (const s of stages(2)) {
+      const ask = solves(s)[0].steps[1]
+      if (ask.ask?.kind !== 'choose') throw new Error('not a choice')
+      for (const line of [ask.line, ...ask.ask.wrong.map(w => w.line)]) expect(line).toMatch(/^(−?\d+n|n − \d+)$/)
+    }
+  })
+
+  it('answers the difference given for the number of steps, and a later term lined up as if it were the first', () => {
+    for (const [k, s] of stages(2).entries()) {
+      const [m, c, a, b] = S3_GAPS[k]
+      const [count, , last] = solves(s)[2].steps
+      expect(typedReply(count, String(m * (b - a)))?.why).toMatch(/is the difference between the two terms/)
+      expect(typedReply(last, rule(m, term(m, c, a) - m))?.why).toMatch(/as if it were the first term/)
+    }
+  })
+
+  it('states the last two rules in general, with no number from the page', () => {
+    for (const k of [2, 3]) for (const s of stages(k)) {
+      expect(strings([s.conclude!.sentence, s.conclude!.slots.map(x => x.options)]).join(' ').replace('bigger than 0', '')).not.toMatch(/\d/)
+    }
+  })
 })
 
 it('has no boxes to try numbers in, and says yes or no only when asked', () => {
