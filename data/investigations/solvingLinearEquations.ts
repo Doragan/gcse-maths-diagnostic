@@ -1106,6 +1106,7 @@ export const solvingLinearEquationsInvestigation: Investigation = {
     '04098ba0-5c8c-48b8-b8c2-bea31b135224': null,  // the mean of four numbers
     '29c84c18-d130-4f62-a657-b83cefb67a0a': null,  // a cyclic quadrilateral
     '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa': null,  // a term of a sequence
+    '1ddb8166-97f6-41cf-9bdb-c74cec50be73': null,  // a Fibonacci-type sequence in letters
     '54337c4a-c933-4568-b2f0-6fb5cf3729d1': null,  // a Venn diagram in x
   },
 }

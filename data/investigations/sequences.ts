@@ -51,11 +51,6 @@ export const Q_GAME = '2db09f6d-e181-4d17-ab73-a9fb7fc87731'
 /** Counters for the next two triangle patterns, from a picture of the ones before (d3, DRAFT). */
 export const Q_COUNTERS = 'dcfbc5d5-b54e-48e7-a172-8141260db7c6'
 
-/** Find an expression for the nth term (d3, published): the next lesson's. */
-const Q_NTH = 'b843c912-a69f-4460-bc09-a2921bc3b241'
-/** Which term is this value? (d3, exam, published): steps from the first term, counted backwards. */
-const Q_WHICH = '4c0e94c1-4bec-4dcb-a7fa-e59c576f22aa'
-
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 export const list = (xs: readonly (number | string)[]) => xs.map(x => (typeof x === 'number' ? fmt(x) : x)).join(', ')
@@ -1014,9 +1009,5 @@ export const sequencesInvestigation: Investigation = {
     [Q_GAME]: 5,
     // The next two triangular numbers, added.
     [Q_COUNTERS]: 4,
-    // Adding on until the value comes up. Its own working uses the nth term.
-    [Q_WHICH]: 5,
-    // The nth term is the next lesson's, not this one's.
-    [Q_NTH]: null,
   },
 }
