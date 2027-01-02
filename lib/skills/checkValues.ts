@@ -48,6 +48,9 @@ export function repeatsNumbers(question: string, shown: string): boolean {
   return asked.every(n => seen.has(n))
 }
 
+/** True when an answer has a negative number in it, in front of n or on the end: "−4n + 9", "6n − 5". */
+export const hasNegative = (answer: string): boolean => /[-−]/.test(answer)
+
 /**
  * How many times to redraw before settling for a repeat. Generous: the worst
  * space a check has is a handful of scenarios, and a repeat that survives this
@@ -66,11 +69,16 @@ export const REDRAWS = 40
  * under the indices table of cubes, 1³ to 5³, has every draw on screen
  * somewhere, and must still keep off the section's own question rather than
  * take whatever came last (review, 2026-12-24).
+ *
+ * `suits` says whether a draw is one the section wants at all, and comes before
+ * every one of them: better a repeat than a question the section isn't on.
  */
-export function drawFresh<T extends { question: string }>(draw: () => T, avoid: readonly (string | null | undefined)[]): T {
+export function drawFresh<T extends { question: string }>(
+  draw: () => T, avoid: readonly (string | null | undefined)[], suits: (q: T) => boolean = () => true,
+): T {
   const texts = avoid.filter((t): t is string => !!t)
-  // Which texts a draw repeats, as 0s and 1s in order: a smaller string is better.
-  const score = (q: T) => texts.map(t => (repeatsNumbers(q.question, t) ? '1' : '0')).join('')
+  // Whether it suits, then which texts it repeats, as 0s and 1s in order: a smaller string is better.
+  const score = (q: T) => (suits(q) ? '0' : '1') + texts.map(t => (repeatsNumbers(q.question, t) ? '1' : '0')).join('')
   let best = draw()
   let bestScore = score(best)
   for (let k = 0; k < REDRAWS && bestScore.includes('1'); k++) {

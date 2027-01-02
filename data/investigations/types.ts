@@ -1194,4 +1194,11 @@ export type Check = {
    * the same ∛27 or ∛216 again (review, 2026-12-21).
    */
   avoidNumbersOf?: string
+  /**
+   * Only draws with a negative number in the answer. For a section on
+   * negatives whose bank question is wider than it: the nth term's section 3
+   * could draw 4n + 3, which section 1 already covers (review, 2027-01-02).
+   * The question itself is untouched, so practice still has every draw.
+   */
+  negativeAnswer?: boolean
 }

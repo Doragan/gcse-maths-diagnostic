@@ -6,6 +6,8 @@ import {
 } from '../../data/investigations/nthTerm'
 import { sequencesInvestigation } from '../../data/investigations/sequences'
 import { allDraws, markTyped, sectionForQuestion } from './investigation'
+import { drawFresh, hasNegative } from './checkValues'
+import { renderQuestion, type Parameters } from '../questions/paramEngine'
 import { openingFor } from './skillEntry'
 import { typedReply } from './typedExpression'
 import { lineUp } from './sequenceFigures'
@@ -365,6 +367,27 @@ describe('what the review of 2027-01-02 asked for', () => {
       expect(strings([s.conclude!.sentence, s.conclude!.slots.map(x => x.options)]).join(' ').replace('bigger than 0', '')).not.toMatch(/\d/)
     }
   })
+})
+
+it('is finished: the under construction notice is off (the user, 2027-01-02)', () => {
+  expect(inv.underConstruction).toBeUndefined()
+})
+
+it('closes section 3 on a rule with a negative number in it, every time', () => {
+  for (const s of stages(2)) expect(s.check!.find(c => c.questionId === Q_ANY)!.negativeAnswer).toBe(true)
+  // The question as it is in the bank (2027-01-02), which also draws rules like 4n + 3.
+  const parameters: Parameters = {
+    a: { type: 'integer', min: -10, max: 10, constraints: [{ type: 'neq', target: 0, target_type: 'value' }] },
+    b: { type: 'integer', min: -8, max: 8, constraint: { type: 'not_zero' } },
+  } as Parameters
+  const draw = () => renderQuestion('{{a + b}}, {{a + 2*b}}, {{a + 3*b}}, {{a + 4*b}}, ...', '{{b}}n + {{a}}', [], null, parameters)
+  const plain = Array.from({ length: 300 }, () => draw().answer)
+  expect(plain.some(a => !hasNegative(a))).toBe(true)
+  const kept = Array.from({ length: 300 }, () => drawFresh(draw, [], r => hasNegative(r.answer)).answer)
+  expect(kept.filter(a => !hasNegative(a))).toEqual([])
+  // Both ways of having one still turn up: going down, and less than the times table.
+  expect(kept.some(a => /^[-−]/.test(a))).toBe(true)
+  expect(kept.some(a => /^\d*n [-−]/.test(a))).toBe(true)
 })
 
 it('has no boxes to try numbers in, and says yes or no only when asked', () => {
