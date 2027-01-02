@@ -1396,6 +1396,7 @@ export default function InvestigatePage() {
                                     )}
                                     <BankQuestion
                                       questionId={check.questionId}
+                                      negativeAnswer={check.negativeAnswer}
                                       // Not the numbers this section just
                                       // worked, or the answer is on screen:
                                       // its question, each row of the

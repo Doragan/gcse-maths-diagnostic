@@ -611,7 +611,8 @@ function stageDown(p: Params): Stage {
     check: [
       {
         questionId: Q_ANY,
-        because: 'Any linear sequence: up or down, the end above 0 or below it.',
+        because: 'Any linear sequence: up or down, the end above 0 or below it. Never both positive, which is section 1.',
+        negativeAnswer: true,
         avoidNumbersOf: list([...t, ...lt]),
       },
       {
@@ -797,7 +798,6 @@ export const nthTermInvestigation: Investigation = {
   skillId: 'finding_the_nth_term',
   title: 'Finding the nth term',
   invite: 'you find one rule that gives any term of a sequence, and use it to test whether a number belongs.',
-  underConstruction: 'This lesson is new and still being reviewed. Its checks may change.',
   outcomes: {
     lead: 'The nth term is a rule that takes you straight to any term of a sequence, however far along it is. You will find one for a sequence, use one to '
       + 'get to a term, and run one backwards.',

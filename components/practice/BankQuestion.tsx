@@ -10,7 +10,7 @@ import { roundingContext } from '../../lib/questions/rounding'
 import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
 import { isScalarAnswerType, type FractionForm, type ScalarAnswerType } from '../../lib/questions/answerTypes'
 import { colors, font, radius, primaryButton, secondaryButton } from '../../lib/styles'
-import { drawFresh } from '../../lib/skills/checkValues'
+import { drawFresh, hasNegative } from '../../lib/skills/checkValues'
 import type { CalculatorMode } from '../../lib/questions/calculator'
 import { calculatorCardLabel } from '../../lib/questions/calculatorPreference'
 import { getQualification } from '../../lib/skills/qualificationPreference'
@@ -88,10 +88,12 @@ type Props = {
    * card — where no draw keeps clear of them all, the earlier ones win.
    */
   avoidNumbersOf?: string | readonly string[]
+  /** Only draws with a negative number in the answer: see Check in data/investigations/types.ts. */
+  negativeAnswer?: boolean
 }
 
 export default function BankQuestion({
-  questionId, onAnswered, onUnavailable, allowAnother = true, avoidNumbersOf,
+  questionId, onAnswered, onUnavailable, allowAnother = true, avoidNumbersOf, negativeAnswer = false,
 }: Props) {
   const [row, setRow] = useState<Row | null>(null)
   // Held in a ref so the load effect does not re-run when the caller passes a
@@ -149,7 +151,7 @@ export default function BankQuestion({
     // rest of what the section has on screen.
     const avoid = avoidRef.current
     const [first, ...rest] = typeof avoid === 'string' ? [avoid] : avoid ?? []
-    const next = drawFresh(draw, [first, shownRef.current, ...rest])
+    const next = drawFresh(draw, [first, shownRef.current, ...rest], r => !negativeAnswer || hasNegative(r.answer))
     shownRef.current = next.question
     setRendered(next)
     // A multiple-choice question's options, built from THIS roll the way the
@@ -161,7 +163,7 @@ export default function BankQuestion({
     setPicked(null)
     setTyped('')
     setVerdict(null)
-  }, [])
+  }, [negativeAnswer])
 
   useEffect(() => {
     let live = true
