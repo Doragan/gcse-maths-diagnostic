@@ -1,4 +1,4 @@
-import type { Block, Investigation, NamedWrong, Params, Stage } from './types'
+import type { Block, Investigation, NamedWrong, Params, SolveStep, Stage } from './types'
 import type { GridLabel, RenderedAxis, RenderedGrid } from '../../lib/questions/gridDraw'
 import { barModelGrid, type BarModel, type BarPiece } from '../../lib/skills/investigationFigures'
 import { splitInputs } from '../../lib/skills/investigation'
@@ -21,10 +21,9 @@ import { typed } from './sequences'
 // The picture is bars on one scale, each cut into its own pieces, so a
 // fraction is how far along its bar it reaches and "more" is "longer".
 //
-// Typed answers are the count of pieces ("[5] sixths"), which is the idea,
-// rather than a fraction typed in two boxes. The fraction box that the
-// Simplifying Fractions worked example is adding (lib/skills/typedFraction.ts)
-// can take over the final answers once it is on main.
+// On the way, what is typed is a count of pieces ("[5] sixths"), which is the
+// idea. An answer that is a fraction goes in the fraction box
+// (lib/skills/typedFraction.ts), the top number over the bottom one.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ─── Section checks ──────────────────────────────────────────────────────────
@@ -86,6 +85,24 @@ export function pieces(d: number, count = 2): string {
 /** Named wrong numbers that are neither the answer nor each other. */
 const keep = (answer: number, all: readonly NamedWrong<number>[]) =>
   all.filter((w, k) => w.value !== answer && w.value > 0 && all.findIndex(o => o.value === w.value) === k)
+
+/**
+ * A step whose answer is a fraction, typed in the fraction box. A wrong one
+ * with the answer's own size is dropped: the box already replies to an equal
+ * fraction that could be simpler. `simplest: false` takes any equal fraction.
+ */
+function typedFrac(
+  before: string, answer: Frac, move: string, wrong: readonly { value: Frac; why: string; misconception: string }[], simplest = true,
+): SolveStep {
+  const named = wrong
+    .filter((w, k) => w.value[0] > 0 && w.value[1] > 0 && value(w.value) !== value(answer) && wrong.findIndex(o => plain(o.value) === plain(w.value)) === k)
+    .map(w => ({ value: plain(w.value), why: `${f(w.value)} ${w.why}`, misconception: w.misconception }))
+  return {
+    move,
+    line: `${before}${f(answer)}`,
+    ask: { kind: 'type', fraction: true, before, answer: plain(answer), after: '', wrong: named, ...(simplest ? {} : { simplest: false }) },
+  }
+}
 
 // ─── The picture: bars on one scale ──────────────────────────────────────────
 //
@@ -229,7 +246,7 @@ export function cutBars(a: Frac, b: Frac, n?: number): RenderedGrid {
 export const S1_SAM: readonly (readonly [Frac, Frac])[] = [[[1, 2], [1, 3]], [[1, 3], [1, 4]], [[3, 4], [1, 5]], [[1, 4], [1, 5]]]
 /** [first top, second top, the bottom], then what is taken from what. */
 export const S1_SAME = [[2, 3, 7], [4, 2, 7], [2, 5, 9], [3, 4, 13]] as const
-export const S1_TAKE = [[6, 2, 7], [6, 1, 7], [7, 4, 9], [11, 6, 13]] as const
+export const S1_TAKE = [[6, 2, 7], [6, 1, 7], [5, 1, 9], [11, 6, 13]] as const
 
 /** The bigger of two fractions, and the smaller. */
 export const bigger = (a: Frac, b: Frac): Frac => (value(a) >= value(b) ? a : b)
@@ -266,31 +283,19 @@ function stageTopsAndBottoms(p: Params): Stage {
       typed(`${x} ${pieces(n, x)} and ${y} ${pieces(n, y)} make `, x + y, ` ${pieces(n)}`, 'Count them', keep(x + y, [
         { value: x * y, why: `${x * y} is ${x} × ${y}. Count ${x} ${pieces(n)}, then ${y} more.`, misconception: 'fraction_operation_confused' },
       ])),
-      {
-        move: `The pieces are still ${pieces(n)}`,
-        line: `${f([x, n])} + ${f([y, n])} = ${f([x + y, n])}`,
-        ask: {
-          kind: 'choose',
-          prompt: 'So what is it, as a fraction?',
-          wrong: [
-            {
-              line: `${f([x, n])} + ${f([y, n])} = ${f([x + y, 2 * n])}`,
-              why: `${f([x + y, 2 * n])} adds the bottoms too. But ${pieces(2 * n)} are half the size of ${pieces(n)}, so that is less than you counted.`,
-              misconception: 'fraction_operation_confused',
-            },
-            {
-              line: `${f([x, n])} + ${f([y, n])} = ${f([x + y, n * n])}`,
-              why: `${f([x + y, n * n])} multiplies the bottoms. Adding doesn't change the size of the pieces.`,
-              misconception: 'fraction_operation_confused',
-            },
-          ],
+      typedFrac(`${f([x, n])} + ${f([y, n])} = `, [x + y, n], `The pieces are still ${pieces(n)}`, [
+        {
+          value: [x + y, 2 * n],
+          why: `adds the bottoms too. But ${pieces(2 * n)} are half the size of ${pieces(n)}, so that is less than you counted.`,
+          misconception: 'fraction_operation_confused',
         },
-      },
-      typed(`Taking away works the same way: ${f([e, n])} − ${f([g, n])} is `, e - g, ` ${pieces(n)}`, `Take ${g} ${pieces(n, g)} away from ${e}`, keep(e - g, [
-        { value: e + g, why: `${e + g} is ${e} + ${g}. This one takes away.`, misconception: 'added_instead_of_operating' },
-      ])),
+        { value: [x + y, n * n], why: 'multiplies the bottoms. Adding doesn\'t change the size of the pieces.', misconception: 'fraction_operation_confused' },
+      ]),
+      typedFrac(`Taking away: ${f([e, n])} − ${f([g, n])} = `, [e - g, n], `Take ${g} ${pieces(n, g)} away from ${e}`, [
+        { value: [e + g, n], why: `is ${e} + ${g} of them. This one takes away.`, misconception: 'added_instead_of_operating' },
+      ]),
     ],
-    after: `${f([e, n])} − ${f([g, n])} = ${f([e - g, n])}. The bottom stays the same, because the size of the pieces doesn't change: only how many there are.`,
+    after: `The bottom stays the same, because the size of the pieces doesn't change: only how many there are.`,
   }
 
   return {
@@ -321,8 +326,8 @@ function stageTopsAndBottoms(p: Params): Stage {
     },
     control: {
       name: 'two fractions',
-      inputs: ['first top', 'first bottom', 'second top', 'second bottom'],
-      inputLayout: [{}, { before: '/' }, { before: '+' }, { before: '/' }],
+      inputs: ['the first top', 'the first bottom', 'the second top', 'the second bottom'],
+      inputLayout: [{ fraction: 'first fraction' }, {}, { before: '+', fraction: 'second fraction' }, {}],
       prompt: 'Try two fractions of your own. The picture puts them end to end, and then does it Sam\'s way.',
       hint: 'Tops and bottoms from 1 to 12, each top smaller than its bottom.',
       domain: { min: 1, max: 12, step: 1 },
@@ -341,7 +346,7 @@ function stageTopsAndBottoms(p: Params): Stage {
         const [fa, fb] = fractionsOf(v)
         const s: Frac = [fa[0] + fb[0], fa[1] + fb[1]]
         const level = value(fa) === value(fb)
-        return [`${plain(fa)} + ${plain(fb)}`, plain(s), level ? 'no: the same as both' : 'no: in between them']
+        return [`${plain(fa)} + ${plain(fb)}`, plain(s), level ? 'no: the same' : 'no: in between']
       },
       coverage: drawn => {
         const bottoms = drawn.map(v => fractionsOf(v)).map(([fa, fb]) => fa[1] === fb[1])
@@ -462,11 +467,13 @@ function stageMatch(p: Params): Stage {
         { value: o2[0], why: `${o2[0]} is the top you started with, but the pieces are smaller now, so there are more of them.`, misconception: 'fraction_operation_confused' },
         { value: o2[0] + oL - o2[1], why: `${o2[0] + oL - o2[1]} adds ${oL - o2[1]} to the top, as was added to the bottom. Multiply instead.`, misconception: '' },
       ])),
-      typed('Together, they make ', x1 + x2, ` ${pieces(oL)}`, 'Count the pieces', keep(x1 + x2, [
-        { value: o1[0] + o2[0], why: `${o1[0] + o2[0]} adds the tops you started with. Add the ${pieces(oL)} you have just found.`, misconception: 'fraction_operation_confused' },
-      ])),
+      typedFrac(`${f(o1)} + ${f(o2)} = `, [x1 + x2, oL], `Add the ${pieces(oL)} you have just found`, [
+        { value: [o1[0] + o2[0], oL], why: `adds the tops you started with. Add the ${pieces(oL)} you have just found.`, misconception: 'fraction_operation_confused' },
+        { value: [o1[0] + o2[0], oAdded], why: `adds the tops and the bottoms, and it is less than ${f(bigger(o1, o2))} on its own.`, misconception: 'fraction_operation_confused' },
+        { value: [x1 + x2, 2 * oL], why: `adds the bottoms too. The pieces are still ${pieces(oL)}.`, misconception: 'fraction_operation_confused' },
+      ]),
     ],
-    after: `${f(o1)} + ${f(o2)} = ${f([x1 + x2, oL])}.`,
+    after: `In ${pieces(oL)}, that is ${f([x1, oL])} + ${f([x2, oL])} = ${f([x1 + x2, oL])}.`,
   }
 
   const [s1, s2] = S2_SIMP[p.s2]
@@ -481,25 +488,17 @@ function stageMatch(p: Params): Stage {
     showMe: true,
     steps: [
       { move: `${s2[1]} goes into ${s1[1]}: multiply the top and the bottom by ${sk}`, line: `${f(s2)} = ${f([s2[0] * sk, s1[1]])}` },
-      typed(`${f(s1)} + ${f([s2[0] * sk, s1[1]])} is `, sum, ` ${pieces(s1[1])}`, 'Count the pieces', keep(sum, [
-        { value: s1[0] + s2[0], why: `${s1[0] + s2[0]} adds the tops from the start. Use the one you have just changed.`, misconception: '' },
-      ])),
-      {
-        move: `${sum} and ${s1[1]} can both be divided by ${sg}`,
-        line: `${f([sum, s1[1]])} = ${f(lowest([sum, s1[1]]))}`,
-        ask: {
-          kind: 'choose',
-          prompt: 'In its simplest form, that is…',
-          wrong: [
-            { line: `${f([sum, s1[1]])} is in its simplest form`, why: `${sum} and ${s1[1]} can both be divided by ${sg}.`, misconception: 'answer_not_in_requested_form' },
-            {
-              line: `${f([sum, s1[1]])} = ${f([sum - sg, s1[1] - sg])}`,
-              why: `That takes ${sg} off the top and the bottom. Simplifying divides them both by the same number.`,
-              misconception: '',
-            },
-          ],
+      typedFrac(`${f(s1)} + ${f([s2[0] * sk, s1[1]])} = `, [sum, s1[1]], 'Count the pieces', [
+        { value: [s1[0] + s2[0], s1[1]], why: 'adds the tops from the start. Use the one that has just been changed.', misconception: '' },
+        { value: [sum, 2 * s1[1]], why: `adds the bottoms too. The pieces are still ${pieces(s1[1])}.`, misconception: 'fraction_operation_confused' },
+      ], false),
+      typedFrac('Simplest form: ', lowest([sum, s1[1]]), `${sum} and ${s1[1]} can both be divided by ${sg}`, [
+        {
+          value: [sum - sg, s1[1] - sg],
+          why: `takes ${sg} off the top and the bottom. Simplifying divides them both by the same number.`,
+          misconception: '',
         },
-      },
+      ]),
     ],
   }
 
@@ -569,7 +568,7 @@ function stageMatch(p: Params): Stage {
         },
       ],
       because: 'Multiplying the top and the bottom by the same number cuts every piece into smaller ones, without changing how much there is. '
-        + `The smallest number both bottoms go into keeps the numbers small, but the others work too: you found ${L} and ${2 * L} both do for ${f(a)} + ${f(b)}.`,
+        + `The smallest number both bottoms go into keeps the numbers small, but others work too: ${L} and ${2 * L} both do for ${f(a)} + ${f(b)}.`,
     },
     naming: {
       term: 'a common denominator',
@@ -599,7 +598,7 @@ export const S3_TAKE: readonly (readonly [Frac, Frac])[] = [[[3, 4], [1, 3]], [[
 /** Jo's: the second fraction's bottom changed and not its top. */
 export const S3_JO: readonly (readonly [Frac, Frac])[] = [[[5, 6], [1, 4]], [[7, 10], [1, 4]], [[5, 8], [1, 6]], [[4, 5], [1, 3]]]
 /** [grass, flowers]: the rest of the garden is vegetables. */
-export const S3_LEFT: readonly (readonly [Frac, Frac])[] = [[[1, 4], [1, 3]], [[2, 5], [1, 4]], [[1, 3], [2, 9]], [[1, 2], [1, 5]]]
+export const S3_LEFT: readonly (readonly [Frac, Frac])[] = [[[2, 5], [1, 3]], [[1, 2], [2, 7]], [[1, 3], [2, 9]], [[1, 2], [1, 5]]]
 
 /** a − b, worked over their lowest common denominator: [a as pieces, b as pieces, the denominator]. */
 export const over = (a: Frac, b: Frac): [number, number, number] => {
@@ -680,11 +679,12 @@ function stageTakeAway(p: Params): Stage {
       typed(`${f(g2)} is `, gb, ` ${pieces(gL)}`, 'The same for this one', keep(gb, [
         { value: g2[0], why: `${g2[0]} is the top you started with, but the pieces are smaller now, so there are more of them.`, misconception: 'fraction_operation_confused' },
       ])),
-      typed('So the vegetables are ', veg, ` ${pieces(gL)}`, `Take the grass and the flowers from the whole garden`, keep(veg, [
-        { value: ga + gb, why: `${ga + gb} ${pieces(gL)} is the grass and the flowers. Take them away from the whole garden.`, misconception: 'stopped_at_an_intermediate' },
-      ])),
+      typedFrac('vegetables = ', [veg, gL], 'Take the grass and the flowers from the whole garden', [
+        { value: [ga + gb, gL], why: 'is the grass and the flowers. Take them away from the whole garden.', misconception: 'stopped_at_an_intermediate' },
+        { value: [g1[0] + g2[0], g1[1] + g2[1]], why: 'adds the tops and the bottoms of the grass and the flowers.', misconception: 'fraction_operation_confused' },
+      ]),
     ],
-    after: `${f([veg, gL])} of the garden is vegetables. Check: ${ga} + ${gb} + ${veg} = ${gL}, the whole garden.`,
+    after: `Check: ${ga} + ${gb} + ${veg} = ${gL}, the whole garden.`,
   }
 
   return {
@@ -838,10 +838,14 @@ function stageMixed(p: Params): Stage {
   const [o1, o2] = S4_OWN[p.s2]
   const ot = takeMixed(o1, o2)
   const oAns = toMixed(ot.left)
-  const convert = (m: Mixed, i: Frac, line: string) => typed(line, i[0], ` ${pieces(m[1][1])}`, `Each whole is ${m[1][1]} ${pieces(m[1][1])}`, keep(i[0], [
-    { value: m[0] + m[1][0], why: `${m[0] + m[1][0]} adds the ${m[0] === 1 ? '1 whole to the top as if it were' : `${m[0]} wholes to the top as if each were`} one ${pieces(m[1][1], 1)}.`, misconception: '' },
-    { value: m[0] * m[1][1], why: `${m[0] * m[1][1]} is the wholes, with the ${f(m[1])} still to add.`, misconception: 'omitted_a_final_step' },
-  ]))
+  const convert = (m: Mixed, i: Frac) => typedFrac(`${mf(m)} = `, i, `Each whole is ${m[1][1]} ${pieces(m[1][1])}`, [
+    { value: [m[0] + m[1][0], m[1][1]], why: `adds the ${m[0] === 1 ? '1 whole to the top as if it were' : `${m[0]} wholes to the top as if each were`} one ${pieces(m[1][1], 1)}.`, misconception: '' },
+    {
+      value: [m[0] * m[1][1], m[1][1]],
+      why: `is the ${m[0] === 1 ? 'whole' : 'wholes'}, with the ${f(m[1])} still to add.`,
+      misconception: 'omitted_a_final_step',
+    },
+  ])
   const own: Block = {
     kind: 'solve',
     label: 'Your turn',
@@ -849,16 +853,20 @@ function stageMixed(p: Params): Stage {
     start: `${mf(o1)} − ${mf(o2)}`,
     showMe: true,
     steps: [
-      convert(o1, ot.i1, `${mf(o1)} is `),
-      convert(o2, ot.i2, `${mf(o2)} is `),
+      convert(o1, ot.i1),
+      convert(o2, ot.i2),
       { move: `Use ${pieces(ot.L)}`, line: `${f(ot.i1)} − ${f(ot.i2)} = ${f([ot.x1, ot.L])} − ${f([ot.x2, ot.L])}` },
-      typed('Taking away leaves ', ot.left[0], ` ${pieces(ot.L)}`, 'Take away the tops', keep(ot.left[0], [
-        { value: ot.x1 + ot.x2, why: `${ot.x1 + ot.x2} adds them. This one takes away.`, misconception: 'added_instead_of_operating' },
-      ])),
-      typed(`${f(ot.left)} is `, oAns[0], ' whole ones, and some left over', `${ot.L} ${pieces(ot.L)} make one whole`, keep(oAns[0], [
+      typedFrac(`${f([ot.x1, ot.L])} − ${f([ot.x2, ot.L])} = `, ot.left, 'Take away the tops', [
+        { value: [ot.x1 + ot.x2, ot.L], why: 'adds them. This one takes away.', misconception: 'added_instead_of_operating' },
+      ]),
+      typed(`Whole ones in ${f(ot.left)}: `, oAns[0], '', `${ot.L} ${pieces(ot.L)} make one whole`, keep(oAns[0], [
         { value: oAns[0] + 1, why: `${oAns[0] + 1} wholes would need ${(oAns[0] + 1) * ot.L} ${pieces(ot.L)}.`, misconception: '' },
         { value: ot.left[0], why: `${ot.left[0]} is how many ${pieces(ot.L)} there are. How many whole ones do they make?`, misconception: '' },
       ])),
+      // The box sits against the whole number: 2[5/12].
+      typedFrac(`${f(ot.left)} = ${oAns[0]}`, oAns[1], `The whole ones use up ${oAns[0] * ot.L} ${pieces(ot.L)}. How many are left over?`, [
+        { value: ot.left, why: 'is all of it. Take out the pieces that made the whole ones.', misconception: '' },
+      ]),
     ],
     after: `So ${mf(o1)} − ${mf(o2)} = ${mf(oAns)}.`,
   }

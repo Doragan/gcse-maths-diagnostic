@@ -243,8 +243,13 @@ export type Control = {
    * as a power is. Two numbers in standard form to add are four boxes, the
    * third with ' + ' before it (standard form, 2026-12-22). The names in
    * `inputs` are then for error messages and screen readers only.
+   *
+   * `fraction` draws this box and the next one as a fraction, the first over
+   * the second, in the fraction box (components/lesson/FractionInput.tsx). It
+   * says which fraction it is, for a screen reader: "first fraction" (adding
+   * fractions, 2027-01-02).
    */
-  inputLayout?: readonly { before?: string; raised?: true }[]
+  inputLayout?: readonly { before?: string; raised?: true; fraction?: string }[]
   /**
    * A rule the boxes must keep TOGETHER, which no one box's domain can say —
    * Cara needing more parts than Amy. null when the value is fine, else what

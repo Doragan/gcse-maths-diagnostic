@@ -46,6 +46,8 @@ function strings(x: unknown): string[] {
   const o = x as Record<string, unknown>
   // A wrong line offered to choose from is false on purpose.
   if (o.kind === 'choose') return strings({ ...o, kind: 'chosen', wrong: (o.wrong as { why: string }[]).map(w => w.why) })
+  // What comes before a box is half a line; the line itself is read whole.
+  if (o.kind === 'type') return strings({ ...o, kind: 'typed', before: '' })
   if (o.kind === 'mistake' && Array.isArray(o.lines)) {
     const lines = (o.lines as { line: string }[]).map((l, k) => (k === o.wrongAt ? { ...l, line: '' } : l))
     return Object.values({ ...o, lines }).flatMap(strings)
@@ -112,6 +114,8 @@ describe('every typed answer', () => {
   const typedSteps = () => everyStage().flatMap(([k, s]) => solves(s).flatMap(b => b.steps.flatMap(step =>
     (step.ask?.kind === 'type' ? [{ k, b, step, ask: step.ask as Extract<SolveStep['ask'], { kind: 'type' }> }] : []))))
 
+  const counts = () => typedSteps().filter(t => !t.ask.fraction)
+
   it('is right as written, and each named wrong one is answered as itself, opening with it', () => {
     const problems: string[] = []
     for (const { k, step, ask } of typedSteps()) {
@@ -120,7 +124,7 @@ describe('every typed answer', () => {
       for (const w of ask.wrong ?? []) {
         const r = typedReply(step, String(w.value))
         if (!r || r.right || r.why !== w.why) problems.push(`section ${k}: ${w.value} not answered as itself at "${step.line}"`)
-        if (!w.why.startsWith(`${w.value} `)) problems.push(`"${w.why}" does not open with ${w.value}`)
+        if (!w.why.startsWith(ask.fraction ? `{${w.value}} ` : `${w.value} `)) problems.push(`"${w.why}" does not open with ${w.value}`)
       }
     }
     expectNone(problems)
@@ -130,6 +134,7 @@ describe('every typed answer', () => {
   it('is never given in the move beside it, nor in what a wrong answer is told', () => {
     const problems: string[] = []
     for (const { k, step, ask } of typedSteps()) {
+      if (ask.fraction) continue
       const has = (t: string) => (t.replace(/\{[^}]*\}/g, ' ').match(/\d+/g) ?? [] as string[]).includes(String(ask.answer))
       for (const w of ask.wrong ?? []) if (has(w.why)) problems.push(`section ${k}, answer ${ask.answer}: "${w.why}"`)
       if (has(step.move)) problems.push(`section ${k}, answer ${ask.answer}: "${step.move}"`)
@@ -137,32 +142,55 @@ describe('every typed answer', () => {
     expectNone(problems)
   })
 
+  it('is the right fraction, in the fraction box, and in its lowest terms where only that will do', () => {
+    const problems: string[] = []
+    let checked = 0
+    for (const { k, b, step, ask } of typedSteps()) {
+      if (!ask.fraction) continue
+      const got = worth(`{${ask.answer}}`)!
+      const at = b.steps.indexOf(step)
+      // "{17/4} − {11/6} = ", or "{29/12} = 2" with the box against the 2.
+      const sum = ask.before.replace(/^[^:]*: /, '').match(/^(.+) = (\d*)$/)
+      const last = b.steps[at - 1]?.ask
+      let want: number | null = null
+      if (ask.before === 'vegetables = ') want = 1 - (b.start.match(/\{\d+\/\d+\}/g) ?? []).reduce((t, x) => t + worth(x)!, 0)
+      else if (ask.before === 'Simplest form: ') want = last?.kind === 'type' && last.fraction ? worth(`{${last.answer}}`) : null
+      else if (sum) want = worth(sum[1])! - Number(sum[2])
+      if (want === null) { problems.push(`section ${k}: can't check "${step.line}"`); continue }
+      checked++
+      if (Math.abs(want - got) > 1e-9) problems.push(`section ${k}: "${step.line}" in ${b.label}`)
+      const [n, d] = ask.answer.split('/').map(Number)
+      if ((ask.simplest ?? true) && gcd(n, d) !== 1) problems.push(`section ${k}: ${ask.answer} could be simpler`)
+    }
+    expectNone(problems)
+    // Two in section 1, three in section 2, one in section 3, four in section 4, on each of four draws.
+    expect(checked).toBe(40)
+  })
+
   it('is the right count: the pieces it names add up to the fraction it is about', () => {
     const size = new Map<string, number>()
     for (let d = 2; d < 100; d++) size.set(pieces(d), d)
     const problems: string[] = []
     let checked = 0
-    for (const { k, b, ask } of typedSteps()) {
+    for (const { k, ask } of counts()) {
       const n = Number(ask.answer)
       const d = size.get(ask.after.trim())
       const about = ask.before.replace(/^.*: /, '').replace(/ is $/, '')
       let want: number | null = null
       let got: number | null = d ? n / d : null
-      if (ask.after === ' whole ones, and some left over') [want, got] = [Math.floor(worth(about)!), n]
+      if (ask.before.startsWith('Whole ones in ')) [want, got] = [Math.floor(worth(ask.before.replace(/^Whole ones in |: $/g, ''))!), n]
       else if (/^\d+ [a-z-]+ and \d+ [a-z-]+ make $/.test(ask.before)) want = (Number(ask.before.split(' ')[0]) + Number(ask.before.split(' and ')[1].split(' ')[0])) / d!
-      else if (['Together, they make ', 'Taking away leaves '].includes(ask.before)) want = worth(b.start)
-      else if (ask.before === 'So the vegetables are ') want = 1 - (b.start.match(/\{\d+\/\d+\}/g) ?? []).reduce((t, x) => t + worth(x)!, 0)
       else if (ask.before.endsWith(' is ')) want = worth(about)
       if (want === null || got === null) { problems.push(`section ${k}: can't check "${ask.before}[${n}]${ask.after}"`); continue }
       checked++
-      if (Math.abs(want - got) > 1e-9) problems.push(`section ${k}: "${ask.before}[${n}]${ask.after}" in ${b.label}`)
+      if (Math.abs(want - got) > 1e-9) problems.push(`section ${k}: "${ask.before}[${n}]${ask.after}"`)
     }
     expectNone(problems)
-    expect(checked).toBe(typedSteps().length)
+    expect(checked).toBe(counts().length)
   })
 
   it('counts pieces, with the pieces named after the box', () => {
-    for (const { ask } of typedSteps()) expect(ask.after).toMatch(/ (halves|quarters|[a-z-]+ths|[a-z-]+sts|[a-z-]+nds|[a-z-]+rds|whole ones, and some left over)$/)
+    for (const { ask } of counts()) if (!ask.before.startsWith('Whole ones in ')) expect(ask.after).toMatch(/ (halves|quarters|[a-z-]+ths|[a-z-]+sts|[a-z-]+nds|[a-z-]+rds)$/)
   })
 })
 
@@ -341,6 +369,16 @@ describe('section 3: taking away, and what\'s left', () => {
       expect([ga, gb]).not.toContain(veg)
     }
   })
+})
+
+it('gives every sum of a section its own answer', () => {
+  const sum = (a: Frac, b: Frac) => value(a) + value(b)
+  const key = (v: number) => v.toFixed(9)
+  for (let k = 0; k < 4; k++) {
+    // The garden was once 1 − 2/5 − 1/4, the same 3/5 − 1/4 the section opens with.
+    expect(distinct([key(value(S3_TAKE[k][0]) - value(S3_TAKE[k][1])), key(value(S3_JO[k][0]) - value(S3_JO[k][1])), key(1 - sum(...S3_LEFT[k]))])).toBe(true)
+    expect(distinct([S2_PAIR, S2_MULT, S2_OWN, S2_SIMP].map(set => key(sum(...set[k]))))).toBe(true)
+  }
 })
 
 describe('section 4: mixed numbers', () => {
