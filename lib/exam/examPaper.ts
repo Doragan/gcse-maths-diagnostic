@@ -44,6 +44,8 @@ export type Unit = {
    * skill being tested.
    */
   answerRounded?: boolean
+  /** The fraction the question gives to be simplified, if it gives one. See RenderedQuestion.givenFraction. */
+  givenFraction?: string | null
   /**
    * The quantity the answer IS, in every spelling that is correct. Carried
    * so the grader can tell a student who named a different one — still
@@ -160,7 +162,9 @@ export type PaperScore = {
 /**
  * Marks a wrong-but-attempted answer may still have earned for method.
  *
- * Four rules, in order:
+ * Five rules, in order:
+ *   - the question's own fraction handed back unsimplified (`noProgress`) earns
+ *     nothing, for certain: there is no method in copying the question;
  *   - the RIGHT VALUE left unsimplified (`simplestIssue`, on a question that
  *     demanded simplest form) pays every method mark, confirmed: the value
  *     proves the whole method, and only the final accuracy mark — the
@@ -179,9 +183,9 @@ export type PaperScore = {
  */
 function methodCredit(
   marks: number,
-  { trap, simplestIssue }: { trap: { method_marks?: number } | null; simplestIssue?: true },
+  { trap, simplestIssue, noProgress }: { trap: { method_marks?: number } | null; simplestIssue?: true; noProgress?: true },
 ): { awarded: number; unknown: number } {
-  if (marks <= 1) return { awarded: 0, unknown: 0 }
+  if (marks <= 1 || noProgress) return { awarded: 0, unknown: 0 }
   // Clamped so a mis-authored trap can never pay more than the part is worth,
   // nor pay for the accuracy mark that needs the right answer.
   const ceiling = marks - 1
@@ -282,6 +286,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
           correctAnswer: rb[b]?.answer ?? '',
           answerTemplate: blank.answer_template,
           answerRounded: rb[b]?.answerRounded,
+          givenFraction: rb[b]?.givenFraction,
           answerType: blank.answer_type,
           tolerance: blank.tolerance,
           requiresSimplest: blank.requires_simplest ?? false,
@@ -331,6 +336,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
         correctAnswer: r.parts[i].answer,
         answerTemplate: p.answer_template,
         answerRounded: r.parts[i].answerRounded,
+        givenFraction: r.parts[i].givenFraction,
         answerSubjects: p.answer_subjects,
         answerType: p.answer_type,
         tolerance: p.tolerance,
@@ -383,6 +389,7 @@ export function buildItem(q: QuestionRow, number: number, fixedValues?: Record<s
       correctAnswer: r.answer,
       answerTemplate: q.answer_template,
       answerRounded: r.answerRounded,
+      givenFraction: r.givenFraction,
       answerSubjects: q.answer_subjects,
       answerType: q.answer_type,
       tolerance: q.tolerance,
@@ -427,6 +434,7 @@ function gradeBlankGroup(
     requires_fraction_form: u.requiresFractionForm,
     traps: u.traps,
     rounding: roundingContext(u.skillIds, u.answerRounded),
+    givenFraction: u.givenFraction,
     ...(u.blank!.ecf ? { ecf: u.blank!.ecf } : {}),
   })))
 
@@ -549,7 +557,7 @@ export function gradeUnits(
         }
         continue
       }
-      const check = checkAnswer(raw, u.correctAnswer, u.answerType, u.tolerance, u.traps, u.requiresSimplest, u.answerTemplate, u.answerSubjects, u.requiresFractionForm, roundingContext(u.skillIds, u.answerRounded))
+      const check = checkAnswer(raw, u.correctAnswer, u.answerType, u.tolerance, u.traps, u.requiresSimplest, u.answerTemplate, u.answerSubjects, u.requiresFractionForm, roundingContext(u.skillIds, u.answerRounded), u.givenFraction)
       if (check.correct) {
         // Units missing or wrong. The maths is sound, so it stays `correct`
         // and the skill map credits it in full — the unit is rarely the skill

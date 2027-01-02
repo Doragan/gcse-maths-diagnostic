@@ -37,11 +37,11 @@ export default function TourQuestion({ initialPool, initialQuestion }: {
     const res = checkAnswer(
       raw, current.answer, current.q.answer_type, current.q.tolerance,
       current.traps, current.q.requires_simplest ?? false, undefined,
-      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded),
+      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded), current.givenFraction,
     )
     setResult({
       correct: res.correct,
-      trapped: !res.correct && !!res.trap,
+      trapped: !res.correct && !!res.trap?.response,
       html: res.correct
         ? (current.explanationHtml || `The answer is <strong>${current.answer}</strong>.`)
         : (res.trap?.response || `Not quite — the correct answer is <strong>${current.answer}</strong>.`),
@@ -49,7 +49,7 @@ export default function TourQuestion({ initialPool, initialQuestion }: {
     const next = answered + 1
     setAnswered(next)
     trackEvent('tour_question_answered', {
-      answered: next, correct: res.correct, trapped: !res.correct && !!res.trap,
+      answered: next, correct: res.correct, trapped: !res.correct && !!res.trap?.response,
       skill_id: current.q.skill_ids?.[0] ?? null,
     })
   }

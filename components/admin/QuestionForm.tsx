@@ -9,6 +9,7 @@ import {
 import { buildOptions, renderMcOptions } from '../../lib/questions/multipleChoice'
 import { generateValues, evaluateTemplate, renderMultiPartQuestion, renderedAnswerIsRounded } from '../../lib/questions/paramEngine'
 import { roundingContext } from '../../lib/questions/rounding'
+import { givenFraction } from '../../lib/questions/givenFraction'
 import {
   CalculatorMode, CALCULATOR_MODES, CALCULATOR_LABELS, DEFAULT_CALCULATOR_MODE,
 } from '../../lib/questions/calculator'
@@ -133,6 +134,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
     question: string
     answer: string
     answerRounded: boolean
+    givenFraction: string | null
     traps: { answer: string, response: string }[]
     explanation: string
     mcOptions: string[] | null
@@ -143,6 +145,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       prompt: string
       answer: string
       answerRounded: boolean
+      givenFraction: string | null
       traps: { answer: string, response: string }[]
       explanation: string
       blanks?: { label: string, answer: string, traps: { answer: string, response: string }[] }[]
@@ -483,6 +486,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       form.answer_template, undefined, undefined,
       // As the student surfaces grade it, so the author's test matches.
       roundingContext(form.skill_ids, preview.answerRounded),
+      preview.givenFraction,
     )
     setGraderTestResult(result)
   }
@@ -501,6 +505,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
       part.requires_simplest ?? false,
       part.answer_template, undefined, undefined,
       roundingContext(part.skill_ids, partPrev.answerRounded),
+      partPrev.givenFraction,
     )
     setPartGraderResults(prev => ({ ...prev, [partIndex]: result }))
   }
@@ -590,7 +595,7 @@ export default function QuestionForm({ initialData, onSave, saving, error }: Pro
 
       setPartsPreview(null)
       const answerRounded = renderedAnswerIsRounded(form.answer_template, answer, generated, question)
-      setPreview({ question, answer, answerRounded, traps, explanation, mcOptions })
+      setPreview({ question, answer, answerRounded, givenFraction: givenFraction(question, answer), traps, explanation, mcOptions })
     } catch (e: any) {
       setPreviewError(e.message)
     }

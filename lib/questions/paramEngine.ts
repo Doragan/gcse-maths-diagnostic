@@ -1,3 +1,4 @@
+import { givenFraction } from './givenFraction'
 import { answerIsRounded } from './rounding'
 
 export type ConstraintConfig = {
@@ -355,6 +356,8 @@ export type RenderedQuestion = {
    * where a value that merely rounds to it is simply wrong. See answerIsRounded.
    */
   answerRounded: boolean
+  /** The fraction this draw gives the student to simplify, or null. See givenFraction. */
+  givenFraction: string | null
   traps: RenderedTrap[]
   explanation: string
   generatedValues: Record<string, number>
@@ -375,6 +378,7 @@ export function renderQuestion(
     question,
     answer,
     answerRounded: renderedAnswerIsRounded(answerTemplate, answer, generated, question),
+    givenFraction: givenFraction(question, answer),
     traps: traps.map(t => renderTrap(t, generated)),
     explanation: explanation ? evaluateTemplate(explanation, generated) : '',
     generatedValues: generated,
@@ -386,12 +390,14 @@ export type RenderedPart = {
   answer: string
   /** See RenderedQuestion.answerRounded. */
   answerRounded: boolean
+  /** See RenderedQuestion.givenFraction. */
+  givenFraction: string | null
   traps: RenderedTrap[]
   explanation: string
   // Only for multi_blank parts: each labelled blank's rendered prompt, answer + traps.
   // `ecf` is the errors-carried-forward formula with parameters already
   // substituted; its [[SIBLING]] refs survive to marking time.
-  blanks?: { label: string, prompt: string, answer: string, answerRounded: boolean, ecf?: string, traps: RenderedTrap[] }[]
+  blanks?: { label: string, prompt: string, answer: string, answerRounded: boolean, givenFraction: string | null, ecf?: string, traps: RenderedTrap[] }[]
   // Only for grid_draw parts: the grid spec with every template evaluated to a
   // number (a bad template renders to NaN — callers guard on finiteness).
   grid?: {
@@ -493,6 +499,7 @@ export function renderMultiPartQuestion(
       answer,
       // The wording that can ask for a rounding is the stem's and the part's.
       answerRounded: renderedAnswerIsRounded(part.answer_template, answer, generated, `${stem} ${prompt}`),
+      givenFraction: givenFraction(`${stem} ${prompt}`, answer),
       // `?? []` — a part legitimately has no traps (e.g. a multi_blank part
       // carries its traps on the blanks); an absent array must not throw and
       // take the whole question down at render time.
@@ -509,6 +516,7 @@ export function renderMultiPartQuestion(
           prompt: blankPrompt,
           answer: blankAnswer,
           answerRounded: renderedAnswerIsRounded(b.answer_template, blankAnswer, generated, `${stem} ${prompt} ${blankPrompt}`),
+          givenFraction: givenFraction(`${stem} ${prompt} ${blankPrompt}`, blankAnswer),
           // Parameters resolve now; [[SIBLING]] refs can't, since they stand
           // for answers the student hasn't given yet, and are left for the
           // grader to substitute.

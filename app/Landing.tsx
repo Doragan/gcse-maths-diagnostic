@@ -75,7 +75,7 @@ function DemoQuestion({ initialPool, initialQuestion }: {
     const res = checkAnswer(
       raw, current.answer, current.q.answer_type, current.q.tolerance,
       current.traps, current.q.requires_simplest ?? false, current.q.answer_template,
-      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded),
+      undefined, undefined, roundingContext(current.q.skill_ids, current.answerRounded), current.givenFraction,
     )
     setResult({
       correct: res.correct,

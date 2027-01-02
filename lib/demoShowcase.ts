@@ -374,13 +374,14 @@ function deriveProbes(
   requiresSimplest: boolean,
   // What the live grader is told, so the shop window shows what a student gets.
   rounding: RoundingContext,
+  given: string | null,
   limit = 3,
 ): Probe[] {
   const probes: Probe[] = []
   for (const c of candidates(answer, type)) {
     let result
     try {
-      result = checkAnswer(c.input, answer, type, tolerance, traps, requiresSimplest, undefined, undefined, undefined, rounding)
+      result = checkAnswer(c.input, answer, type, tolerance, traps, requiresSimplest, undefined, undefined, undefined, rounding, given)
     } catch {
       continue
     }
@@ -496,6 +497,7 @@ function toShowcase(row: Row, c: Curated): ShowcaseQ {
           r.parts[i].answer, parts[i].answer_type as ScalarAnswerType,
           parts[i].tolerance, r.parts[i].traps, parts[i].requires_simplest ?? false,
           roundingContext(parts[i].skill_ids ?? skillIds, r.parts[i].answerRounded),
+          r.parts[i].givenFraction,
         )
       }
     }
@@ -523,6 +525,7 @@ function toShowcase(row: Row, c: Curated): ShowcaseQ {
       probes = deriveProbes(
         r.answer, row.answer_type, row.tolerance, r.traps, row.requires_simplest ?? false,
         roundingContext(skillIds, r.answerRounded),
+        r.givenFraction,
       )
     }
   }

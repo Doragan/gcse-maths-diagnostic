@@ -377,6 +377,7 @@ export default function StudentDiagnosticPage() {
       item.question.answer_subjects,
       item.question.requires_fraction_form,
       roundingContext(item.question.skill_ids, item.rendered.answerRounded),
+      item.rendered.givenFraction,
     )
 
     setAnswer(chosen)
