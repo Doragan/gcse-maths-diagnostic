@@ -4,6 +4,7 @@ import { sameAlgebraicValue } from '../questions/expressionEquivalence'
 import { typedResponse, typedSum } from './investigation'
 import { clockReply } from './clockTime'
 import { groupedNumber, standardFormReply } from './standardForm'
+import { fractionReply } from './typedFraction'
 import { ruleReply } from './typedRule'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,7 +116,8 @@ export function expressionReply(ask: TypeExpressionAsk, move: string, typed: str
  * The reply to what was typed at a 'type' step, or null for an empty box or a
  * step that is not typed. Numbers keep the investigations' replies exactly (and
  * now read 52 000 and 52,000 too); a clock time is marked by
- * lib/skills/clockTime.ts, and standard form by lib/skills/standardForm.ts.
+ * lib/skills/clockTime.ts, standard form by lib/skills/standardForm.ts, and a
+ * fraction by lib/skills/typedFraction.ts.
  */
 export function typedReply(step: SolveStep, raw: string): TypedReply | null {
   const typed = raw.trim()
@@ -124,6 +126,7 @@ export function typedReply(step: SolveStep, raw: string): TypedReply | null {
   if (step.ask.expression) return expressionReply(step.ask, step.move, typed)
   if (step.ask.clock) return clockReply(step.ask, step.move, typed)
   if (step.ask.standardForm) return standardFormReply(step.ask, step.move, raw)
+  if (step.ask.fraction) return fractionReply(step.ask, step.move, raw)
   // A whole number typed with its thousands grouped, 52 000 or 52,000, as the
   // page writes them and as practice accepts them. It used to be told it was
   // not a number (standard form, 2026-12-20). Anything Number() reads is read

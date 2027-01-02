@@ -53,6 +53,7 @@ export function blockNumbers(block: Block): number[] {
   switch (block.kind) {
     case 'solve':
       return block.steps.flatMap(s => (s.ask?.kind === 'type' && !s.ask.expression && !s.ask.clock && !s.ask.standardForm
+        && !s.ask.fraction
         ? [s.ask.answer, ...(s.ask.wrong ?? []).map(w => w.value)]
         : []))
     case 'pattern':

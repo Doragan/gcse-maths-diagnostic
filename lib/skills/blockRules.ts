@@ -6,6 +6,7 @@ import { expressionReply } from './typedExpression'
 import { ruleReply } from './typedRule'
 import { clockReply, clockText, minutesOf, readClock } from './clockTime'
 import { inRange, numberText, ordinaryText, readStandardForm, sameValue, sfText, standardFormReply } from './standardForm'
+import { fractionReply, fractionText, lowestTerms, parseFraction, sameAsWritten, sameSize } from './typedFraction'
 import { barHeight, drawReply } from './barDrawing'
 import { apply, fmt, opText, run } from './machine'
 import { BOX_KINDS } from './machineBlock'
@@ -165,7 +166,35 @@ function checkStep(s: SolveStep, where: string, problems: string[]) {
       else if (drawn(w.value).why !== w.why) problems.push(`${where}: a bar ${w.value} high is not answered as itself`)
     }
   }
-  if (ask?.kind === 'type' && !ask.expression && !ask.clock && !ask.standardForm) {
+  if (ask?.kind === 'type' && ask.fraction) {
+    // The box sits where the fraction goes, so the line shows it stacked: {3/4}.
+    if (`${ask.before}{${ask.answer}}${ask.after}` !== s.line) {
+      problems.push(`${where}: "${ask.before}[{${ask.answer}}]${ask.after}" is not "${s.line}"`)
+    }
+    // Two whole numbers, in its lowest terms where only that is right.
+    const answer = parseFraction(ask.answer)
+    if (!answer || fractionText(answer) !== ask.answer) problems.push(`${where}: the answer ${ask.answer} is not a fraction as the page writes it`)
+    else if ((ask.simplest ?? true) && !lowestTerms(answer)) problems.push(`${where}: the answer ${ask.answer} is not in its simplest form`)
+    const wrong = ask.wrong ?? []
+    wrong.forEach((w, k) => {
+      if (w.why.trim().length < 10) problems.push(`${where}: ${w.value} has no response`)
+      if (w.misconception && !known.has(w.misconception)) problems.push(`${where}: unknown misconception "${w.misconception}"`)
+      const read = parseFraction(w.value)
+      if (!read || fractionText(read) !== w.value) {
+        problems.push(`${where}: ${w.value} is not a fraction as the page writes it`)
+        return
+      }
+      if (answer && sameAsWritten(read, answer)) problems.push(`${where}: a named wrong fraction, ${w.value}, is the answer`)
+      // Where any equal fraction is right, naming one would say a right answer is wrong.
+      if (answer && !(ask.simplest ?? true) && sameSize(read, answer)) problems.push(`${where}: a named wrong fraction, ${w.value}, is the answer's size`)
+      if (wrong.some((o, j) => j < k && o.value === w.value)) problems.push(`${where}: ${w.value} named twice`)
+      // Opened with itself, as the student typed it (memory: a trap names its own answer).
+      if (!w.why.startsWith(`{${w.value}} `)) problems.push(`${where}: the reply to ${w.value} does not open with it`)
+      // Typed as it is written, it gets its own words.
+      if (fractionReply(ask, s.move, w.value).why !== w.why) problems.push(`${where}: ${w.value} is not answered as itself`)
+    })
+  }
+  if (ask?.kind === 'type' && !ask.expression && !ask.clock && !ask.standardForm && !ask.fraction) {
     // The box sits where the number goes, so the line has to read the same:
     // the number as typed, or with its thousands grouped, 52 000, as a page
     // that writes big numbers that way shows it (standard form, 2026-12-20).

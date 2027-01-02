@@ -74,7 +74,7 @@ describe('no box that can hold a negative asks for the pad without a minus', () 
       const negatives: number[] = []
       if (block.kind === 'solve') {
         for (const s of block.steps) {
-          if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm) continue
+          if (s.ask?.kind !== 'type' || s.ask.expression || s.ask.clock || s.ask.standardForm || s.ask.fraction) continue
           negatives.push(...[s.ask.answer, ...(s.ask.wrong ?? []).map(w => w.value)].filter(v => v < 0))
         }
       } else if (block.kind === 'pattern') {

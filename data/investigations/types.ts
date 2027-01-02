@@ -671,6 +671,7 @@ export type SolveStep = WorkingLine & {
     | TypeExpressionAsk
     | TypeClockAsk
     | TypeStandardFormAsk
+    | TypeFractionAsk
     | DrawBarAsk
     | RuleAsk
 }
@@ -698,6 +699,7 @@ export type TypeNumberAsk = {
   expression?: undefined
   clock?: undefined
   standardForm?: undefined
+  fraction?: undefined
   before: string
   answer: number
   after: string
@@ -724,6 +726,7 @@ export type TypeExpressionAsk = {
   expression: true
   clock?: undefined
   standardForm?: undefined
+  fraction?: undefined
   before: string
   answer: string
   after: string
@@ -743,6 +746,7 @@ export type TypeClockAsk = {
   clock: true
   expression?: undefined
   standardForm?: undefined
+  fraction?: undefined
   before: string
   answer: string
   after: string
@@ -763,10 +767,37 @@ export type TypeStandardFormAsk = {
   standardForm: true
   expression?: undefined
   clock?: undefined
+  fraction?: undefined
   before: string
   answer: string
   after: string
   wrong?: readonly NamedWrong<string>[]
+}
+
+/**
+ * A typed step whose box takes a fraction, laid out as two boxes stacked over
+ * a fraction line: the top number (numerator) and the bottom number
+ * (denominator), so nobody has to type a / (simplifying fractions, 2027-01-02).
+ * Compared as whole numbers, so 3/4 is right and, where the step wants its
+ * simplest form (the default), 6/8 is the right size not yet simplified: a
+ * try, answered as that. `simplest: false` takes any equal fraction, for a
+ * working line that comes before the simplifying. `answer` is written as it
+ * goes inside the page's braces, `3/4` (the line shows `{3/4}`), and each
+ * named wrong one too, matched exactly as written before anything is
+ * compared by size (lib/skills/typedFraction.ts).
+ */
+export type TypeFractionAsk = {
+  kind: 'type'
+  fraction: true
+  expression?: undefined
+  clock?: undefined
+  standardForm?: undefined
+  before: string
+  answer: string
+  after: string
+  wrong?: readonly NamedWrong<string>[]
+  /** Only the fraction in its lowest terms is right. Default true. */
+  simplest?: boolean
 }
 
 /**
