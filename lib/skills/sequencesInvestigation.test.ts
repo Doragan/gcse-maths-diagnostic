@@ -5,7 +5,8 @@ import {
   Q_BACK, Q_COUNTERS, Q_FIRST, Q_GAME, Q_GAP, Q_LETTERS, Q_PATTERN, Q_TRIANGULAR, Q_TWO_STEP,
 } from '../../data/investigations/sequences'
 import { allDraws, lineOptions, markTyped, sectionForQuestion } from './investigation'
-import { openingFor } from './skillEntry'
+import { entryForSkills, openingFor } from './skillEntry'
+import { Q_NTH, Q_WHICH } from '../../data/investigations/nthTerm'
 import { typedReply } from './typedExpression'
 import { run } from './machine'
 import {
@@ -542,8 +543,15 @@ describe('where a wrong answer goes', () => {
     expect(at(Q_GAME, 'stopped_at_an_intermediate')).toBe(4)
   })
 
-  it('is nowhere for the nth term, which is the next lesson\'s', () => {
-    expect(at('b843c912-a69f-4460-bc09-a2921bc3b241')).toBeNull()
+  it('is nowhere for the two nth term questions, which moved to the next lesson\'s skill (the user, 2027-01-02)', () => {
+    for (const q of [Q_NTH, Q_WHICH]) {
+      expect(at(q)).toBeNull()
+      expect(Object.keys(inv.questionSections!)).not.toContain(q)
+    }
+    expect(entryForSkills(['finding_the_nth_term'], new Set(), { questionId: Q_NTH }))
+      .toEqual({ kind: 'investigation', skillId: 'finding_the_nth_term', section: 0 })
+    expect(entryForSkills(['finding_the_nth_term', 'solving_linear_equations'], new Set(), { questionId: Q_WHICH }))
+      .toEqual({ kind: 'investigation', skillId: 'finding_the_nth_term', section: 3 })
   })
 
   it('and the track opens the skill with the lesson', () => {
