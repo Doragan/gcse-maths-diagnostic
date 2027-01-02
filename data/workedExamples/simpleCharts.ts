@@ -48,8 +48,8 @@ const S1 = [[8, 3], [10, 4], [12, 5], [6, 5]] as const
 /** [books a symbol stands for, whole symbols]: and a quarter of a symbol. */
 const S2 = [[24, 3], [24, 4], [24, 5], [20, 3]] as const
 
-/** [cars a symbol stands for, cars]: some whole symbols and a half. */
-const S3 = [[8, 28], [10, 25], [6, 27], [20, 50]] as const
+/** [cars a symbol stands for, cars]: some whole symbols and a half. Never 5 left over from 10: "2 and 5 left, so 2.5" would be right. */
+const S3 = [[8, 28], [12, 42], [6, 27], [20, 50]] as const
 
 /** [a square, squares between numbers, Tue, Thu, Mon], the bars in squares. */
 const S4 = [[5, 4, 7, 8, 3], [10, 2, 5, 7, 3], [25, 4, 7, 8, 5], [20, 4, 7, 8, 3]] as const
