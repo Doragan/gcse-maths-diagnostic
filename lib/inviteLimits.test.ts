@@ -198,13 +198,13 @@ describe('plainForEmail', () => {
     expect(plainForEmail('Mr.Smith', 80)).toBe('Mr. Smith')
   })
 
-  it('is applied to both names, and the only link left is ours', () => {
+  it('is applied to both names, and the only links left are ours', () => {
     const { subject, text } = invitationEmail({
       className: `Prize http://evil.com ${'x'.repeat(300)}`, teacherName: 'evil.com',
       acceptUrl: 'https://www.mathsense.net/invite/t',
     })
     expect(`${subject} ${text}`).not.toContain('evil.com')
-    expect(text.match(/https?:\/\/\S+/g)).toEqual(['https://www.mathsense.net/invite/t'])
+    expect(text.match(/https?:\/\/\S+/g)).toEqual(['https://www.mathsense.net/invite/t', 'https://mathsense.net/privacy'])
     expect(subject.length).toBeLessThan(180)
   })
 

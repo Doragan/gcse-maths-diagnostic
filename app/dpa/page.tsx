@@ -43,7 +43,7 @@ export default function SchoolDataProtectionPage() {
         <div style={styles.header}>
           <h1 style={styles.title}>Mathsense and school data protection</h1>
           <p style={styles.subtitle}>How pupil data works when a school uses Mathsense</p>
-          <p style={styles.meta}>Version 2.1 — Last reviewed: 20 October 2026</p>
+          <p style={styles.meta}>Version 2.2 — Last reviewed: 1 January 2027</p>
         </div>
 
         <div style={styles.notice}>
@@ -59,7 +59,7 @@ export default function SchoolDataProtectionPage() {
         <Section title="1. Why this is not a data processing agreement">
           <P>Most school software is supplied on the basis that the school is the controller and the supplier is its processor: the school decides, and the supplier acts on the school&rsquo;s instruction. Mathsense is not built that way, and it is better to say so plainly than to sign a document describing something the product does not do.</P>
           <P>A Mathsense pupil account is created by the pupil. It exists before any school is involved, and it continues to exist if the school&rsquo;s arrangement ends. A school cannot create one, cannot read one unless the pupil joins a class, and cannot delete one. There is no mechanism by which a school could instruct us to process a pupil&rsquo;s data, which is the thing an Article 28 agreement exists to govern.</P>
-          <P><strong>Class sessions are the exception, and we would rather point at it than let you find it.</strong> A class session involves no pupil account at all, so none of the reasoning above applies to it: the teacher starts it, sets the work and reads the result, and the pupil does nothing but type a first name. For that processing your school is the controller and we are your processor, in the ordinary way, and Article 28 terms apply. Section 7 sets out what that covers.</P>
+          <P><strong>Class sessions are the exception, and we would rather point at it than let you find it.</strong> A class session involves no pupil account at all, so none of the reasoning above applies to it: the teacher starts it, sets the work and reads the result, and the pupil does nothing but type a first name. For that processing your school is the controller and we are your processor, and Article 28 of the UK GDPR requires a written agreement between us. Section 7 sets out what that covers and how to get it.</P>
         </Section>
 
         <Section title="2. Who is the controller of what">
@@ -67,7 +67,7 @@ export default function SchoolDataProtectionPage() {
             'The pupil account — sign-up, practice, skill mastery. Mathsense is the controller, and the pupil is our data subject.',
             'The class view — a teacher seeing the record of a pupil who joined their class. The pupil authorises the disclosure; we build it; the school uses it.',
             'What the school then does with what it sees, including anything it records in its own systems. The school is the controller of that, and we are not involved.',
-            'A class session — a lesson run with no pupil accounts, joined with a code and a first name. Your school is the controller and we are its processor for that session, which lasts hours and is then deleted.',
+            'A class session — a lesson run with no pupil accounts, joined with a code and a first name. Your school is the controller and we are its processor for that session, which lasts hours and is then deleted automatically.',
           ]} />
           <P>A school&rsquo;s data protection officer may reasonably say: these are our pupils, we told them to use it, and the educational purpose is ours. That argument has real force, and how the roles are best described is a question we are happy to work through with you rather than assert at you. What is not in doubt is the mechanism: the account is the pupil&rsquo;s, and a teacher sees it because the pupil joined their class.</P>
         </Section>
@@ -79,12 +79,13 @@ export default function SchoolDataProtectionPage() {
             'Their practice record: which maths skills they attempted, whether each attempt was correct, when it happened, and of what kind.',
             'Any mini-exam the pupil sits, including the paper itself and the answers they gave. A mini-exam is assessment rather than private practice, and marking it means reading it.',
             'Work the teacher set for them, and papers the teacher marked for them.',
+            'For work the teacher set, which common mistakes the class made and how many pupils made each.',
           ]} />
           <P><strong>The practice record includes private practice.</strong> A pupil&rsquo;s skill map is built from everything they do on Mathsense, not only from work a teacher set, and what a teacher sees is that whole record — including practice done before they joined the class. This is stated in the pupil-facing privacy notice and on the screen where a pupil joins a class. It is drawn to your attention here because it is more than a school might assume.</P>
 
           <SubHeading>Not disclosed to the teacher</SubHeading>
           <Ul items={[
-            'The pupil’s email address. The Mathsense pupil record contains no email address at all — it is held only by our authentication provider and is not reachable by any teacher-facing function. This is a property of the system’s design, not an access rule that could be changed by configuration.',
+            'The email address on the pupil’s account. The Mathsense pupil record contains no email address at all — it is held only by our authentication provider and is not reachable by any teacher-facing function. This is a property of the system’s design, not an access rule that could be changed by configuration. If a teacher chooses to invite pupils by email, we store the addresses the teacher types and show them back to that teacher, for up to 180 days.',
             'The pupil’s password, which we do not hold in readable form.',
             'For private practice, which individual questions the pupil answered or the answers they gave. The teacher gets the skill map, not a transcript.',
             'Anything about a pupil who is not an active member of that teacher’s class.',
@@ -92,7 +93,7 @@ export default function SchoolDataProtectionPage() {
         </Section>
 
         <Section title="4. Where the data is held">
-          <P>Pupil data is held in the United Kingdom and the European Union. The current list of the providers we use, what each one receives, and where it processes it, is in the <a href="/privacy" style={styles.link}>privacy notice</a>. A full sub-processor schedule, with the transfer mechanism for each, comes with the school agreement.</P>
+          <P>Pupil accounts, practice, results and class sessions are held in the United Kingdom. Some email addresses and messages go further: invitations, password resets and confirmations are sent through Brevo in the European Union. Opted-in practice reminders, and anything a pupil sends us through a contact, feedback or question-report form, go through Resend in the United States. Signing in with Google is optional and involves Google in the United States. The current list of the providers we use, what each one receives, and where it processes it, is in the <a href="/privacy" style={styles.link}>privacy notice</a>. A full sub-processor schedule, with the transfer mechanism for each, comes with the school agreement.</P>
           <P>We will give you reasonable notice of any new sub-processor that would process your pupils&rsquo; data, and you may object.</P>
         </Section>
 
@@ -120,13 +121,14 @@ export default function SchoolDataProtectionPage() {
 
         <Section title="7. Class sessions, where we are your processor">
           <P>A class session is a lesson a teacher can run today, with no pupil accounts and nothing to provision. The teacher starts a session and reads out a four-character code; each pupil opens the page, types a first name, and answers questions. The teacher sees who has joined and how far they have got, live, while the lesson is happening.</P>
-          <P>For this, and only this, the arrangement is the conventional one: <strong>you instruct, we process, and Article 28 terms apply.</strong> What that covers is narrow by construction, and it is worth being specific, because the whole of it is:</P>
+          <P>For this, and only this, the arrangement is the conventional one: <strong>you instruct and we process.</strong> Article 28 of the UK GDPR requires written terms for that. Please email <a href="mailto:privacy@mathsense.net" style={styles.link}>privacy@mathsense.net</a> for them before your school runs its first session. What they cover is narrow by construction, and it is worth being specific, because the whole of it is:</P>
           <Ul items={[
             "The first name a pupil types. The field asks for a first name, caps it at 24 characters, and refuses anything containing an @ so that an email address cannot be entered by accident.",
-            "Which questions each pupil answered, and whether each answer was right or wrong.",
+            "Which questions each pupil answered, when, and whether each answer was right or wrong, including how many parts of a longer question were right.",
+            "If a wrong answer matches a common mistake, which mistake it was. What the pupil typed is not stored.",
           ]} />
           <P>There is no email address, no password, no account, no year group, and no identifier that outlives the session. We cannot connect it to anything else we hold, including an account the same pupil might have elsewhere in Mathsense, because there is nothing in it to connect on.</P>
-          <P><strong>It is deleted automatically.</strong> A session stops accepting answers six hours after it starts, or sooner if the teacher closes it, and a job at the end of each day then deletes the session and everything in it. Nothing survives the day, nothing becomes part of a pupil record, and nothing counts towards anyone&rsquo;s progress. The teacher cannot recover it afterwards and neither can we. If your school needs a lasting record of what pupils can do, that is what pupil accounts are for, and creating one is the pupil&rsquo;s own decision.</P>
+          <P><strong>It is deleted automatically.</strong> A session stops accepting answers six hours after it starts, or sooner if the teacher closes it, and a job each evening then deletes the session and everything in it. A session started late in the afternoon or in the evening, and not closed by the teacher, is deleted the following evening instead. Nothing survives beyond that, nothing becomes part of a pupil record, and nothing counts towards anyone&rsquo;s progress. The teacher cannot recover it afterwards and neither can we. If your school needs a lasting record of what pupils can do, that is what pupil accounts are for, and creating one is the pupil&rsquo;s own decision.</P>
           <P>Two consequences worth stating, because a data protection officer will ask. There is <strong>no age requirement</strong> for a class session: the 13+ rule exists because an account is an agreement with the pupil, and here there is neither. And the names are <strong>whatever the pupils type</strong> — we have no way to verify them, so a session is a view of a lesson in progress rather than a record of assessment.</P>
         </Section>
 
